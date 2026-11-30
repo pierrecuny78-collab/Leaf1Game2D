@@ -1,0 +1,1 @@
+{"schema_version":1,"quests":[{"id":"first_egg","title":"Un éclat dans l'herbe","description":"Trouver un premier œuf doré.","type":"collect","target":"golden_egg","count":1,"reward":{"coins":100,"xp":35}}]}
