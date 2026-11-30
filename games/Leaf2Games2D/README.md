@@ -1,26 +1,21 @@
 # Leaf2Games2D
 
-RPG 2D pixel-art multiplateforme — alpha 0.1.0.
+RPG 2D pixel-art multiplateforme — base native Python + Java + C++ (migration depuis Flutter).
 
-Leaf2Games2D est un jeu original développé en Flutter/Dart, destiné à Android et aux ordinateurs compatibles Flutter. Il reprend le format de projet LeafGame utilisé dans ce dépôt afin de préparer son import dans LeafStudio2D.
+## Architecture
+- **C++17** : cœur déterministe du jeu, état du monde, déplacement, collecte, XP et règles indépendantes de la plateforme.
+- **Java Android** : application Android, affichage Canvas pixelisé, tactile, cycle de vie et sauvegardes locales.
+- **JNI** : pont strict entre Java et le moteur C++.
+- **Python 3** : outils de validation/génération des données, équilibrage et packaging des ressources. Python n'est pas requis à l'exécution du jeu Android.
+- **CMake** : compilation du moteur natif et cible bureau de diagnostic.
 
-## Implémenté dans cette première tranche
-- Interface Flutter responsive avec zone de jeu pixel-art 480×270.
-- Déplacement tactile par pavé directionnel et déplacement au toucher.
-- Trois profils indépendants, sauvegardés localement.
-- Collecte : pièces, XP et œufs.
-- Éclosion avec raretés et garantie épique ou légendaire au dixième œuf.
-- Combat de démonstration, progression et sauvegarde locale.
-- Mode solo hors ligne.
+## Démarrage
+- Android : ouvrir le dossier `android/` dans Android Studio avec Android SDK + NDK + CMake.
+- C++ bureau : `cmake -S engine -B build && cmake --build build`.
+- Outils : `python3 tools/validate_project.py`.
 
-## Limites
-- Le multijoueur en ligne n'est pas encore implémenté : il demande un serveur autoritaire, un protocole réseau et des tests de synchronisation.
-- Le runtime Flutter n'est pas encore un runtime LeafEngine2D natif. Le manifeste et l'arborescence rendent le projet portable et identifiable, mais l'exécution directe par LeafStudio2D nécessite un adaptateur Flutter/LeafGame.
-- Les graphismes de cette tranche sont dessinés en pixels par code ; les spritesheets 64×64 et animations complètes restent à intégrer.
-- La compatibilité Windows/Linux/macOS dépend des toolchains Flutter de ces plateformes.
+## État réel
+Cette branche contient la nouvelle base native et remplace progressivement le prototype Flutter. Le moteur initial est un socle jouable minimal (déplacement, collecte, XP); les combats complets, créatures, boss, multijoueur et éditeur LeafStudio2D restent à développer et tester. Aucun APK n'est déclaré prêt tant qu'une compilation Android réelle n'a pas réussi.
 
-## Construire
-Depuis ce dossier : flutter pub get, flutter analyze, flutter test, puis flutter build apk --debug.
-Pour le bureau, activer la cible desktop Flutter puis utiliser flutter build windows ou flutter build linux.
-
-Le client ne doit jamais décider seul des récompenses compétitives. Le futur serveur validera inventaire, échanges, combats et progression. Le solo local doit rester jouable sans réseau.
+## Format LeafStudio2D
+Conserver `project.leaf` à la racine ainsi que `scenes/`, `scripts/`, `assets/`, `data/`, `gui/`, `saves/`. Le manifeste annonce maintenant le runtime natif LeafGame C++.
