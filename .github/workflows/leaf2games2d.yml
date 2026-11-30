@@ -1,0 +1,39 @@
+name: Leaf2Games2D Flutter CI
+on:
+  push:
+    branches:
+      - feature/leaf2games2d-flutter-rpg
+    paths:
+      - "games/Leaf2Games2D/**"
+      - ".github/workflows/leaf2games2d.yml"
+  workflow_dispatch:
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: games/Leaf2Games2D
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --debug
+      - name: Package LeafGame project
+        run: |
+          cd ..
+          zip -r Leaf2Games2D.leafgame.zip Leaf2Games2D -x "Leaf2Games2D/.dart_tool/*" "Leaf2Games2D/build/*"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Leaf2Games2D-APK
+          path: games/Leaf2Games2D/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Leaf2Games2D-LeafGame-ZIP
+          path: games/Leaf2Games2D/Leaf2Games2D.leafgame.zip
+          retention-days: 30
