@@ -19,14 +19,14 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Generate Android and desktop platform runners
+        run: flutter create --platforms=android,windows,linux --project-name leaf2games2d --org com.leafvibe .
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
       - run: flutter build apk --debug
       - name: Package LeafGame project
-        run: |
-          cd ..
-          zip -r Leaf2Games2D.leafgame.zip Leaf2Games2D -x "Leaf2Games2D/.dart_tool/*" "Leaf2Games2D/build/*"
+        run: zip -r Leaf2Games2D.leafgame.zip . -x ".dart_tool/*" "build/*" "Leaf2Games2D.leafgame.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Leaf2Games2D-APK
