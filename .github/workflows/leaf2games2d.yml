@@ -1,4 +1,4 @@
-name: Leaf2Games2D Native CI
+name: Leaf2Games2D Android + LeafGame Package
 on:
   push:
     branches:
@@ -17,28 +17,26 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Validate game data
+      - name: Validate LeafGame project
         working-directory: games/Leaf2Games2D
-        run: python tools/validate_project.py
-
+        run: |
+          python tools/validate_project.py
+          python -m json.tool project.leaf >/dev/null
+          python -m json.tool leafgame.json >/dev/null
       - name: Build C++ desktop core
         run: |
           cmake -S games/Leaf2Games2D/engine -B build-native -DCMAKE_BUILD_TYPE=Release
           cmake --build build-native --config Release --parallel 2
-
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Configure preinstalled Android SDK
+      - name: Configure Android SDK
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
@@ -46,37 +44,41 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-
-      - name: Build Android APK
+      - name: Build standalone Android application
         working-directory: games/Leaf2Games2D/android
         run: gradle --no-daemon --stacktrace assembleDebug
-
-      - name: Verify APK exists
-        run: test -s games/Leaf2Games2D/android/app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Package LeafGame project
+      - name: Verify installable APK package
+        run: |
+          APK="games/Leaf2Games2D/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.leafvibe.leaf2games2d'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "launchable-activity"
+      - name: Assemble portable LeafGame ZIP
         run: |
           cd games/Leaf2Games2D
-          zip -r Leaf2Games2D.leafgame.zip . -x "build/*" ".gradle/*" "android/.gradle/*" "android/app/build/*" "Leaf2Games2D.leafgame.zip"
-          test -s Leaf2Games2D.leafgame.zip
-
-      - name: Upload Android APK
+          cp android/app/build/outputs/apk/debug/app-debug.apk exports/Leaf2Games2D.apk
+          rm -f Leaf2Games2D.zip Leaf2Games2D.leafgame.zip
+          zip -r -X Leaf2Games2D.zip . -x ".git/*" "android/.gradle/*" "android/app/build/*" "Leaf2Games2D.zip" "Leaf2Games2D.leafgame.zip"
+          cp Leaf2Games2D.zip Leaf2Games2D.leafgame.zip
+          unzip -t Leaf2Games2D.zip
+          unzip -Z1 Leaf2Games2D.zip | grep -Fx "project.leaf"
+          unzip -Z1 Leaf2Games2D.zip | grep -Fx "leafgame.json"
+          unzip -Z1 Leaf2Games2D.zip | grep -Fx "exports/Leaf2Games2D.apk"
+      - name: Upload standalone Android APK
         uses: actions/upload-artifact@v4
         with:
           name: Leaf2Games2D-Android-APK
           path: games/Leaf2Games2D/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
-
-      - name: Upload LeafGame ZIP
+      - name: Upload importable LeafGame ZIP
         uses: actions/upload-artifact@v4
         with:
           name: Leaf2Games2D-LeafGame-ZIP
-          path: games/Leaf2Games2D/Leaf2Games2D.leafgame.zip
+          path: games/Leaf2Games2D/Leaf2Games2D.zip
           if-no-files-found: error
           retention-days: 30
