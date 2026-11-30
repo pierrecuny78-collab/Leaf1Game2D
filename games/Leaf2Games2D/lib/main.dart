@@ -39,7 +39,7 @@ class GameHomePage extends StatefulWidget {
   State<GameHomePage> createState()=>_GameHomePageState();
 }
 class _GameHomePageState extends State<GameHomePage> {
-  late List<PlayerProfile> profiles=List.generate(3,(i)=>PlayerProfile(name:'Aventurier \${i+1}'));
+  late List<PlayerProfile> profiles=List.generate(3,(i)=>PlayerProfile(name:'Aventurier ${i+1}'));
   int activeProfile=0;
   bool ready=false;
   String status='Bienvenue dans Brumefeuille';
@@ -50,7 +50,7 @@ class _GameHomePageState extends State<GameHomePage> {
   Future<void> _loadProfiles() async {
     final prefs=await SharedPreferences.getInstance();
     final raw=prefs.getString('leaf2games2d.profiles.v1');
-    if(raw!=null){try{final list=jsonDecode(raw) as List<dynamic>;for(var i=0;i<math.min(3,list.length);i++){profiles[i]=PlayerProfile.fromJson(list[i] as Map<String,dynamic>,'Aventurier \${i+1}');}}catch(_){status='Sauvegarde illisible : profils par défaut chargés';}}
+    if(raw!=null){try{final list=jsonDecode(raw) as List<dynamic>;for(var i=0;i<math.min(3,list.length);i++){profiles[i]=PlayerProfile.fromJson(list[i] as Map<String,dynamic>,'Aventurier ${i+1}');}}catch(_){status='Sauvegarde illisible : profils par défaut chargés';}}
     if(mounted)setState(()=>ready=true);
   }
   Future<void> _save(String message) async {
@@ -78,9 +78,9 @@ class _GameHomePageState extends State<GameHomePage> {
     setState((){player.coins+=150;player.gainXp(120);});
     await _save('Victoire d’entraînement : +150 pièces · +120 XP');
   }
-  Future<void> _switchProfile(int index) async {setState(()=>activeProfile=index);await _save('Profil \${index+1} chargé');}
+  Future<void> _switchProfile(int index) async {setState(()=>activeProfile=index);await _save('Profil ${index+1} chargé');}
   void _moveTo(Offset local,Size size) {
-    setState(()=>{player.playerX=(local.dx/size.width*15).floor().clamp(0,14).toInt(),player.playerY=(local.dy/size.height*8).floor().clamp(0,7).toInt()});
+    setState(() { player.playerX=(local.dx/size.width*15).floor().clamp(0,14).toInt(); player.playerY=(local.dy/size.height*8).floor().clamp(0,7).toInt(); });
     _save('Position sauvegardée');
   }
 
@@ -98,12 +98,12 @@ class _GameHomePageState extends State<GameHomePage> {
     );
   }
   Widget _gamePanel()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    Wrap(spacing:8,children:List.generate(3,(i)=>ChoiceChip(label:Text('Profil \${i+1}'),selected:activeProfile==i,onSelected:(_)=>_switchProfile(i)))),
+    Wrap(spacing:8,children:List.generate(3,(i)=>ChoiceChip(label:Text('Profil ${i+1}'),selected:activeProfile==i,onSelected:(_)=>_switchProfile(i)))),
     const SizedBox(height:10),
     Wrap(spacing:8,runSpacing:8,children:[
-      _stat('Niveau','\${player.level}',Icons.stars),_stat('XP','\${player.xp}',Icons.bolt),
-      _stat('Pièces','\${player.coins}',Icons.monetization_on),_stat('Œufs','\${player.eggs}',Icons.egg_alt),
-      _stat('Créatures','\${player.creatures}',Icons.pets)]),
+      _stat('Niveau','${player.level}',Icons.stars),_stat('XP','${player.xp}',Icons.bolt),
+      _stat('Pièces','${player.coins}',Icons.monetization_on),_stat('Œufs','${player.eggs}',Icons.egg_alt),
+      _stat('Créatures','${player.creatures}',Icons.pets)]),
     const SizedBox(height:10),
     ClipRRect(borderRadius:BorderRadius.circular(14),child:AspectRatio(aspectRatio:16/9,child:LayoutBuilder(builder:(context,c)=>GestureDetector(
       onTapDown:(d)=>_moveTo(d.localPosition,Size(c.maxWidth,c.maxHeight)),
@@ -128,7 +128,7 @@ class _GameHomePageState extends State<GameHomePage> {
         IconButton.filledTonal(onPressed:()=>_move(-1,0),icon:const Icon(Icons.keyboard_arrow_left)),
         IconButton.filledTonal(onPressed:()=>_move(0,1),icon:const Icon(Icons.keyboard_arrow_down)),
         IconButton.filledTonal(onPressed:()=>_move(1,0),icon:const Icon(Icons.keyboard_arrow_right))]) ])),
-    Text('Dernière créature : \${player.lastRarity}',style:const TextStyle(color:Color(0xFFB7DCC0))),
+    Text('Dernière créature : ${player.lastRarity}',style:const TextStyle(color:Color(0xFFB7DCC0))),
     const SizedBox(height:10),
     const Text('Mode solo hors ligne actif. Le multijoueur en ligne nécessitera un serveur et un protocole de synchronisation.',style:TextStyle(fontSize:12,color:Colors.white70)),
   ]);
