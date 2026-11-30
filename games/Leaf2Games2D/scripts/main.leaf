@@ -1,0 +1,17 @@
+# LeafScript contract draft 0.1. The Flutter prototype currently implements demo actions in Dart.
+# LeafStudio2D must not claim to execute this file until a LeafScript VM is integrated.
+scene.load("scenes/world.leafscene")
+profile.load_active()
+world.set_biome("green_meadow")
+world.spawn_player()
+on_interact("golden_egg"):
+    inventory.add("golden_egg", 1)
+    economy.add("coins", 100)
+    player.add_xp(35)
+on_action("hatch"):
+    require inventory.count("golden_egg") > 0
+    creature = creatures.hatch("summon_tables.json")
+    inventory.remove("golden_egg", 1)
+    collection.add(creature)
+on_action("training_battle"):
+    battle.start("training_encounter")
