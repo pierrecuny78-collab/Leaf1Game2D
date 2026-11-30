@@ -1,0 +1,2 @@
+# Assets
+Réserver ici les ressources originales du jeu : icons/, characters/, enemies/, bosses/, environments/, items/, ui/, spritesheets/. Les sprites standards visés sont des cellules 64×64 en pixel-art avec filtre nearest-neighbor. Aucun asset tiers non licencié ne doit être ajouté.
