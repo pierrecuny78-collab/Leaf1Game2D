@@ -20,7 +20,7 @@ jobs:
           channel: stable
           cache: true
       - name: Generate Android and desktop platform runners
-        run: flutter create --platforms=android,windows,linux --project-name leaf2games2d --org com.leafvibe .
+        run: flutter create --platforms=android,windows,linux,macos --project-name leaf2games2d --org com.leafvibe .
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
