@@ -1,9 +1,14 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-void main() => runApp(const Leaf2GamesApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations(const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+  runApp(const Leaf2GamesApp());
+}
 
 class Leaf2GamesApp extends StatelessWidget {
   const Leaf2GamesApp({super.key});
@@ -89,12 +94,21 @@ class _GameHomePageState extends State<GameHomePage> {
     if(!ready)return const Scaffold(body:Center(child:CircularProgressIndicator()));
     return Scaffold(
       appBar:AppBar(title:const Text('LEAF2GAMES2D'),actions:[IconButton(tooltip:'Sauvegarder',onPressed:()=>_save('Sauvegarde terminée'),icon:const Icon(Icons.save_outlined))]),
-      body:SafeArea(child:LayoutBuilder(builder:(context,c){
+      body:SafeArea(child:Focus(autofocus:true,onKeyEvent:(node,event){
+        if(event is! KeyDownEvent) return KeyEventResult.ignored;
+        switch(event.logicalKey){
+          case LogicalKeyboardKey.arrowUp: _move(0,-1); return KeyEventResult.handled;
+          case LogicalKeyboardKey.arrowDown: _move(0,1); return KeyEventResult.handled;
+          case LogicalKeyboardKey.arrowLeft: _move(-1,0); return KeyEventResult.handled;
+          case LogicalKeyboardKey.arrowRight: _move(1,0); return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },child:LayoutBuilder(builder:(context,c){
         final game=_gamePanel(), controls=_controlsPanel();
         return SingleChildScrollView(padding:const EdgeInsets.all(14),child:c.maxWidth>720
           ?Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Expanded(flex:3,child:game),const SizedBox(width:14),Expanded(flex:2,child:controls)])
           :Column(children:[game,const SizedBox(height:14),controls]));
-      })),
+      }))),
     );
   }
   Widget _gamePanel()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
