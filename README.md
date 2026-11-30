@@ -44,3 +44,16 @@ See `docs/LEAFENGINE2D_ARCHITECTURE.md` and `engine/README.md`. SDL2 is not curr
 ## Roadmap
 
 Next: proximity-based collection, full creature roster UI, animated battle actions, world collisions and the first boss. Later: larger explorable maps, crafting, building, kingdom progression, optional multiplayer and a separate live-wallpaper service.
+
+
+## Leaf2Games2D — nouveau projet Flutter RPG
+
+Le sous-projet `games/Leaf2Games2D` contient une première tranche Flutter/Dart pour Android et desktop, avec une scène pixel-art, trois profils locaux, collecte, éclosion, combat de démonstration et sauvegarde hors ligne.
+
+- Code : [games/Leaf2Games2D](games/Leaf2Games2D/)
+- Manifeste LeafGame : [project.leaf](games/Leaf2Games2D/project.leaf)
+- Architecture et compatibilité Studio : [INTEGRATION_LEAFSTUDIO2D.md](games/Leaf2Games2D/docs/INTEGRATION_LEAFSTUDIO2D.md)
+- Roadmap : [ROADMAP.md](games/Leaf2Games2D/docs/ROADMAP.md)
+- Workflow CI : [Leaf2Games2D Flutter CI](.github/workflows/leaf2games2d.yml)
+
+Le workflow doit valider flutter analyze, flutter test et construire un APK debug. Les APK et ZIP seront disponibles comme artefacts GitHub Actions uniquement après une exécution réussie. Le multijoueur et l'exécution directe par LeafStudio2D restent des étapes à développer.
