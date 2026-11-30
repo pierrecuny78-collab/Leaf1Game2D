@@ -59,7 +59,7 @@ class _GameHomePageState extends State<GameHomePage> {
     if(mounted)setState(()=>status=message);
   }
   Future<void> _move(int dx,int dy) async {
-    setState((){player.playerX=(player.playerX+dx).clamp(0,14);player.playerY=(player.playerY+dy).clamp(0,7);});
+    setState((){player.playerX=(player.playerX+dx).clamp(0,14).toInt();player.playerY=(player.playerY+dy).clamp(0,7).toInt();});
     await _save('Exploration sauvegardée');
   }
   Future<void> _collectEgg() async {
@@ -80,7 +80,7 @@ class _GameHomePageState extends State<GameHomePage> {
   }
   Future<void> _switchProfile(int index) async {setState(()=>activeProfile=index);await _save('Profil \${index+1} chargé');}
   void _moveTo(Offset local,Size size) {
-    setState(()=>{player.playerX=(local.dx/size.width*15).floor().clamp(0,14),player.playerY=(local.dy/size.height*8).floor().clamp(0,7)});
+    setState(()=>{player.playerX=(local.dx/size.width*15).floor().clamp(0,14).toInt(),player.playerY=(local.dy/size.height*8).floor().clamp(0,7).toInt()});
     _save('Position sauvegardée');
   }
 
@@ -102,7 +102,7 @@ class _GameHomePageState extends State<GameHomePage> {
     const SizedBox(height:10),
     Wrap(spacing:8,runSpacing:8,children:[
       _stat('Niveau','\${player.level}',Icons.stars),_stat('XP','\${player.xp}',Icons.bolt),
-      _stat('Pièces','\${player.coins}',Icons.monetization_on),_stat('Œufs','\${player.eggs}',Icons.egg),
+      _stat('Pièces','\${player.coins}',Icons.monetization_on),_stat('Œufs','\${player.eggs}',Icons.egg_alt),
       _stat('Créatures','\${player.creatures}',Icons.pets)]),
     const SizedBox(height:10),
     ClipRRect(borderRadius:BorderRadius.circular(14),child:AspectRatio(aspectRatio:16/9,child:LayoutBuilder(builder:(context,c)=>GestureDetector(
@@ -118,7 +118,7 @@ class _GameHomePageState extends State<GameHomePage> {
   Widget _controlsPanel()=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Text('ACTIONS',style:Theme.of(context).textTheme.titleSmall),
     Wrap(spacing:8,runSpacing:8,children:[
-      FilledButton.icon(onPressed:_collectEgg,icon:const Icon(Icons.egg),label:const Text('Trouver un œuf')),
+      FilledButton.icon(onPressed:_collectEgg,icon:const Icon(Icons.egg_alt),label:const Text('Trouver un œuf')),
       FilledButton.tonalIcon(onPressed:_hatchEgg,icon:const Icon(Icons.auto_awesome),label:const Text('Faire éclore')),
       FilledButton.tonalIcon(onPressed:_battle,icon:const Icon(Icons.sports_martial_arts),label:const Text('Combat test'))]),
     const SizedBox(height:16),Text('DÉPLACEMENT',style:Theme.of(context).textTheme.titleSmall),
