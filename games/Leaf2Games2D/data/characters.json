@@ -1,0 +1,1 @@
+{"schema_version":1,"player":{"id":"wanderer","name":"Voyageur de Brumefeuille","sprite":"assets/characters/player_64.png"},"creatures":[{"id":"sproutling","name":"Poussin des mousses","element":"nature","rarity":"common","sprite":"assets/characters/sproutling_64.png"}]}
