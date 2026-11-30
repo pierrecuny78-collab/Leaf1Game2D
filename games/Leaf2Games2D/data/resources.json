@@ -1,0 +1,1 @@
+{"schema_version":1,"currencies":[{"id":"coins","label":"Pièces","starting_amount":250}],"materials":[{"id":"wood","label":"Bois","starting_amount":0},{"id":"stone","label":"Pierre","starting_amount":0},{"id":"crystal","label":"Cristal","starting_amount":0}],"items":[{"id":"golden_egg","label":"Œuf doré","stackable":true}]}
