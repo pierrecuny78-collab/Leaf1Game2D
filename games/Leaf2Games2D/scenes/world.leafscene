@@ -1,0 +1,11 @@
+{
+  "format":"leaf-scene","version":1,"name":"Brumefeuille - Prairie des origines",
+  "viewport":{"width":480,"height":270,"pixel_snap":true},
+  "world":{"biome":"green_meadow","spawn":{"x":7,"y":5}},
+  "root":{"type":"Node2D","name":"World","children":[
+    {"type":"TileMap2D","name":"Ground","source":"assets/environments/meadow_tiles.png"},
+    {"type":"Node2D","name":"Interactables","children":[
+      {"type":"EggSpawn","id":"golden_egg_01","position":{"x":350,"y":90}},
+      {"type":"CreatureSpawn","id":"sproutling_01","position":{"x":220,"y":120}}]},
+    {"type":"PlayerSpawn","name":"PlayerStart","position":{"x":224,"y":150}}]}
+}
