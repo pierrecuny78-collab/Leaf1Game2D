@@ -1,4 +1,4 @@
-name: Leaf2Games2D Flutter CI
+name: Leaf2Games2D Native CI
 on:
   push:
     branches:
@@ -8,29 +8,37 @@ on:
       - ".github/workflows/leaf2games2d.yml"
   workflow_dispatch:
 jobs:
-  flutter:
+  native:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: games/Leaf2Games2D
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/setup-python@v5
         with:
-          channel: stable
-          cache: true
-      - name: Generate Android and desktop platform runners
-        run: flutter create --platforms=android,windows,linux,macos --project-name leaf2games2d --org com.leafvibe .
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
-      - run: flutter build apk --debug
+          python-version: "3.12"
+      - name: Validate game data
+        working-directory: games/Leaf2Games2D
+        run: python tools/validate_project.py
+      - name: Build C++ desktop core
+        run: |
+          cmake -S games/Leaf2Games2D/engine -B build-native
+          cmake --build build-native --config Release
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK and CMake
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build Android APK
+        working-directory: games/Leaf2Games2D/android
+        run: gradle --no-daemon assembleDebug
       - name: Package LeafGame project
-        run: zip -r Leaf2Games2D.leafgame.zip . -x ".dart_tool/*" "build/*" "Leaf2Games2D.leafgame.zip"
+        run: |
+          cd games/Leaf2Games2D
+          zip -r Leaf2Games2D.leafgame.zip . -x "build/*" ".dart_tool/*" "Leaf2Games2D.leafgame.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: Leaf2Games2D-APK
-          path: games/Leaf2Games2D/build/app/outputs/flutter-apk/app-debug.apk
+          name: Leaf2Games2D-Android-APK
+          path: games/Leaf2Games2D/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
