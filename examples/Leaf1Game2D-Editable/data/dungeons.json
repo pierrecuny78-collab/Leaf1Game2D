@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "dungeons": [
+    {
+      "id": "root_cavern",
+      "name": "Caverne des Racines",
+      "recommended_level": 3,
+      "rooms": ["entrance", "moss_guardians", "root_boss"],
+      "rewards": [{"currency":"coins","amount":180},{"item_id":"forest_egg","amount":1}],
+      "boss_id": "ancient_root"
+    }
+  ]
+}
