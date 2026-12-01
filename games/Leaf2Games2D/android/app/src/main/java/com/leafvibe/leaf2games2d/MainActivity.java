@@ -89,10 +89,10 @@ public class MainActivity extends Activity {
             rect(c,16+px*14+4,44+py*9,6,6,0xFFFFD29B);
             rect(c,16+px*14+3,44+py*9-2,8,3,0xFF5C382D);
             rect(c,16+px*14+3,44+py*9+6,3,4,0xFF4A9DDB);rect(c,16+px*14+7,44+py*9+6,3,4,0xFF3474B4);
-            if(val("creatures",0)>0){drawCreature(c,16+(px+1)*14+7,44+py*9+4,0xFFB7E46B);text(c,"MOUSSE NIV."+val("creatureLevel",1),16+(px+1)*14-7,44+py*9-6,6,0xFFFFFFFF);}
+            if(val("creatures",0)>0){drawCompanion(c,16+(px+1)*14+7,44+py*9+4,val("evolutionStage",0));text(c,"MOUSSE NIV."+val("creatureLevel",1),16+(px+1)*14-7,44+py*9-6,6,0xFFFFFFFF);}
             round(c,20,202,120,17,6,0xCC10251F);text(c,"PRAIRIE DES ORIGINES",27,214,8,0xFFE7F5D7);
         }
-        void drawEgg(Canvas c,float x,float y){p.setColor(0xFFFFD76A);c.drawOval(x-4,y-6,x+4,y+6,p);rect(c,x-2,y-2,4,2,0xFFFFF4C4);}
+        void drawResource(Canvas c,float x,float y,int color){round(c,x-5,y-4,10,8,2,color);rect(c,x-2,y-7,4,3,0xFFD8E9B5);}\n        void drawCompanion(Canvas c,float x,float y,int stage){int color=stage>=3?0xFFFFB85C:(stage>=2?0xFF9C8BE8:(stage>=1?0xFF61CFE0:0xFFB7E46B));drawCreature(c,x,y,color);if(stage>0){rect(c,x-5,y-11,3,5,0xFFFFD76A);rect(c,x+2,y-11,3,5,0xFFFFD76A);}if(stage>1){rect(c,x-9,y-3,3,5,0xFFE9F4FF);rect(c,x+6,y-3,3,5,0xFFE9F4FF);}if(stage>2){rect(c,x-3,y-14,6,3,0xFFFFE17A);}}\n        void drawEgg(Canvas c,float x,float y){p.setColor(0xFFFFD76A);c.drawOval(x-4,y-6,x+4,y+6,p);rect(c,x-2,y-2,4,2,0xFFFFF4C4);}
         void drawCreature(Canvas c,float x,float y,int color){p.setColor(color);c.drawOval(x-6,y-5,x+6,y+6,p);rect(c,x-4,y-7,3,3,0xFFFFFFFF);rect(c,x+2,y-7,3,3,0xFFFFFFFF);rect(c,x-3,y-6,1,2,0xFF18252A);rect(c,x+3,y-6,1,2,0xFF18252A);}
         void drawHud(Canvas c){
             round(c,12,8,456,25,8,0xFF10232B);text(c,"LEAF",20,25,12,0xFF75D99A);
@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
             text(c,"Bois : "+val("wood",0)+"    Pierre : "+val("stone",0),135,113,10,0xFFE3EBD9);
             text(c,"Herbes : "+val("herbs",0)+"    Pièces : "+val("coins",0),135,133,10,0xFFE3EBD9);
             if(val("creatures",0)>0){drawCreature(c,155,164,0xFFB7E46B);text(c,"Mousse — NIV."+val("creatureLevel",1),176,168,11,0xFFBDEB9C);
-              text(c,"Évolution aux niveaux 10 / 20 / 30...",135,190,8,0xFFFFFFFF);}
+              text(c,"Stade "+(val("evolutionStage",0)+1)+" — évolution tous les 10 niveaux",135,190,8,0xFFFFFFFF);}
             else text(c,"Aucun compagnon : fais éclore un œuf.",135,168,9,0xFFFFFFFF);
             button(c,300,184,48,18,"FERMER",0xFF456C86);
         }
