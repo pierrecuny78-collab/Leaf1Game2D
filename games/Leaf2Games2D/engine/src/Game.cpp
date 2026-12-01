@@ -24,7 +24,7 @@ void Game::battle() {
   if(xp_>=100){xp_-=100;++level_;health_=100;}
  } else { health_=std::min(100,health_+10); }
 }
-Snapshot Game::snapshot() const { return {x_,y_,coins_,xp_,level_,30,16,eggs_,creatures_,battles_won_,health_}; }
+void Game::restore(int x,int y,int coins,int xp,int level,int eggs,int creatures,int battles,int health) {\n x_=std::clamp(x,0,29); y_=std::clamp(y,0,15); coins_=std::max(0,coins); xp_=std::clamp(xp,0,99); level_=std::max(1,level); eggs_=std::max(0,eggs); creatures_=std::max(0,creatures); battles_won_=std::max(0,battles); health_=std::clamp(health,1,100);\n}\nSnapshot Game::snapshot() const { return {x_,y_,coins_,xp_,level_,30,16,eggs_,creatures_,battles_won_,health_}; }
 std::string snapshot_json(const Snapshot& s) {
  std::ostringstream o;
  o<<"{\"x\":"<<s.player_x<<",\"y\":"<<s.player_y<<",\"coins\":"<<s.coins
