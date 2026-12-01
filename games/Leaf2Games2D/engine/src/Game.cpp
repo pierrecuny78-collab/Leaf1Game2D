@@ -27,8 +27,8 @@ void Game::hatch(){
  if(eggs_<=0)return;--eggs_;++creatures_;++hatch_count_;
  int roll=std::rand()%100;
  if(hatch_count_%10==0||roll>=97){creature_rarity_="legendary";creature_name_="Auroreflamme";}
- else if(roll>=82){creature_rarity_="epic";creature_name_="Luciole astrale";}
- else if(roll>=55){creature_rarity_="rare";creature_name_="Renard mousse";}
+ else if(roll>=85){creature_rarity_="epic";creature_name_="Luciole astrale";}
+ else if(roll>=60){creature_rarity_="rare";creature_name_="Renard mousse";}
  else {creature_rarity_="common";creature_name_="Mousse";}
  if(creature_level_==0)creature_level_=1;
  creature_xp_+=20;while(creature_xp_>=100){creature_xp_-=100;++creature_level_;}
