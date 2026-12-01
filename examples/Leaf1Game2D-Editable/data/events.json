@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "events": [
+    {
+      "id": "leaf_festival",
+      "name": "Festival des Feuilles",
+      "mode": "offline_calendar",
+      "duration_hours": 24,
+      "objectives": [{"id":"gather_10_fibers","resource_id":"leaf_fiber","amount":10}],
+      "rewards": [{"currency":"coins","amount":300}]
+    }
+  ]
+}
