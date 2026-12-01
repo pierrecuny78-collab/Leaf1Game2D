@@ -5,13 +5,14 @@ struct Snapshot {
  int player_x,player_y,coins,xp,level,world_width,world_height,eggs,creatures,battles_won,health;
  int wood,stone,herbs,creature_level,creature_xp,dungeon_floor,event_tokens,hatch_count,evolution_stage;
  std::string creature_rarity,creature_name;
+ bool herb_ready,egg_node_ready,wood_node_ready,stone_node_ready;
 };
 class Game {
  public:
  Game(); void move(int dx,int dy); void collect(); void hatch(); void battle(); void enterDungeon(); void claimEvent();
  void restore(int x,int y,int coins,int xp,int level,int eggs,int creatures,int battles,int health,
               int wood,int stone,int herbs,int creatureLevel,int creatureXp,int dungeonFloor,int eventTokens,int hatchCount,
-              const std::string& rarity,const std::string& creatureName);
+              const std::string& rarity,const std::string& creatureName,bool herbReady,bool eggReady,bool woodReady,bool stoneReady);
  Snapshot snapshot() const;
  private:
  void gainXp(int amount);
