@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         JSONObject data=new JSONObject();
         float scale,ox,oy,joyX=64,joyY=190,nubX=64,nubY=190;
-        boolean joystick=false,inventory=false;
+        boolean joystick=false,inventory=false,mapScreen=false;
         int activePointer=-1,lastDx=0,lastDy=0;
         final Handler moveHandler=new Handler(Looper.getMainLooper());
         final Runnable repeatMove=new Runnable(){public void run(){if(joystick&&(lastDx!=0||lastDy!=0)){GameBridge.nativeMove(lastDx,lastDy);refresh();invalidate();moveHandler.postDelayed(this,150);}}};
@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
             super.onDraw(canvas);canvas.drawColor(Color.rgb(10,20,29));
             scale=Math.min(getWidth()/480f,getHeight()/270f);ox=(getWidth()-480*scale)/2f;oy=(getHeight()-270*scale)/2f;
             canvas.save();canvas.translate(ox,oy);canvas.scale(scale,scale);
-            drawWorld(canvas);drawHud(canvas);drawControls(canvas);if(inventory)drawInventory(canvas);canvas.restore();
+            drawWorld(canvas);drawHud(canvas);drawControls(canvas);if(inventory)drawInventory(canvas);if(mapScreen)drawMap(canvas);canvas.restore();
         }
         void drawWorld(Canvas c){
             rect(c,12,38,456,190,0xFF173B35);
@@ -118,9 +118,9 @@ public class MainActivity extends Activity {
             button(c,345,174,55,27,"COLLECT",0xFFB27A36);button(c,405,174,61,27,"ÉCLORE",0xFF527E53);
             button(c,345,205,55,24,"COMBAT",0xFF8A5361);button(c,405,205,61,24,"SAC",0xFF456C86);
             button(c,95,174,55,24,"DONJON",0xFF76569B);button(c,155,174,48,24,"MAPS",0xFF397C91);
-            button(c,208,174,64,24,"ÉVÉN.",0xFF9A6B39);
+            button(c,208,174,64,24,"ÉVÉN.",0xFF9A6B39);button(c,278,174,62,24,"COOP",0xFF3D7780);
         }
-        void drawInventory(Canvas c){
+        void drawMap(Canvas c){round(c,65,35,350,195,10,0xF0192931);text(c,"CARTE DE BRUMEFEUILLE",92,58,14,0xFFFFD76A);\n            button(c,88,75,90,35,"PRAIRIE",0xFF397C55);button(c,195,75,90,35,"FORET",0xFF386C50);\n            button(c,302,75,90,35,"FALAISES",0xFF786A58);button(c,88,125,90,35,"GLACIERE",0xFF4A8299);\n            text(c,"Les nouvelles régions se débloquent avec ta progression.",92,184,9,0xFFEAF4E9);button(c,330,198,70,22,"FERMER",0xFF456C86);}\n        void drawInventory(Canvas c){
             round(c,115,45,250,165,10,0xF0192931);text(c,"SAC & COMPAGNONS",135,66,13,0xFFFFD76A);
             text(c,"Œufs : "+val("eggs",0),135,91,11,0xFFFFE6A3);
             text(c,"Bois : "+val("wood",0)+"    Pierre : "+val("stone",0),135,113,10,0xFFE3EBD9);
