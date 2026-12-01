@@ -45,7 +45,7 @@ void Game::enterDungeon(){
 void Game::claimEvent(){if(coins_>=20){coins_-=20;event_tokens_+=1;gainXp(5);}}
 void Game::restore(int x,int y,int coins,int xp,int level,int eggs,int creatures,int battles,int health,
  int wood,int stone,int herbs,int creatureLevel,int creatureXp,int dungeonFloor,int eventTokens,int hatchCount,
- const std::string& rarity,const std::string& creatureName) {
+ const std::string& rarity,const std::string& creatureName,bool herbReady,bool eggReady,bool woodReady,bool stoneReady) {
  x_=std::clamp(x,0,29);y_=std::clamp(y,0,15);coins_=std::max(0,coins);
  xp_=std::clamp(xp,0,99);level_=std::max(1,level);eggs_=std::max(0,eggs);
  creatures_=std::max(0,creatures);battles_won_=std::max(0,battles);health_=std::clamp(health,1,100);
@@ -53,9 +53,10 @@ void Game::restore(int x,int y,int coins,int xp,int level,int eggs,int creatures
  creature_level_=std::max(0,creatureLevel);creature_xp_=std::clamp(creatureXp,0,99);
  dungeon_floor_=std::max(0,dungeonFloor);event_tokens_=std::max(0,eventTokens);hatch_count_=std::max(0,hatchCount);
  creature_rarity_=rarity;creature_name_=creatureName;
+ herb_ready_=herbReady;egg_node_ready_=eggReady;wood_node_ready_=woodReady;stone_node_ready_=stoneReady;
 }
 Snapshot Game::snapshot() const {
- return {x_,y_,coins_,xp_,level_,30,16,eggs_,creatures_,battles_won_,health_,wood_,stone_,herbs_,creature_level_,creature_xp_,dungeon_floor_,event_tokens_,hatch_count_,creature_level_>0?(creature_level_-1)/10:0,creature_rarity_,creature_name_};
+ return {x_,y_,coins_,xp_,level_,30,16,eggs_,creatures_,battles_won_,health_,wood_,stone_,herbs_,creature_level_,creature_xp_,dungeon_floor_,event_tokens_,hatch_count_,creature_level_>0?(creature_level_-1)/10:0,creature_rarity_,creature_name_,herb_ready_,egg_node_ready_,wood_node_ready_,stone_node_ready_};
 }
 std::string snapshot_json(const Snapshot& s){
  std::ostringstream o;
@@ -64,7 +65,9 @@ std::string snapshot_json(const Snapshot& s){
  <<",\"battles\":"<<s.battles_won<<",\"health\":"<<s.health<<",\"wood\":"<<s.wood<<",\"stone\":"<<s.stone<<",\"herbs\":"<<s.herbs
  <<",\"creatureLevel\":"<<s.creature_level<<",\"creatureXp\":"<<s.creature_xp<<",\"dungeonFloor\":"<<s.dungeon_floor
  <<",\"eventTokens\":"<<s.event_tokens<<",\"hatchCount\":"<<s.hatch_count<<",\"evolutionStage\":"<<s.evolution_stage
- <<",\"creatureRarity\":\""<<s.creature_rarity<<"\",\"creatureName\":\""<<s.creature_name<<"\"}";
+ <<",\"creatureRarity\":\""<<s.creature_rarity<<"\",\"creatureName\":\""<<s.creature_name<<"\""
+ <<",\"herbReady\":"<<(s.herb_ready?"true":"false")<<",\"eggReady\":"<<(s.egg_node_ready?"true":"false")
+ <<",\"woodReady\":"<<(s.wood_node_ready?"true":"false")<<",\"stoneReady\":"<<(s.stone_node_ready?"true":"false")<<"}";
  return o.str();
 }
 }
