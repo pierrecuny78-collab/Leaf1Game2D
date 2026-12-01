@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "evolutions": [
+    {
+      "from": "sproutling",
+      "to": "bloomguard",
+      "requirements": {"level": 12, "item_id": "sun_ore", "item_amount": 3},
+      "preserve_experience": true
+    }
+  ]
+}
