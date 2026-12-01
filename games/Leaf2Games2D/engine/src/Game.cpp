@@ -1,6 +1,6 @@
 #include "leafgame/Game.hpp"
 #include <algorithm>
-#include <sstream>
+#include <sstream>\n#include <cstdlib>
 namespace leafgame {
 Game::Game() = default;
 void Game::move(int dx,int dy) {
