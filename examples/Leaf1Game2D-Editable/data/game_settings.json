@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "player": {
+    "move_speed": 92,
+    "interaction_radius": 22,
+    "max_health": 100,
+    "starting_coins": 250
+  },
+  "world": {
+    "tile_size": 16,
+    "day_length_seconds": 900,
+    "resource_respawn_seconds": 45
+  },
+  "progression": {
+    "xp_per_level_base": 100,
+    "xp_growth": 1.25,
+    "max_level": 50
+  },
+  "collection": {
+    "egg_hatch_seconds": 8,
+    "duplicate_creature_to_shards": true
+  },
+  "controls": {
+    "joystick_dead_zone": 0.16,
+    "joystick_max_radius_dp": 54,
+    "vibration": true
+  }
+}
