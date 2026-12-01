@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "resources": [
+    {"id":"leaf_fiber","name":"Fibre de feuille","sprite":"assets/items/resources/leaf_fiber.png","respawn_seconds":45,"quantity_min":1,"quantity_max":3,"xp":5},
+    {"id":"sun_ore","name":"Minerai solaire","sprite":"assets/items/resources/sun_ore.png","respawn_seconds":90,"quantity_min":1,"quantity_max":2,"xp":12}
+  ]
+}
