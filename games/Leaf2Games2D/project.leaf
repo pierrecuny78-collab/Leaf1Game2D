@@ -1,37 +1,10 @@
 {
-  "format": "leaf-game-project",
-  "format_version": 1,
-  "project": {
-    "id": "leaf2games2d",
-    "name": "Leaf2Games2D",
-    "short_name": "Brumefeuille",
-    "kind": "2d_creature_rpg",
-    "version": "0.2.0-native-alpha",
-    "genre": ["action-rpg", "creature-collection", "kingdom-builder", "cooperative-multiplayer"],
-    "orientation": "landscape",
-    "offline_first": true,
-    "runtime_adapter": "leafgame-cpp-jni"
-  },
-  "runtime": {
-    "engine": "LeafGameRuntime",
-    "engine_api": "0.2",
-    "script_language": "LeafScript",
-    "entry_scene": "scenes/world.leafscene",
-    "native_core": "engine",
-    "android_module": "android",
-    "rendering": {"mode": "2d", "virtual_width": 480, "virtual_height": 270, "filter": "nearest", "pixel_snap": true}
-  },
-  "graphics": {"default_style": "pixel-art", "default_sprite_width": 64, "default_sprite_height": 64, "palette": "fantasy_nature", "allow_non_pixel_art": false},
-  "gameplay": {
-    "profiles": 3,
-    "solo_offline": true,
-    "multiplayer": {"mode": "cooperative", "transport": "server-authoritative", "status": "planned"},
-    "world": {"exploration": true, "biomes": ["green_meadow", "whispering_forest", "ashen_cliffs", "frozen_hollow"]},
-    "creatures": {"collection": true, "hatching": true, "evolution": "planned", "team_size": 5},
-    "combat": {"mode": "turn_based", "bosses": true},
-    "kingdom": {"building": true, "offline_production": true, "production_cap_hours": 8}
-  },
-  "directories": {"scenes":"scenes","scripts":"scripts","assets":"assets","audio":"audio","data":"data","saves":"saves","gui":"gui","prefabs":"prefabs","animations":"animations","effects":"effects","plugins":"plugins","exports":"exports"},
-  "targets": ["android", "windows", "linux", "macos"],
-  "build": {"application_id":"com.leafvibe.leaf2games2d","min_sdk":23,"save_scope":"per_game_profile","language":"java+c++17","tools":"python3+cmake+android-ndk"}
+ "format":"leaf-game-project","format_version":1,
+ "project":{"id":"leaf2games2d","name":"Leaf2Games2D","short_name":"Brumefeuille","kind":"2d_creature_rpg","version":"0.4.0","genre":["action-rpg","creature-collection","exploration","cooperative-multiplayer"],"orientation":"landscape","offline_first":true,"runtime_adapter":"leafgame-cpp-jni"},
+ "runtime":{"engine":"LeafGameRuntime","engine_api":"0.4","script_language":"LeafScript","entry_scene":"scenes/world.leafscene","native_core":"engine","android_module":"android","rendering":{"mode":"2d","virtual_width":480,"virtual_height":270,"filter":"nearest","pixel_snap":true}},
+ "graphics":{"default_style":"pixel-art","default_sprite_width":64,"default_sprite_height":64,"palette":"fantasy_nature","allow_non_pixel_art":false},
+ "gameplay":{"profiles":3,"solo_offline":true,"multiplayer":{"mode":"private-code-session","transport":"websocket-server-authoritative","status":"planned_backend_required"},"world":{"exploration":true,"biomes":["green_meadow","whispering_forest","ashen_cliffs","frozen_hollow"]},"creatures":{"collection":true,"hatching":true,"evolution":"every_10_companion_levels","team_size":5},"combat":{"mode":"turn_based","bosses":true},"kingdom":{"building":true,"offline_production":true,"production_cap_hours":8}},
+ "directories":{"scenes":"scenes","scripts":"scripts","assets":"assets","audio":"audio","data":"data","saves":"saves","gui":"gui","prefabs":"prefabs","animations":"animations","effects":"effects","plugins":"plugins","exports":"exports"},
+ "targets":["android","windows","linux","macos"],
+ "build":{"application_id":"com.leafvibe.leaf2games2d","min_sdk":23,"save_scope":"three_independent_android_profiles","language":"java+c++17","tools":"python3+cmake+android-ndk"}
 }

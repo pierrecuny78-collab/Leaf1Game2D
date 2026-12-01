@@ -45,6 +45,57 @@ jobs:
           git archive --format=zip --output=dist/Leaf1Game2D-Complet-0.5.3/Leaf1Game2D-Sources.zip HEAD
           cd dist
           zip -qr Leaf1Game2D-Complet-0.5.3.zip Leaf1Game2D-Complet-0.5.3
+
+      - name: Set up Python for Leaf2Games2D
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate Leaf2Games2D project data
+        working-directory: games/Leaf2Games2D
+        run: |
+          python tools/validate_project.py
+          python -m json.tool project.leaf >/dev/null
+          python -m json.tool leafgame.json >/dev/null
+      - name: Build Leaf2Games2D desktop core
+        run: |
+          cmake -S games/Leaf2Games2D/engine -B build/leaf2-host -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/leaf2-host --parallel 2
+          ctest --test-dir build/leaf2-host --output-on-failure
+      - name: Set up Gradle 8.9 for Leaf2Games2D
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build Leaf2Games2D Android APK
+        working-directory: games/Leaf2Games2D/android
+        run: gradle --no-daemon --stacktrace assembleDebug
+      - name: Verify Leaf2Games2D APK
+        run: |
+          APK="games/Leaf2Games2D/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.leafvibe.leaf2games2d'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "launchable-activity"
+      - name: Assemble Leaf2Games2D LeafStudio2D ZIP
+        run: |
+          cd games/Leaf2Games2D
+          cp android/app/build/outputs/apk/debug/app-debug.apk exports/Leaf2Games2D.apk
+          zip -r -X Leaf2Games2D.zip . -x ".git/*" "android/.gradle/*" "android/app/build/*" "Leaf2Games2D.zip"
+          unzip -t Leaf2Games2D.zip
+          unzip -Z1 Leaf2Games2D.zip | grep -Fx "project.leaf"
+          unzip -Z1 Leaf2Games2D.zip | grep -Fx "leafgame.json"
+          unzip -Z1 Leaf2Games2D.zip | grep -Fx "exports/Leaf2Games2D.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Leaf2Games2D-Android-APK-v0.4.0
+          path: games/Leaf2Games2D/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Leaf2Games2D-LeafStudio2D-ZIP-v0.4.0
+          path: games/Leaf2Games2D/Leaf2Games2D.zip
+          if-no-files-found: error
+          retention-days: 30
+
       - uses: actions/upload-artifact@v4
         with:
           name: Leaf1Game2D-Alpha-0.5.3-APK
