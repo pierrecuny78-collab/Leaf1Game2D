@@ -50,7 +50,7 @@ std::string snapshot_json(const Snapshot& s) {
  <<",\"worldHeight\":"<<s.world_height<<",\"eggs\":"<<s.eggs<<",\"creatures\":"<<s.creatures
  <<",\"battles\":"<<s.battles_won<<",\"health\":"<<s.health<<",\"wood\":"<<s.wood
  <<",\"stone\":"<<s.stone<<",\"herbs\":"<<s.herbs<<",\"creatureLevel\":"<<s.creature_level
- <<",\"creatureXp\":"<<s.creature_xp<<"}";
+ <<",\"creatureXp\":"<<s.creature_xp<<",\"evolutionStage\":"<<(s.creature_level>0?(s.creature_level-1)/10:0)<<"}";
  return o.str();
 }
 }
