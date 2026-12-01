@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "eggs": [
+    {
+      "id": "forest_egg",
+      "name": "Œuf sylvestre",
+      "icon": "assets/items/eggs/forest_egg.png",
+      "hatch_seconds": 8,
+      "cost": {"currency": "coins", "amount": 100},
+      "drop_table": [
+        {"creature_id": "sproutling", "rarity": "common", "weight": 75},
+        {"creature_id": "emberfox", "rarity": "rare", "weight": 25}
+      ]
+    }
+  ],
+  "rules": {
+    "weights_must_total": 100,
+    "guaranteed_inventory_add": true,
+    "duplicate_policy": "keep_and_convert_optional"
+  }
+}
