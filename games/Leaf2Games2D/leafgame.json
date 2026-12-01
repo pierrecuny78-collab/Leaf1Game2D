@@ -1,7 +1,7 @@
 {
-  "format":"leafgame","format_version":1,"kind":"android_game_project","id":"leaf2games2d","name":"Leaf2Games2D","version":"0.3.0",
+  "format":"leafgame","format_version":1,"kind":"android_game_project","id":"leaf2games2d","name":"Leaf2Games2D","version":"0.4.0",
   "entry":"project.leaf",
-  "engine":{"name":"LeafGameRuntime","api":"0.3","language":["Java","C++17","Python"],"runtime_adapter":"native-android-jni","android_application_id":"com.leafvibe.leaf2games2d"},
+  "engine":{"name":"LeafGameRuntime","api":"0.4","language":["Java","C++17","Python"],"runtime_adapter":"native-android-jni","android_application_id":"com.leafvibe.leaf2games2d"},
   "paths":{"project":"project.leaf","scenes":"scenes/","scripts":"scripts/","assets":"assets/","audio":"audio/","data":"data/","saves":"saves/","exports":"exports/"},
   "targets":["android","windows","linux","macos"],"offline_first":true,"archive_root_required":true,
   "leafstudio2d":{"import_manifest":"project.leaf","runtime_manifest":"leafgame.json","entry_scene":"scenes/world.leafscene","export_apk":"exports/Leaf2Games2D.apk"}
