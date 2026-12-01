@@ -88,6 +88,9 @@ public class MainActivity extends Activity {
                 rect(c,16+t[0]*14+3,44+t[1]*9-2,4,3,0xFF4F9856);
             }
             drawEgg(c,16+23*14+7,44+7*9+4);
+            drawResource(c,16+15*14+7,44+8*9+4,0xFF6ACB87);
+            drawResource(c,16+7*14+7,44+11*9+4,0xFFB88A5C);
+            drawResource(c,16+19*14+7,44+12*9+4,0xFF9DA9B3);
             drawCreature(c,16+19*14+7,44+4*9+4,0xFF9A8BE8);
             int px=val("x",7),py=val("y",5);
             round(c,16+px*14+2,44+py*9+6,10,4,3,0x66000000);
@@ -120,13 +123,18 @@ public class MainActivity extends Activity {
             button(c,95,174,55,24,"DONJON",0xFF76569B);button(c,155,174,48,24,"MAPS",0xFF397C91);
             button(c,208,174,64,24,"ÉVÉN.",0xFF9A6B39);button(c,278,174,62,24,"COOP",0xFF3D7780);
         }
-        void drawMap(Canvas c){round(c,65,35,350,195,10,0xF0192931);text(c,"CARTE DE BRUMEFEUILLE",92,58,14,0xFFFFD76A);\n            button(c,88,75,90,35,"PRAIRIE",0xFF397C55);button(c,195,75,90,35,"FORET",0xFF386C50);\n            button(c,302,75,90,35,"FALAISES",0xFF786A58);button(c,88,125,90,35,"GLACIERE",0xFF4A8299);\n            text(c,"Les nouvelles régions se débloquent avec ta progression.",92,184,9,0xFFEAF4E9);button(c,330,198,70,22,"FERMER",0xFF456C86);}\n        void drawInventory(Canvas c){
+        void drawMap(Canvas c){round(c,65,35,350,195,10,0xF0192931);text(c,"CARTE DE BRUMEFEUILLE",92,58,14,0xFFFFD76A);
+            button(c,88,75,90,35,"PRAIRIE",0xFF397C55);button(c,195,75,90,35,"FORET",0xFF386C50);
+            button(c,302,75,90,35,"FALAISES",0xFF786A58);button(c,88,125,90,35,"GLACIERE",0xFF4A8299);
+            text(c,"Les nouvelles régions se débloquent avec ta progression.",92,184,9,0xFFEAF4E9);button(c,330,198,70,22,"FERMER",0xFF456C86);}
+        void drawInventory(Canvas c){
             round(c,115,45,250,165,10,0xF0192931);text(c,"SAC & COMPAGNONS",135,66,13,0xFFFFD76A);
             text(c,"Œufs : "+val("eggs",0),135,91,11,0xFFFFE6A3);
             text(c,"Bois : "+val("wood",0)+"    Pierre : "+val("stone",0),135,113,10,0xFFE3EBD9);
             text(c,"Herbes : "+val("herbs",0)+"    Pièces : "+val("coins",0),135,133,10,0xFFE3EBD9);
-            if(val("creatures",0)>0){drawCreature(c,155,164,0xFFB7E46B);text(c,"Mousse — NIV."+val("creatureLevel",1),176,168,11,0xFFBDEB9C);
-              text(c,"Stade "+(val("evolutionStage",0)+1)+" — évolution tous les 10 niveaux",135,190,8,0xFFFFFFFF);}
+            if(val("creatures",0)>0){drawCompanion(c,155,164,val("evolutionStage",0));text(c,data.optString("creatureName","Mousse")+" — NIV."+val("creatureLevel",1),176,168,10,0xFFBDEB9C);
+              text(c,"Rareté : "+data.optString("creatureRarity","commune").toUpperCase(),135,184,8,0xFFFFD76A);
+              text(c,"Évolution aux niveaux 10 / 20 / 30...",135,196,8,0xFFFFFFFF);}
             else text(c,"Aucun compagnon : fais éclore un œuf.",135,168,9,0xFFFFFFFF);
             button(c,300,184,48,18,"FERMER",0xFF456C86);
         }
@@ -153,9 +161,10 @@ public class MainActivity extends Activity {
                 else if(x>400&&y>200){inventory=true;}
                 else if(x>340&&y>170&&y<204){if(x>400)GameBridge.nativeHatch();else GameBridge.nativeCollect();}
                 else if(x>340&&y>=204&&x<402)GameBridge.nativeBattle();
-                else if(x>90&&x<155&&y>165&&y<205)Toast.makeText(MainActivity.this,"Donjons : accès à la prochaine mise à jour",Toast.LENGTH_SHORT).show();
-                else if(x>=155&&x<205&&y>165&&y<205)Toast.makeText(MainActivity.this,"Carte du monde : bientôt disponible",Toast.LENGTH_SHORT).show();
-                else if(x>=205&&x<280&&y>165&&y<205)Toast.makeText(MainActivity.this,"Événements : bientôt disponibles",Toast.LENGTH_SHORT).show();
+                else if(x>90&&x<155&&y>165&&y<205){GameBridge.nativeDungeon();refresh();Toast.makeText(MainActivity.this,val("level",1)<3?"Donjon verrouillé : niveau 3 requis":"Étage du donjon : "+val("dungeonFloor",0),Toast.LENGTH_SHORT).show();}
+                else if(x>=155&&x<205&&y>165&&y<205){mapScreen=true;}
+                else if(x>=205&&x<278&&y>165&&y<205){GameBridge.nativeEvent();refresh();Toast.makeText(MainActivity.this,"Jetons d’événement : "+val("eventTokens",0)+" (20 pièces par participation)",Toast.LENGTH_SHORT).show();}
+                else if(x>=278&&x<342&&y>165&&y<205){new AlertDialog.Builder(MainActivity.this).setTitle("Session privée").setMessage("Le serveur multijoueur n’est pas encore déployé. Les profils solo restent disponibles hors ligne.").setPositiveButton("OK",null).show();}
                 refresh();invalidate();return true;
             }
             return true;
