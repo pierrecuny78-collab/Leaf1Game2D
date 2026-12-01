@@ -3,5 +3,7 @@ final class GameBridge {
     static { System.loadLibrary("leafgame"); }
     static native void nativeMove(int dx, int dy);
     static native void nativeCollect();
+    static native void nativeHatch();
+    static native void nativeBattle();
     static native String nativeSnapshot();
 }
