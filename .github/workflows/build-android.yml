@@ -60,6 +60,7 @@ jobs:
         run: |
           cmake -S games/Leaf2Games2D/engine -B build/leaf2-host -DCMAKE_BUILD_TYPE=Release
           cmake --build build/leaf2-host --parallel 2
+          ctest --test-dir build/leaf2-host --output-on-failure
       - name: Set up Gradle 8.9 for Leaf2Games2D
         uses: gradle/actions/setup-gradle@v4
         with:
