@@ -1,0 +1,52 @@
+{
+  "format_version": "1.0.0",
+  "project_id": "com.leafvibe.leaf1game2d.demo",
+  "name": "Leaf1Game2D - Editable Demo",
+  "version": "0.1.0",
+  "genre": ["pixel_rpg", "creature_collection", "adventure"],
+  "engine": {
+    "id": "LeafMoteur2D",
+    "engine_api_min": "0.1.0",
+    "engine_api_max": "0.x"
+  },
+  "entry_scene": "scenes/world/starting_village.leafscene",
+  "logical_resolution": {"width": 480, "height": 270},
+  "pixel_scale": "nearest",
+  "orientation": "landscape",
+  "offline_first": true,
+  "player_profiles": 3,
+  "capabilities": {
+    "touch_joystick": true,
+    "tilemaps": true,
+    "collisions": true,
+    "resource_gathering": true,
+    "creature_collection": true,
+    "egg_hatching": true,
+    "creature_evolution": true,
+    "turn_based_battle": true,
+    "dungeons": true,
+    "local_events": true,
+    "multiplayer": false
+  },
+  "editable_categories": [
+    "graphics", "animations", "maps", "characters", "creatures",
+    "items", "resources", "economy", "combat", "quests", "dungeons",
+    "events", "progression", "ui"
+  ],
+  "assets": {
+    "player": "assets/characters/player/",
+    "creatures": "assets/creatures/",
+    "tilesets": "assets/tilesets/",
+    "items": "assets/items/",
+    "ui": "assets/ui/"
+  },
+  "data": {
+    "settings": "data/game_settings.json",
+    "creatures": "data/creatures.json",
+    "eggs": "data/eggs.json",
+    "resources": "data/resources.json",
+    "dungeons": "data/dungeons.json",
+    "events": "data/events.json",
+    "evolution": "data/evolution.json"
+  }
+}
