@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "scene_id": "starting_village",
+  "name": "Village des Premières Pousses",
+  "type": "top_down_tilemap",
+  "map": {
+    "width": 48,
+    "height": 32,
+    "tile_size": 16,
+    "tileset": "assets/tilesets/starting_village.png",
+    "layers": ["ground", "paths", "decorations", "collision", "objects"]
+  },
+  "player_spawn": {"x": 384, "y": 256},
+  "camera": {"mode": "follow_player", "smoothing": 0.12},
+  "interactables": [
+    {"id":"fiber_patch_01","type":"resource","data_ref":"leaf_fiber","x":448,"y":288},
+    {"id":"fiber_patch_02","type":"resource","data_ref":"leaf_fiber","x":512,"y":352},
+    {"id":"egg_hut","type":"shop","x":224,"y":160},
+    {"id":"dungeon_gate","type":"dungeon_portal","data_ref":"root_cavern","x":672,"y":192}
+  ],
+  "ui": {"hud":"gui/hud.leafui","touch_controls":"gui/touch_controls.leafui"}
+}
