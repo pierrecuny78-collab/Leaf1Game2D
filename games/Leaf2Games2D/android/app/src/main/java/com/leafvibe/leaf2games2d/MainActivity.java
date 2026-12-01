@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
         SharedPreferences p=getSharedPreferences("leaf2games2d_profiles",MODE_PRIVATE);
         String key="profile_"+profile;
         String saved=p.getString(key,null);
+        GameBridge.nativeNewGame();
         gameView=new GameView();
         if(saved!=null){GameBridge.nativeRestore(saved);gameView.refresh();}
         else introPending=true;
@@ -140,7 +141,7 @@ public class MainActivity extends Activity {
             float x=(e.getX()-ox)/scale,y=(e.getY()-oy)/scale;
             int a=e.getActionMasked(),idx=e.getActionIndex();
             if(a==MotionEvent.ACTION_DOWN||a==MotionEvent.ACTION_POINTER_DOWN){
-                if(!inventory&&x<105&&y>145){joystick=true;activePointer=e.getPointerId(idx);moveFromJoystick(x,y);return true;}
+                if(!inventory&&x<92&&y>145){joystick=true;activePointer=e.getPointerId(idx);moveFromJoystick(x,y);return true;}
                 return true;
             }
             if(a==MotionEvent.ACTION_MOVE&&joystick){
