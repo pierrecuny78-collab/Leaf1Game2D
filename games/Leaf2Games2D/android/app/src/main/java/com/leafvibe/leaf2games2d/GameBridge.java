@@ -5,5 +5,6 @@ final class GameBridge {
     static native void nativeCollect();
     static native void nativeHatch();
     static native void nativeBattle();
+    static native void nativeRestore(String snapshot);
     static native String nativeSnapshot();
 }
