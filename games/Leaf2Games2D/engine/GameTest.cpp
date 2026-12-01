@@ -11,7 +11,7 @@ int main(){
  g.hatch(); s=g.snapshot(); assert(s.eggs==0 && s.creatures==1 && s.creature_level>=1);
  Game restored;
  restored.restore(s.player_x,s.player_y,s.coins,s.xp,s.level,s.eggs,s.creatures,s.battles_won,s.health,
- s.wood,s.stone,s.herbs,s.creature_level,s.creature_xp,s.dungeon_floor,s.event_tokens,s.hatch_count,s.creature_rarity,s.creature_name);
+ s.wood,s.stone,s.herbs,s.creature_level,s.creature_xp,s.dungeon_floor,s.event_tokens,s.hatch_count,s.creature_rarity,s.creature_name,s.herb_ready,s.egg_node_ready,s.wood_node_ready,s.stone_node_ready);
  auto r=restored.snapshot(); assert(r.wood==s.wood && r.creatures==s.creatures && r.creature_name==s.creature_name);
  Game dungeon; dungeon.restore(20,7,250,0,3,1,1,0,100,0,0,0,10,0,0,0,1,"rare","Renard mousse");
  dungeon.enterDungeon(); auto d=dungeon.snapshot(); assert(d.dungeon_floor==1 && d.coins>250 && d.evolution_stage==1);
