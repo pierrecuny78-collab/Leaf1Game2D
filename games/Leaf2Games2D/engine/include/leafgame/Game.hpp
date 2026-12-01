@@ -12,6 +12,7 @@ class Game {
   void collect();
   void hatch();
   void battle();
+  void restore(int x,int y,int coins,int xp,int level,int eggs,int creatures,int battles,int health);
   Snapshot snapshot() const;
  private:
   int x_=7, y_=5, coins_=25, xp_=0, level_=1;
