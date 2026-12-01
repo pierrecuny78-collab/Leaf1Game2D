@@ -2,7 +2,7 @@ package com.leafvibe.leaf2games2d;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.os.Bundle;
+import android.os.Bundle;\nimport android.os.Handler;\nimport android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 import android.content.SharedPreferences;
@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
         JSONObject data=new JSONObject();
         float scale,ox,oy,joyX=64,joyY=190,nubX=64,nubY=190;
         boolean joystick=false,inventory=false;
-        int activePointer=-1,lastDx=0,lastDy=0;
+        int activePointer=-1,lastDx=0,lastDy=0;\n        final Handler moveHandler=new Handler(Looper.getMainLooper());\n        final Runnable repeatMove=new Runnable(){public void run(){if(joystick&&(lastDx!=0||lastDy!=0)){GameBridge.nativeMove(lastDx,lastDy);refresh();invalidate();moveHandler.postDelayed(this,150);}}};
         GameView(){super(MainActivity.this);setFocusable(true);refresh();}
         void refresh(){try{data=new JSONObject(GameBridge.nativeSnapshot());}catch(Exception ignored){}}
         int val(String k,int d){return data.optInt(k,d);}
@@ -128,7 +128,7 @@ public class MainActivity extends Activity {
             if(dist>max){dx=dx/dist*max;dy=dy/dist*max;}
             nubX=joyX+dx;nubY=joyY+dy;
             int mx=Math.abs(dx)<9?0:(dx<0?-1:1),my=Math.abs(dy)<9?0:(dy<0?-1:1);
-            if(mx!=lastDx||my!=lastDy){if(mx!=0||my!=0)GameBridge.nativeMove(mx,my);lastDx=mx;lastDy=my;refresh();invalidate();}
+            lastDx=mx;lastDy=my;if(mx!=0||my!=0){moveHandler.removeCallbacks(repeatMove);GameBridge.nativeMove(mx,my);refresh();invalidate();moveHandler.postDelayed(repeatMove,180);}else{moveHandler.removeCallbacks(repeatMove);}
         }
         @Override public boolean onTouchEvent(MotionEvent e){
             float x=(e.getX()-ox)/scale,y=(e.getY()-oy)/scale;
@@ -141,7 +141,7 @@ public class MainActivity extends Activity {
                 int i=e.findPointerIndex(activePointer);if(i>=0)moveFromJoystick((e.getX(i)-ox)/scale,(e.getY(i)-oy)/scale);return true;
             }
             if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
-                if(joystick&&e.getPointerId(idx)==activePointer){joystick=false;activePointer=-1;nubX=joyX;nubY=joyY;lastDx=lastDy=0;invalidate();return true;}
+                if(joystick&&e.getPointerId(idx)==activePointer){joystick=false;activePointer=-1;moveHandler.removeCallbacks(repeatMove);nubX=joyX;nubY=joyY;lastDx=lastDy=0;invalidate();return true;}
                 if(inventory){if(x>285&&y>178)inventory=false;}
                 else if(x>400&&y>200){inventory=true;}
                 else if(x>340&&y>170&&y<204){if(x>400)GameBridge.nativeHatch();else GameBridge.nativeCollect();}
