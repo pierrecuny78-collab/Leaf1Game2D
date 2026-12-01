@@ -4,7 +4,7 @@
 #include <string>
 static leafgame::Game game;
 static int readInt(const std::string& j,const std::string& k,int d){auto p=j.find("\""+k+"\"");if(p==std::string::npos)return d;p=j.find(':',p);return p==std::string::npos?d:std::atoi(j.c_str()+p+1);}
-extern "C" JNIEXPORT void JNICALL Java_com_leafvibe_leaf2games2d_GameBridge_nativeMove(JNIEnv*,jclass,jint x,jint y){game.move(x,y);}
+extern "C" JNIEXPORT void JNICALL Java_com_leafvibe_leaf2games2d_GameBridge_nativeNewGame(JNIEnv*,jclass){game=leafgame::Game();}\nextern "C" JNIEXPORT void JNICALL Java_com_leafvibe_leaf2games2d_GameBridge_nativeMove(JNIEnv*,jclass,jint x,jint y){game.move(x,y);}
 extern "C" JNIEXPORT void JNICALL Java_com_leafvibe_leaf2games2d_GameBridge_nativeCollect(JNIEnv*,jclass){game.collect();}
 extern "C" JNIEXPORT void JNICALL Java_com_leafvibe_leaf2games2d_GameBridge_nativeHatch(JNIEnv*,jclass){game.hatch();}
 extern "C" JNIEXPORT void JNICALL Java_com_leafvibe_leaf2games2d_GameBridge_nativeBattle(JNIEnv*,jclass){game.battle();}
