@@ -157,7 +157,8 @@ public class MainActivity extends Activity {
             }
             if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_POINTER_UP){
                 if(joystick&&e.getPointerId(idx)==activePointer){joystick=false;activePointer=-1;moveHandler.removeCallbacks(repeatMove);nubX=joyX;nubY=joyY;lastDx=lastDy=0;invalidate();return true;}
-                if(inventory){if(x>285&&y>178)inventory=false;}
+                if(mapScreen){if(x>315&&y>190)mapScreen=false;}
+                else if(inventory){if(x>285&&y>178)inventory=false;}
                 else if(x>400&&y>200){inventory=true;}
                 else if(x>340&&y>170&&y<204){if(x>400)GameBridge.nativeHatch();else GameBridge.nativeCollect();}
                 else if(x>340&&y>=204&&x<402)GameBridge.nativeBattle();
