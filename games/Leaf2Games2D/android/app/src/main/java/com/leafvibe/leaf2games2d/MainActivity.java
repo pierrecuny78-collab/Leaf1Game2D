@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.View;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Color;
@@ -11,10 +12,23 @@ import android.graphics.RectF;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
+    GameView gameView;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().getDecorView().setSystemUiVisibility(5894 | 1024 | 512);
-        setContentView(new GameView());
+        gameView = new GameView();
+        setContentView(gameView);
+        SharedPreferences prefs = getSharedPreferences("leaf2games2d_save", MODE_PRIVATE);
+        String saved = prefs.getString("snapshot", null);
+        if (saved != null) { GameBridge.nativeRestore(saved); gameView.refresh(); gameView.invalidate(); }
+    }
+
+    @Override protected void onPause() {
+        if (gameView != null) {
+            try { getSharedPreferences("leaf2games2d_save", MODE_PRIVATE).edit().putString("snapshot", GameBridge.nativeSnapshot()).apply(); }
+            catch (Exception ignored) { }
+        }
+        super.onPause();
     }
 
     final class GameView extends View {
