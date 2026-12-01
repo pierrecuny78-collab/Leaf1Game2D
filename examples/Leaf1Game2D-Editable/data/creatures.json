@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "creatures": [
+    {
+      "id": "sproutling",
+      "name": "Sproutling",
+      "rarity": "common",
+      "element": "nature",
+      "portrait": "assets/creatures/sproutling/portrait.png",
+      "sprite": "assets/creatures/sproutling/world.png",
+      "base_stats": {"hp": 42, "attack": 8, "defense": 7, "speed": 10},
+      "evolution": "bloomguard",
+      "description": "Une petite créature végétale curieuse."
+    },
+    {
+      "id": "emberfox",
+      "name": "Emberfox",
+      "rarity": "rare",
+      "element": "fire",
+      "portrait": "assets/creatures/emberfox/portrait.png",
+      "sprite": "assets/creatures/emberfox/world.png",
+      "base_stats": {"hp": 36, "attack": 13, "defense": 6, "speed": 14},
+      "evolution": null,
+      "description": "Un renard agile qui garde une braise au creux de sa queue."
+    }
+  ]
+}
