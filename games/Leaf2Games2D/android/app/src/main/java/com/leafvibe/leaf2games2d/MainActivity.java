@@ -2,7 +2,9 @@ package com.leafvibe.leaf2games2d;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.os.Bundle;\nimport android.os.Handler;\nimport android.os.Looper;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
 import android.content.SharedPreferences;
@@ -55,7 +57,9 @@ public class MainActivity extends Activity {
         JSONObject data=new JSONObject();
         float scale,ox,oy,joyX=64,joyY=190,nubX=64,nubY=190;
         boolean joystick=false,inventory=false;
-        int activePointer=-1,lastDx=0,lastDy=0;\n        final Handler moveHandler=new Handler(Looper.getMainLooper());\n        final Runnable repeatMove=new Runnable(){public void run(){if(joystick&&(lastDx!=0||lastDy!=0)){GameBridge.nativeMove(lastDx,lastDy);refresh();invalidate();moveHandler.postDelayed(this,150);}}};
+        int activePointer=-1,lastDx=0,lastDy=0;
+        final Handler moveHandler=new Handler(Looper.getMainLooper());
+        final Runnable repeatMove=new Runnable(){public void run(){if(joystick&&(lastDx!=0||lastDy!=0)){GameBridge.nativeMove(lastDx,lastDy);refresh();invalidate();moveHandler.postDelayed(this,150);}}};
         GameView(){super(MainActivity.this);setFocusable(true);refresh();}
         void refresh(){try{data=new JSONObject(GameBridge.nativeSnapshot());}catch(Exception ignored){}}
         int val(String k,int d){return data.optInt(k,d);}
@@ -92,7 +96,9 @@ public class MainActivity extends Activity {
             if(val("creatures",0)>0){drawCompanion(c,16+(px+1)*14+7,44+py*9+4,val("evolutionStage",0));text(c,"MOUSSE NIV."+val("creatureLevel",1),16+(px+1)*14-7,44+py*9-6,6,0xFFFFFFFF);}
             round(c,20,202,120,17,6,0xCC10251F);text(c,"PRAIRIE DES ORIGINES",27,214,8,0xFFE7F5D7);
         }
-        void drawResource(Canvas c,float x,float y,int color){round(c,x-5,y-4,10,8,2,color);rect(c,x-2,y-7,4,3,0xFFD8E9B5);}\n        void drawCompanion(Canvas c,float x,float y,int stage){int color=stage>=3?0xFFFFB85C:(stage>=2?0xFF9C8BE8:(stage>=1?0xFF61CFE0:0xFFB7E46B));drawCreature(c,x,y,color);if(stage>0){rect(c,x-5,y-11,3,5,0xFFFFD76A);rect(c,x+2,y-11,3,5,0xFFFFD76A);}if(stage>1){rect(c,x-9,y-3,3,5,0xFFE9F4FF);rect(c,x+6,y-3,3,5,0xFFE9F4FF);}if(stage>2){rect(c,x-3,y-14,6,3,0xFFFFE17A);}}\n        void drawEgg(Canvas c,float x,float y){p.setColor(0xFFFFD76A);c.drawOval(x-4,y-6,x+4,y+6,p);rect(c,x-2,y-2,4,2,0xFFFFF4C4);}
+        void drawResource(Canvas c,float x,float y,int color){round(c,x-5,y-4,10,8,2,color);rect(c,x-2,y-7,4,3,0xFFD8E9B5);}
+        void drawCompanion(Canvas c,float x,float y,int stage){int color=stage>=3?0xFFFFB85C:(stage>=2?0xFF9C8BE8:(stage>=1?0xFF61CFE0:0xFFB7E46B));drawCreature(c,x,y,color);if(stage>0){rect(c,x-5,y-11,3,5,0xFFFFD76A);rect(c,x+2,y-11,3,5,0xFFFFD76A);}if(stage>1){rect(c,x-9,y-3,3,5,0xFFE9F4FF);rect(c,x+6,y-3,3,5,0xFFE9F4FF);}if(stage>2){rect(c,x-3,y-14,6,3,0xFFFFE17A);}}
+        void drawEgg(Canvas c,float x,float y){p.setColor(0xFFFFD76A);c.drawOval(x-4,y-6,x+4,y+6,p);rect(c,x-2,y-2,4,2,0xFFFFF4C4);}
         void drawCreature(Canvas c,float x,float y,int color){p.setColor(color);c.drawOval(x-6,y-5,x+6,y+6,p);rect(c,x-4,y-7,3,3,0xFFFFFFFF);rect(c,x+2,y-7,3,3,0xFFFFFFFF);rect(c,x-3,y-6,1,2,0xFF18252A);rect(c,x+3,y-6,1,2,0xFF18252A);}
         void drawHud(Canvas c){
             round(c,12,8,456,25,8,0xFF10232B);text(c,"LEAF",20,25,12,0xFF75D99A);
