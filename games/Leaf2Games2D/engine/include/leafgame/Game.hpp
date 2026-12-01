@@ -1,16 +1,22 @@
 #pragma once
 #include <string>
 namespace leafgame {
-struct Snapshot { int player_x; int player_y; int coins; int xp; int level; int world_width; int world_height; };
+struct Snapshot {
+ int player_x, player_y, coins, xp, level, world_width, world_height;
+ int eggs, creatures, battles_won, health;
+};
 class Game {
  public:
   Game();
   void move(int dx, int dy);
   void collect();
+  void hatch();
+  void battle();
   Snapshot snapshot() const;
  private:
-  int x_=8, y_=8, coins_=0, xp_=0, level_=1;
-  bool coin_available_=true;
+  int x_=7, y_=5, coins_=25, xp_=0, level_=1;
+  int eggs_=1, creatures_=0, battles_won_=0, health_=100;
+  bool herb_ready_=true;
 };
 std::string snapshot_json(const Snapshot& s);
 }
