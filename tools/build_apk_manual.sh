@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Manual APK assembly (proven Leaf route when the Gradle daemon cannot run).
+# Usage: ANDROID_SDK=... JAVA_HOME=... KEYSTORE=... tools/build_apk_manual.sh [debug|release] [out.apk]
+set -euo pipefail
+VARIANT="${1:-debug}"
+OUT="${2:-LeafDragons-$VARIANT.apk}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SDK="${ANDROID_SDK:?set ANDROID_SDK}"
+JAVA_HOME="${JAVA_HOME:?set JAVA_HOME}"
+KEYSTORE="${KEYSTORE:?set KEYSTORE}"
+BT="$SDK/build-tools/35.0.0"
+NDK="$SDK/ndk/27.2.12479018"
+CLANG_DIR="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+export PATH="$JAVA_HOME/bin:$PATH"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+if [ "$VARIANT" = release ]; then OPT="-O2"; else OPT="-O0 -g"; fi
+
+# 1. Java -> dex (framework only: Android Canvas + org.json, no AndroidX)
+mkdir -p "$WORK/classes" "$WORK/dex"
+"$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 -cp "$SDK/platforms/android-35/android.jar" \
+  -d "$WORK/classes" \
+  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/MainActivity.java"
+"$BT/d8" --lib "$SDK/platforms/android-35/android.jar" --min-api 23 --output "$WORK/dex" $(find "$WORK/classes" -name '*.class')
+
+# 2. Resources + binary manifest
+mkdir -p "$WORK/res"
+"$BT/aapt2" compile --dir "$ROOT/app/src/main/res" -o "$WORK/res.zip"
+"$BT/aapt2" link -o "$WORK/base.apk" -I "$SDK/platforms/android-35/android.jar" \
+  --manifest "$ROOT/app/src/main/AndroidManifest.xml" \
+  --min-sdk-version 23 --target-sdk-version 34 \
+  --version-code 10 --version-name 1.0.0 "$WORK/res.zip"
+
+# 3. Native C++ engine (arm64 + armv7, static libc++)
+for ABI in arm64-v8a armeabi-v7a; do
+  if [ "$ABI" = arm64-v8a ]; then CXX="$CLANG_DIR/aarch64-linux-android23-clang++";
+  else CXX="$CLANG_DIR/armv7a-linux-androideabi23-clang++"; fi
+  mkdir -p "$WORK/lib/$ABI"
+  "$CXX" -std=c++17 $OPT -fPIC -shared -static-libstdc++ \
+    -I"$ROOT/engine/include" -I"$ROOT/engine/third_party" -I"$ROOT/engine/third_party/spdlog" \
+    "$ROOT/engine/src/engine.cpp" "$ROOT/engine/src/scene.cpp" \
+    "$ROOT/engine/src/game.cpp" "$ROOT/engine/src/dragons.cpp" \
+    "$ROOT/engine/src/jni_bridge.cpp" \
+    -o "$WORK/lib/$ABI/libleafengine.so" -llog
+  if [ "$VARIANT" = release ]; then "$CLANG_DIR/llvm-strip" "$WORK/lib/$ABI/libleafengine.so"; fi
+done
+
+# 4. Package, align, sign
+cd "$WORK"
+cp base.apk unsigned.apk
+mkdir -p staging && cp dex/classes.dex staging/ && cp -r lib staging/
+(cd staging && zip -q -r ../unsigned.apk classes.dex lib)
+"$BT/zipalign" -f 4 unsigned.apk aligned.apk
+"$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android \
+  --ks-key-alias androiddebugkey --key-pass pass:android \
+  --out "$OUT" aligned.apk
+echo "Built $OUT ($VARIANT)"
