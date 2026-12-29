@@ -75,7 +75,8 @@ public class MainActivity extends Activity {
             SCR_ISLANDS = 3, SCR_EXPLORE = 4, SCR_BATTLE = 5, SCR_ADVENTURE = 6,
             SCR_MORE = 7, SCR_BREED = 8, SCR_ARCHIPEL = 9, SCR_WORLD = 10,
             SCR_INTERIOR = 11, SCR_TITLES = 12, SCR_EVOLUTION = 13,
-            SCR_SHOP = 14, SCR_CUSTOMIZE = 15, SCR_THEMED = 16, SCR_TOWERS = 17; // écrans internes 5.0
+            SCR_SHOP = 14, SCR_CUSTOMIZE = 15, SCR_THEMED = 16, SCR_TOWERS = 17,
+            SCR_STRUCTURES = 18, SCR_TRADE = 19, SCR_EVO_INDEX = 20; // écrans internes 6.0 paysage
     private static final String[] NAV = {"🏰 Royaume", "🐉 Dragons", "📖 Index",
             "🏝️ Îles", "🧭 Explorer", "⚔️ Combat", "🗺️ Aventure", "🌍 Monde"};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -94,6 +95,9 @@ public class MainActivity extends Activity {
     private int breedElemA = -1, breedElemB = -1, breedPageA = 0, breedPageB = 0;
     private String breedQueryA = "", breedQueryB = "", breedPreviewKey = "", breedPreviewPending = "";
     private int themedSelected = 0, towerPickElement = -1;
+    private int structureKind = 0, structurePage = 0, evoIndexPage = 0, evoIndexPlan = -1;
+    private String structureSelectedKind = "", structureSelectedItem = "";
+    private long loadingStart = System.currentTimeMillis();
     private String selectedSpecies = "";
     private List<JSONObject> indexCache = null;
     private String indexCacheKey = "";
@@ -198,7 +202,7 @@ public class MainActivity extends Activity {
                 boolean freshCatalog = ns.has("catalog");
                 // Réponses légères: conserver les gros tableaux déjà connus.
                 if (oldState != null) {
-                    for (String key : new String[]{"catalog", "skills", "elements", "title_catalog", "decor_catalog"}) {
+                    for (String key : new String[]{"catalog", "skills", "elements", "title_catalog", "decor_catalog", "evolution_index"}) {
                         if (!ns.has(key) && oldState.has(key)) ns.put(key, oldState.get(key));
                     }
                 }
@@ -359,12 +363,13 @@ public class MainActivity extends Activity {
     }
     static final String[] BODY_PLAN_NAMES = {"Dragon classique", "Wyverne bipède", "Quadrupède à crocs",
             "Carapacé crabe", "Scorpion", "Serpent", "Tortue", "Oiseau", "Insecte", "Léviathan",
-            "Golem", "Félin ailé"};
+            "Golem", "Félin ailé", "Hippocampe céleste", "Araignée cristal",
+            "Chauve-souris astrale", "Renard esprit"};
     static int bodyPlanOf(JSONObject sp) {
         if (sp == null) return 0;
-        if (sp.has("body_plan")) return Math.max(0, Math.min(11, sp.optInt("body_plan")));
+        if (sp.has("body_plan")) return Math.max(0, Math.min(15, sp.optInt("body_plan")));
         // Repli 5.0 si le moteur n'a pas encore fourni le plan : dérivé stable de la graine.
-        return Math.abs(sp.optInt("seed", 1) / 7) % 12;
+        return Math.abs(sp.optInt("seed", 1) / 7) % 16;
     }
     static String planNameOf(JSONObject sp) {
         String n = sp == null ? "" : sp.optString("body_plan_name");
@@ -498,7 +503,8 @@ public class MainActivity extends Activity {
 
         GameView(Context c) { super(c); }
 
-        private float u() { return getWidth() / 100f; }  // design unit
+        private float u() { return Math.min(getWidth() / 118f, getHeight() / 66f); } // paysage 6.0
+        private float ox() { return Math.max(0, (getWidth() - 100f * u()) / 2f); }
         private void text(Canvas c, String s, float x, float y, float size, int color, boolean bold) {
             paint.setColor(color);
             paint.setTextSize(size * u() * textScale());
@@ -527,11 +533,11 @@ public class MainActivity extends Activity {
             float size = Math.min(4.2f, h * 0.42f);
             if (label.length() > 0) size = Math.min(size, w / (label.length() * 0.58f));
             textCenter(c, label, x + w / 2f, y + h / 2f + size * 0.36f, size, Color.WHITE, true);
-            buttons.add(new Btn(x * u(), (y - buttonScrollOffset) * u(), w * u(), h * u(), label, color, action));
+            buttons.add(new Btn(ox() + x * u(), (y - buttonScrollOffset) * u(), w * u(), h * u(), label, color, action));
         }
         /** Zone tactile invisible (cartes dessinées à la main). */
         private void touch(float x, float y, float w, float h, Runnable action) {
-            buttons.add(new Btn(x * u(), (y - buttonScrollOffset) * u(), w * u(), h * u(),
+            buttons.add(new Btn(ox() + x * u(), (y - buttonScrollOffset) * u(), w * u(), h * u(),
                     "", 0, action));
         }
         private void bar(Canvas c, float x, float y, float w, float h, float ratio, int color) {
@@ -1151,6 +1157,7 @@ public class MainActivity extends Activity {
                                   int stage, boolean flip, JSONObject dragon, int plan) {
             int element = species.optInt("element");
             int seed = species.optInt("seed", 1);
+            if (plan >= 12) plan = new int[]{9, 8, 7, 11}[plan - 12]; // nouveaux plans 6.0, silhouettes dédiées + accessoires
             int variant = Math.max(0, Math.min(3, species.optInt("variant")));
             int rarity = species.optInt("rarity");
             float colorShift = (float) species.optDouble("color_shift", 0);
@@ -1833,10 +1840,11 @@ public class MainActivity extends Activity {
             float cx0 = 50, cy0 = sceneY + 43;
             float sx = cx0 + camX + (x - cx0) * camZoom;
             float sy = cy0 + camY + (y - cy0) * camZoom;
-            touch(sx - w * camZoom / 2, sy - h * camZoom / 2, w * camZoom, h * camZoom, action);
+            sy = sceneY + (sy - sceneY) * 0.52f;
+            touch(sx - w * camZoom / 2, sy - h * camZoom * 0.26f, w * camZoom, h * camZoom * 0.52f, action);
         }
         private float drawIslandScene(Canvas c, float y) {
-            float sceneH = 86;
+            float sceneH = 45; // paysage 6.0 : île plein écran compressée verticalement
             islandSceneTop = y; islandSceneBottom = y + sceneH;
             card(c, 2, y, 96, sceneH, 0xFF0288D1);
             c.save();
@@ -1858,7 +1866,7 @@ public class MainActivity extends Activity {
             paint.setStrokeWidth(Math.max(1.2f, 0.32f * u()));
             paint.setColor(0x88FFFFFF);
             for (int i = 0; i < 7; i++) {
-                float wy = y + 62 + i * 3.4f;
+                float wy = y + 34 + i * 1.7f;
                 Path wave = new Path();
                 wave.moveTo(2 * u(), wy * u());
                 for (int x = 2; x <= 98; x += 8)
@@ -1868,6 +1876,7 @@ public class MainActivity extends Activity {
             paint.setStyle(Paint.Style.FILL);
             // Monde transformé (balayer / zoomer)
             c.save();
+            c.translate(0, y * u()); c.scale(1f, 0.52f); c.translate(0, -y * u());
             c.translate((50 + camX) * u(), (y + 43 + camY) * u());
             c.scale(camZoom, camZoom);
             c.translate(-50 * u(), -(y + 43) * u());
@@ -1894,6 +1903,18 @@ public class MainActivity extends Activity {
                     {12, y + 24}, {28, y + 12}, {50, y + 10}});
             grass.close(); c.drawPath(grass, paint);
             paint.setShader(null);
+            // Texture terrain 6.0 : herbe, fleurs, rochers, ombres de nuages, arbres
+            for (int i=0;i<90;i++) {
+                float gx=16+((i*37)%68), gy=y+16+((i*53)%52);
+                paint.setColor(i%7==0?0xFFFFF59D:i%5==0?0xFFF8BBD0:0x552E7D32);
+                c.drawCircle(gx*u(),gy*u(),(i%7==0?0.55f:0.35f)*u(),paint);
+            }
+            paint.setColor(0x33000000);
+            c.drawOval(new RectF(20*u(),(y+24)*u(),44*u(),(y+32)*u()),paint);
+            c.drawOval(new RectF(58*u(),(y+48)*u(),84*u(),(y+57)*u()),paint);
+            for (int i=0;i<8;i++) drawTree(c,18+i*9,y+20+(i%3)*16,4.2f,i%2==0?0xFF2E7D32:0xFF66BB6A);
+            paint.setColor(0xFF90A4AE);
+            for (int i=0;i<7;i++) c.drawOval(new RectF((20+i*10)*u(),(y+58+(i%2)*5)*u(),(24+i*10)*u(),(y+62+(i%2)*5)*u()),paint);
             // Rivière + cascade
             strokeCurve(c, 50, y + 12, 44, y + 28, 57, y + 38, 50, y + 50, 3.6f, 0xFF29B6F6);
             strokeCurve(c, 50, y + 50, 44, y + 60, 53, y + 66, 50, y + 74, 3.2f, 0xFF29B6F6);
@@ -1948,12 +1969,25 @@ public class MainActivity extends Activity {
             JSONObject isl = currentIsland();
             if (isl != null) {
                 JSONArray placements = isl.optJSONArray("placements");
-                if (placements != null) for (int i = 0; i < Math.min(10, placements.length()); i++) {
+                if (placements != null) for (int i = 0; i < placements.length(); i++) {
                     JSONObject pl = placements.optJSONObject(i);
                     if (pl == null) continue;
-                    float px = 16 + pl.optInt("x") * 9.5f;
-                    float py = y + 16 + pl.optInt("y") * 8.5f;
-                    textCenter(c, decorEmoji(pl.optString("item")), px, py, 4.6f, Color.WHITE, true);
+                    float px = 14 + pl.optInt("x") * 6.5f;
+                    float py = y + 15 + pl.optInt("y") * 7.5f;
+                    String kind = pl.optString("kind");
+                    if ("habitat".equals(kind)) {
+                        int e = Math.max(0, Math.min(9, pl.optString("item").charAt(pl.optString("item").length()-1)-'0'));
+                        JSONObject fake = new JSONObject();
+                        try { fake.put("element", e); fake.put("level", 1); fake.put("housed_ids", new JSONArray()); } catch(Exception ignored) {}
+                        drawHabitatParcel(c, px, py, 11, fake);
+                    } else if ("building".equals(kind) || "tower".equals(kind)) {
+                        paint.setColor(0xFFFFF3E0); c.drawRect((px-3)*u(),(py-2)*u(),(px+3)*u(),(py+4)*u(),paint);
+                        paint.setColor("tower".equals(kind)?0xFF6A1B9A:0xFFAD1457);
+                        Path roof=new Path(); roof.moveTo((px-4)*u(),(py-2)*u()); roof.lineTo(px*u(),(py-6)*u());
+                        roof.lineTo((px+4)*u(),(py-2)*u()); roof.close(); c.drawPath(roof,paint);
+                        paint.setColor(0xFFFFE58A); c.drawRect((px-1)*u(),py*u(),(px+1)*u(),(py+2.5f)*u(),paint);
+                    } else textCenter(c, decorEmoji(pl.optString("item")), px, py, 4.6f, Color.WHITE, true);
+                    if (pl.optInt("rot")>0) textCenter(c, "↻"+pl.optInt("rot"), px+3.5f, py-3, 2.4f, Color.WHITE, true);
                 }
             }
             // Personnages simulés qui se déplacent
@@ -2154,13 +2188,15 @@ public class MainActivity extends Activity {
             Paint bg = new Paint();
             bg.setShader(new LinearGradient(0, 0, 0, h, 0xFF0D2B1F, 0xFF1B4D3E, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, w, h, bg);
-            if (state == null) {
-                textCenter(c, "LeafDragons…", 50, 60, 6, Color.WHITE, true);
+            c.save(); c.translate(ox(), 0);
+            if (state == null || System.currentTimeMillis() - loadingStart < 2200) {
+                drawLoading(c);
+                c.restore();
                 return;
             }
             drawHeader(c);
-            float top = 17;
-            float bottom = h / u() - 13;
+            float top = 10;
+            float bottom = h / u() - 9;
             c.save();
             c.clipRect(0, top * u(), w, bottom * u());
             c.translate(0, -scroll * u());
@@ -2184,6 +2220,9 @@ public class MainActivity extends Activity {
                 case SCR_CUSTOMIZE: y = drawCustomize(c, y); break;
                 case SCR_THEMED: y = drawThemedIslands(c, y); break;
                 case SCR_TOWERS: y = drawGuardianTowers(c, y); break;
+                case SCR_STRUCTURES: y = drawStructures(c, y); break;
+                case SCR_TRADE: y = drawTrade(c, y); break;
+                case SCR_EVO_INDEX: y = drawEvolutionIndex(c, y); break;
                 default: y = drawMore(c, y); break;
             }
             contentHeight = y - top;
@@ -2193,38 +2232,81 @@ public class MainActivity extends Activity {
             if (scroll > maxScroll) scroll = maxScroll;
             if (scroll < 0) scroll = 0;
             if (screen == SCR_EXPLORE) drawExploreOverlay(c);
+            drawSideHud(c);
             drawNav(c);
             if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
                 card(c, 4, bottom - 11, 92, 9, 0xEE263238);
                 textCenter(c, toastMsg, 50, bottom - 5.2f, 3.6f, 0xFFFFE58A, true);
             }
             if (!state.optBoolean("tutorial_done", false)) drawTutorial(c);
+            c.restore();
+        }
+        private void drawLoading(Canvas c) {
+            float hUnits = getHeight() / u();
+            Paint sky = new Paint();
+            sky.setShader(new LinearGradient(0, 0, 0, getHeight(), 0xFF7EC8E3, 0xFF1B4D3E, Shader.TileMode.CLAMP));
+            c.drawRect(-ox(), 0, getWidth(), getHeight(), sky);
+            // Île flottante originale + dragons de la collection en vol
+            paint.setColor(0xFF6D4C41);
+            Path cliff = bezier(new float[][]{{18,hUnits-18},{82,hUnits-18},{68,hUnits-4},{50,hUnits-1},{32,hUnits-5},{18,hUnits-18}});
+            cliff.close(); c.drawPath(cliff, paint);
+            paint.setColor(0xFF66BB6A);
+            c.drawOval(new RectF(14*u(),(hUnits-24)*u(),86*u(),(hUnits-12)*u()), paint);
+            for (int i=0;i<6;i++) drawTree(c, 24+i*10, hUnits-16-(i%2)*2, 5, i%2==0?0xFF2E7D32:0xFF66BB6A);
+            JSONArray dragons = arr("dragons");
+            for (int i=0;i<Math.min(4,Math.max(1,dragons.length()));i++) {
+                JSONObject d = dragons.optJSONObject(i);
+                JSONObject sp = d==null ? arr("catalog").optJSONObject(i*37) : speciesOf(d.optString("species"));
+                float bob = calmMode()?0:(float)Math.sin(System.currentTimeMillis()/450.0+i)*1.4f;
+                drawDragonEx(c, 20+i*20, 24+bob+(i%2)*5, 11, sp, d==null?2:d.optInt("stage"), i%2==1, d);
+            }
+            textCenter(c, "🐉 LeafDragons", 50, 12, 7, Color.WHITE, true);
+            textCenter(c, "Maîtres des dragons • monde paysage", 50, 18, 3.8f, 0xFFFFE58A, true);
+            float p = Math.min(1f, (System.currentTimeMillis()-loadingStart)/2200f);
+            bar(c, 24, hUnits-10, 52, 3.2f, p, 0xFFFFD166);
+            String[] tips={"Astuce : touche les bulles d'or sur les habitats.",
+                "Astuce : chaque bâtiment peut être placé sur ton île.",
+                "Astuce : les îles s'achètent avec des gemmes gagnées en jeu.",
+                "Astuce : l'index montre toutes les évolutions possibles."};
+            textCenter(c, tips[(int)(p*tips.length)%tips.length], 50, hUnits-3.5f, 3.2f, Color.WHITE, false);
+        }
+        private void drawSideHud(Canvas c) {
+            if (screen != SCR_KINGDOM) return;
+            JSONObject daily = state.optJSONObject("daily");
+            card(c, 1, 11, 15, 17, 0xCC123B2A);
+            textCenter(c, "🎉 Jour", 8.5f, 15, 3.1f, 0xFFFFE58A, true);
+            textCenter(c, daily==null?"":trunc(daily.optString("surprise"),12), 8.5f, 19, 2.7f, Color.WHITE, false);
+            button(c, 2, 21, 13, 6, daily!=null&&daily.optBoolean("claimed")?"✓ Pris":"🎁 Ouvrir", 0xFFAD1457,
+                    () -> command("daily_claim", null, true));
+            card(c, 84, 11, 15, 17, 0xCC123B2A);
+            textCenter(c, "⚔️ Ligue", 91.5f, 15, 3.1f, 0xFFFFE58A, true);
+            textCenter(c, state.optString("arena_league"), 91.5f, 19, 2.9f, Color.WHITE, true);
+            button(c, 85, 21, 13, 6, "Arène", 0xFFEF6C00,
+                    () -> { screen=SCR_BATTLE; scroll=0; invalidate(); });
         }
 
         private void drawHeader(Canvas c) {
-            card(c, 0, 0, 100, 16, 0xCC123B2A);
-            text(c, "🐉 LeafDragons", 3, 6.5f, 5.2f, Color.WHITE, true);
-            text(c, state.optString("profile", "Royaume") + "  •  Niv. " + state.optInt("player_level"),
-                    3, 12.5f, 3.6f, 0xFFB9F6CA, false);
-            bar(c, 42, 10.2f, 24, 2.6f,
+            card(c, 0, 0, 100, 9.5f, 0xCC123B2A);
+            text(c, "🐉 LeafDragons", 2, 6.2f, 4.6f, Color.WHITE, true);
+            text(c, state.optString("profile", "Royaume") + " Niv." + state.optInt("player_level"),
+                    27, 6.2f, 3.4f, 0xFFB9F6CA, true);
+            bar(c, 42, 4.2f, 16, 2.2f,
                     state.optInt("player_xp_next") == 0 ? 0
                             : state.optInt("player_xp") / (float) state.optInt("player_xp_next"),
                     0xFF69F0AE);
-            text(c, "🪙 " + state.optLong("gold") + "  🔮 " + state.optLong("orbs"),
-                    66, 6.5f, 3.9f, 0xFFFFE58A, true);
-            text(c, "🍖 " + state.optLong("food") + "  💎 " + state.optLong("gems")
-                            + "  🧩 " + fragUniversal(),
-                    66, 12.5f, 3.9f, Color.WHITE, true);
+            text(c, "🪙" + state.optLong("gold") + " 🍖" + state.optLong("food")
+                            + " 💎" + state.optLong("gems") + " 🔮" + state.optLong("orbs"),
+                    60, 6.2f, 3.7f, 0xFFFFE58A, true);
         }
 
         private void drawNav(Canvas c) {
             float hUnits = getHeight() / u();
-            card(c, 0, hUnits - 12, 100, 12, 0xEE0A241A);
+            card(c, 0, hUnits - 8.5f, 100, 8.5f, 0xEE0A241A);
             float bw = 100f / NAV.length;
             for (int i = 0; i < NAV.length; i++) {
                 final int target = i;
                 int color = screen == i ? 0xFF2E7D32 : 0xFF1B4D3E;
-                button(c, i * bw + 0.7f, hUnits - 11, bw - 1.4f, 10, NAV[i], color, () -> {
+                button(c, i * bw + 0.5f, hUnits - 7.8f, bw - 1f, 7, NAV[i], color, () -> {
                     screen = target;
                     scroll = 0;
                     if (target == SCR_EXPLORE) syncAvatarFromState();
@@ -2276,7 +2358,7 @@ public class MainActivity extends Activity {
             button(c, 3, y, 94, 11, "🛍️ Boutique — Dragons • Habitats • Bâtiments • Décor • Agrandir • Packs", 0xFFAD1457,
                     () -> { screen = SCR_SHOP; scroll = 0; invalidate(); });
             y += 14;
-            button(c, 3, y, 30, 10, "📖 Index 1000", 0xFF3949AB,
+            button(c, 3, y, 30, 10, "📖 Index 2000", 0xFF3949AB,
                     () -> { screen = SCR_INDEX; scroll = 0; invalidate(); });
             button(c, 35, y, 30, 10, "🏝️ Mes îles", 0xFF00897B,
                     () -> { screen = SCR_ISLANDS; scroll = 0; invalidate(); });
@@ -2296,6 +2378,13 @@ public class MainActivity extends Activity {
                     () -> { screen = SCR_THEMED; scroll = 0; invalidate(); });
             button(c, 51, y, 46, 10, "🗼 Tours gardiennes", 0xFF6A1B9A,
                     () -> { screen = SCR_TOWERS; scroll = 0; invalidate(); });
+            y += 13;
+            button(c, 3, y, 30, 10, "🏗️ Structures", 0xFFEF6C00,
+                    () -> { screen = SCR_STRUCTURES; scroll = 0; invalidate(); });
+            button(c, 35, y, 30, 10, "🔁 Trade pets", 0xFF8E24AA,
+                    () -> { screen = SCR_TRADE; scroll = 0; invalidate(); });
+            button(c, 67, y, 30, 10, "🌿 Évolutions", 0xFF2E7D32,
+                    () -> { screen = SCR_EVO_INDEX; scroll = 0; invalidate(); });
             y += 13;
             JSONArray activeEvents = arr("events");
             if (activeEvents.length() > 0) {
@@ -2617,7 +2706,7 @@ public class MainActivity extends Activity {
         private float drawDragons(Canvas c, float y) {
             button(c, 3, y, 45, 9, "🥚 Élevage / Nurserie", 0xFFAD1457,
                     () -> { screen = SCR_BREED; scroll = 0; invalidate(); });
-            button(c, 52, y, 45, 9, "📖 Index des 1000 espèces", 0xFF3949AB,
+            button(c, 52, y, 45, 9, "📖 Index des 2000 espèces", 0xFF3949AB,
                     () -> { screen = SCR_INDEX; scroll = 0; invalidate(); });
             y += 12;
             String[] sorts = {"Puissance", "Niveau", "Rareté", "Nom"};
@@ -3004,10 +3093,10 @@ public class MainActivity extends Activity {
                 final int islandId = isl.optInt("id");
                 final String islandName = isl.optString("name");
                 if (!owned) {
-                    button(c, 66, y + 4, 28, 9, "Acheter " + isl.optLong("cost") + "🪙", 0xFFEF6C00,
+                    button(c, 66, y + 4, 28, 9, "Acheter " + isl.optLong("cost_gems") + "💎", 0xFFEF6C00,
                             () -> confirmDialog("Acheter " + islandName + " ?",
-                                    "Pour " + isl.optLong("cost") + " or.",
-                                    () -> command("buy_island", extra("island_id", islandId), true)));
+                                    "Pour " + isl.optLong("cost_gems") + " gemmes gagnées en jeu.",
+                                    () -> command("buy_island", extra("island_id", islandId, "confirm", true), true)));
                 } else {
                     if (!isCur) button(c, 50, y + 4, 15, 9, "Aller", 0xFF43A047,
                             () -> { command("select_island", extra("island_id", islandId), true);
@@ -3996,7 +4085,7 @@ public class MainActivity extends Activity {
             text(c, "Balaye pour déplacer la vue • pince pour zoomer • touche un lieu pour voyager/entrer", 3, y + 4, 3.5f, 0xFFB9F6CA, false);
             y += 8;
             button(c, 3, y, 30, 9, "🕳️ Donjon", 0xFF6A1B9A, () -> { screen = SCR_BATTLE; scroll = 0; invalidate(); });
-            button(c, 35, y, 30, 9, "🏝️ Acheter île", 0xFF00897B, () -> command("buy_island", null, true));
+            button(c, 35, y, 30, 9, "🏝️ Îles 💎", 0xFF00897B, () -> { screen=SCR_ISLANDS; scroll=0; invalidate(); });
             button(c, 67, y, 30, 9, "🌍 Monde vivant", 0xFFAD1457, () -> { screen = SCR_WORLD; scroll = 0; invalidate(); });
             y += 12;
             button(c, 3, y, 46, 9, "☁️ Îles thématiques", 0xFF00897B, () -> { screen = SCR_THEMED; scroll = 0; invalidate(); });
@@ -4185,10 +4274,10 @@ public class MainActivity extends Activity {
             text(c, trunc((sel.optString("theme_name").isEmpty() ? sel.optString("theme") : sel.optString("theme_name"))
                     + " • Niveau " + sel.optInt("level") + " • " + bonusTextOf(sel), 48), 32, y + 13, 3.5f, 0xFFC8E6C9, false);
             if (!selUnlocked) {
-                long cost = sel.optLong("cost");
-                button(c, 32, y + 17, 60, 9.5f, "🔓 Débloquer — " + cost + " 🪙", 0xFFEF6C00,
+                long cost = sel.optLong("unlock_gems", sel.optLong("cost_gems"));
+                button(c, 32, y + 17, 60, 9.5f, "🔓 Acheter — " + cost + " 💎", 0xFFEF6C00,
                         () -> confirmDialog("Débloquer " + sel.optString("name") + " ?",
-                                "Pour " + cost + " or.", () -> command("island_unlock", extra("island_id", selId), true)));
+                                "Pour " + cost + " gemmes gagnées en jeu.", () -> command("island_unlock", extra("island_id", selId, "confirm", true), true)));
             } else {
                 if (!sel.optBoolean("current"))
                     button(c, 32, y + 17, 28, 9.5f, "✈️ Voyager ici", 0xFF43A047,
@@ -4212,11 +4301,11 @@ public class MainActivity extends Activity {
                 final int idx = i;
                 touch(x, y, 46, 30, () -> { themedSelected = idx; invalidate(); });
                 if (!unlocked) {
-                    button(c, x + 3, y + 31.5f, 40, 7.5f, "🔓 " + isl.optLong("cost") + " 🪙", 0xFFEF6C00,
+                    button(c, x + 3, y + 31.5f, 40, 7.5f, "🔓 " + isl.optLong("unlock_gems", isl.optLong("cost_gems")) + " 💎", 0xFFEF6C00,
                             () -> { themedSelected = idx;
                                     confirmDialog("Débloquer " + isl.optString("name") + " ?",
-                                            "Pour " + isl.optLong("cost") + " or.",
-                                            () -> command("island_unlock", extra("island_id", id), true)); });
+                                            "Pour " + isl.optLong("unlock_gems", isl.optLong("cost_gems")) + " gemmes gagnées en jeu.",
+                                            () -> command("island_unlock", extra("island_id", id, "confirm", true), true)); });
                 } else {
                     if (!isl.optBoolean("current"))
                         button(c, x + 3, y + 31.5f, 19, 7.5f, "✈️ Voyager", 0xFF43A047,
@@ -4432,6 +4521,41 @@ public class MainActivity extends Activity {
             button(c, 3, y, 46, 8, "☁️ Îles thématiques", 0xFF00897B, () -> { screen = SCR_THEMED; scroll = 0; invalidate(); });
             button(c, 51, y, 46, 8, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> { screen = SCR_TOWERS; scroll = 0; invalidate(); });
             y += 11;
+            JSONObject daily = state.optJSONObject("daily");
+            if (daily != null) {
+                card(c, 3, y, 94, 17, 0xFF4A148C);
+                text(c, "🌅 Jour vivant • " + daily.optString("weather") + " • " + daily.optString("surprise")
+                        + " • visiteur " + daily.optString("visitor_name"), 6, y+6, 3.8f, Color.WHITE, true);
+                text(c, "Collection du jour : " + daily.optString("collection_name")
+                        + " • marché " + daily.optInt("market_modifier_pct") + "% • série douce " + daily.optInt("streak")
+                        + " • aucun jour manqué puni", 6, y+11.5f, 3.4f, 0xFFFFE58A, false);
+                button(c, 76, y+3, 18, 10, daily.optBoolean("claimed")?"✓ Pris":"🎁 Surprise", 0xFFAD1457,
+                        () -> command("daily_claim", null, true));
+                y += 20;
+            }
+            text(c, "🗺️ Monde immersif — villes, port, forêt, désert, neige, volcan, arène, guilde", 3, y+4, 4.2f, Color.WHITE, true);
+            y += 7;
+            JSONArray zones = arr("world_zones");
+            for (int i=0;i<zones.length();i++) {
+                JSONObject z=zones.optJSONObject(i); if(z==null) continue;
+                float x=3+(i%4)*24; if(i%4==0&&i>0)y+=19;
+                card(c,x,y,22,17,z.optBoolean("current")?0xFF2E7D32:0xFF245C40);
+                textCenter(c,trunc(z.optString("name"),16),x+11,y+5,3.1f,Color.WHITE,true);
+                textCenter(c,trunc(z.optString("type")+" • "+z.optString("services"),20),x+11,y+9,2.6f,0xFFC8E6C9,false);
+                final String zid=z.optString("id");
+                button(c,x+2,y+11,18,5,z.optBoolean("current")?"📍 Ici":"Voyager",0xFF00897B,
+                        () -> command("world_travel", extra("zone",zid), true));
+                if(i==zones.length()-1)y+=19;
+            }
+            JSONArray powers = arr("hero_powers");
+            for (int i=0;i<powers.length();i++) {
+                JSONObject pw=powers.optJSONObject(i); if(pw==null) continue;
+                final String pid=pw.optString("id");
+                button(c,3+i*24,y+2,22,8,(pw.optBoolean("unlocked")?"✓ ":"🦸 ")+pw.optString("name")+" "+pw.optInt("cost_gems")+"💎",
+                        pw.optBoolean("unlocked")?0xFF2E7D32:0xFF6A1B9A,
+                        () -> command("hero_power_unlock", extra("power",pid), true));
+            }
+            y += 13;
             if (worldTab == 0) {
                 JSONArray events = arr("events");
                 for (int i = 0; i < events.length(); i++) {
@@ -4615,6 +4739,161 @@ public class MainActivity extends Activity {
             return y + 15;
         }
 
+
+        private float drawStructures(Canvas c, float y) {
+            text(c, "🏗️ Structures — habitats, bâtiments, tours, décors plaçables", 3, y+5, 5, Color.WHITE, true);
+            text(c, "Achète, sélectionne, puis touche une case libre de l'île. Collision, rotation, rangement et vente protégée.", 3, y+10, 3.4f, 0xFFC8E6C9, false);
+            y += 14;
+            String[] kinds={"habitat","building","tower","decor"};
+            String[] labels={"🏝️ Habitats","🏠 Bâtiments","🗼 Tours","🌳 Décors"};
+            for(int i=0;i<4;i++){ final int k=i;
+                button(c,3+i*24,y,22,8,labels[i],structureKind==i?0xFFEF6C00:0xFF37474F,
+                        ()->{structureKind=k;structurePage=0;invalidate();}); }
+            y += 11;
+            List<JSONObject> items=new ArrayList<>();
+            JSONArray cat=arr("structure_catalog");
+            for(int i=0;i<cat.length();i++){JSONObject o=cat.optJSONObject(i);
+                if(o!=null&&kinds[structureKind].equals(o.optString("kind")))items.add(o);}
+            int per=8, pages=Math.max(1,(items.size()+per-1)/per);
+            structurePage=Math.max(0,Math.min(structurePage,pages-1));
+            for(int i=0;i<per;i++){
+                int idx=structurePage*per+i; if(idx>=items.size())break;
+                JSONObject o=items.get(idx); float x=3+(i%4)*24; if(i%4==0&&i>0)y+=24;
+                boolean sel=o.optString("kind").equals(structureSelectedKind)&&o.optString("item").equals(structureSelectedItem);
+                card(c,x,y,22,22,sel?0xFFEF6C00:0xFF245C40);
+                textCenter(c,trunc(o.optString("label"),18),x+11,y+5,3.2f,Color.WHITE,true);
+                textCenter(c,o.optInt("cost")+"🪙 • possédé "+o.optInt("owned"),x+11,y+9.5f,3,0xFFFFE58A,false);
+                final String kind=o.optString("kind"), item=o.optString("item");
+                button(c,x+2,y+11,18,5,"Acheter",0xFF43A047,
+                        ()->command("buy_structure",extra("kind",kind,"item",item),true));
+                button(c,x+2,y+16.5f,18,5,o.optInt("owned")>0?"Sélectionner":"—",0xFF3949AB,
+                        ()->{structureSelectedKind=kind;structureSelectedItem=item;invalidate();});
+                if(i==per-1||idx==items.size()-1)y+=24;
+            }
+            button(c,3,y,22,7,"◀ Page",0xFF546E7A,()->{structurePage=Math.max(0,structurePage-1);invalidate();});
+            textCenter(c,"Page "+(structurePage+1)+"/"+pages,50,y+5,3.4f,Color.WHITE,true);
+            button(c,75,y,22,7,"Page ▶",0xFF546E7A,()->{structurePage=Math.min(pages-1,structurePage+1);invalidate();});
+            y+=10;
+            JSONObject isl=currentIsland(); if(isl==null)return y;
+            final int islandId=isl.optInt("id");
+            text(c,"🗺️ "+isl.optString("name")+" — grille 12×8 • sélection : "+
+                    (structureSelectedItem.isEmpty()?"aucune":structureSelectedItem),3,y+4,4,Color.WHITE,true);
+            y+=7;
+            Map<String,JSONObject> byCell=new HashMap<>();
+            JSONArray placements=isl.optJSONArray("placements");
+            if(placements!=null)for(int i=0;i<placements.length();i++){JSONObject pl=placements.optJSONObject(i);
+                if(pl!=null)byCell.put(pl.optInt("x")+","+pl.optInt("y"),pl);}
+            for(int row=0;row<8;row++)for(int col=0;col<12;col++){
+                float x=3+col*7.8f, yy=y+row*7.2f;
+                JSONObject pl=byCell.get(col+","+row);
+                card(c,x,yy,7.2f,6.6f,pl==null?0xFF1B4D3E:pl.optInt("uid")==selectedPlacementUid?0xFFEF6C00:0xFF2E7D32);
+                if(pl!=null)textCenter(c,"habitat".equals(pl.optString("kind"))?"🏝️":"tower".equals(pl.optString("kind"))?"🗼":
+                        "building".equals(pl.optString("kind"))?"🏠":decorEmoji(pl.optString("item")),x+3.6f,yy+4.4f,3.4f,Color.WHITE,true);
+                final int cx=col,cy=row; final JSONObject fpl=pl;
+                touch(x,yy,7.2f,6.6f,()->{
+                    if(fpl!=null){selectedPlacementUid=fpl.optInt("uid");invalidate();}
+                    else if(selectedPlacementUid>0)command("move_structure",extra("island_id",islandId,"uid",selectedPlacementUid,"x",cx,"y",cy),true);
+                    else if(!structureSelectedItem.isEmpty())command("place_structure",extra("island_id",islandId,"kind",structureSelectedKind,"item",structureSelectedItem,"x",cx,"y",cy),true);
+                });
+            }
+            y+=8*7.2f+3;
+            button(c,3,y,22,8,"↻ Tourner",0xFF3949AB,()->command("rotate_structure",extra("island_id",islandId,"uid",selectedPlacementUid),true));
+            button(c,27,y,22,8,"📦 Ranger",0xFF00897B,()->{command("store_structure",extra("island_id",islandId,"uid",selectedPlacementUid),true);selectedPlacementUid=-1;});
+            button(c,51,y,22,8,"💰 Vendre",0xFFAD1457,()->confirmDialog("Vendre la structure ?","Habitat occupé et tour gardée sont protégés.",
+                    ()->command("sell_structure",extra("island_id",islandId,"uid",selectedPlacementUid,"confirm",true),true)));
+            button(c,75,y,22,8,"🏝️ Îles 💎",0xFFEF6C00,()->{screen=SCR_THEMED;scroll=0;invalidate();});
+            return y+12;
+        }
+        private float drawTrade(Canvas c, float y) {
+            text(c,"🔁 Trade de pets — fenêtre sécurisée",3,y+5,5.2f,Color.WHITE,true);
+            text(c,"Deux offres visibles • valeur expliquée • tout changement annule les acceptations • double acceptation + compte à rebours.",3,y+10,3.3f,0xFFC8E6C9,false);
+            y+=14;
+            JSONObject tr=state.optJSONObject("trade_session");
+            if(tr==null||!tr.optBoolean("active")){
+                text(c,"Choisis un dresseur simulé :",3,y+4,4.2f,Color.WHITE,true);y+=7;
+                JSONArray bots=arr("bots");int shown=0;
+                for(int i=0;i<bots.length()&&shown<8;i++){JSONObject b=bots.optJSONObject(i);
+                    if(b==null||!b.optBoolean("simulated"))continue;
+                    float x=3+(shown%4)*24;if(shown%4==0&&shown>0)y+=24;
+                    card(c,x,y,22,22,0xFF245C40);drawPerson(c,x+11,y+8,5,b,false);
+                    textCenter(c,trunc(b.optString("name"),16),x+11,y+16,3.1f,Color.WHITE,true);
+                    final String bid=b.optString("id");
+                    button(c,x+2,y+17,18,4.5f,"Trader",0xFF8E24AA,()->command("trade_start",extra("bot_id",bid),true));
+                    shown++;if(shown==8||i==bots.length()-1)y+=24;
+                }
+                return y+4;
+            }
+            card(c,3,y,44,30,0xFF245C40);card(c,53,y,44,30,0xFF4A2C5A);
+            textCenter(c,"Ton offre • "+tr.optInt("my_value"),25,y+6,4,Color.WHITE,true);
+            textCenter(c,tr.optString("bot_name")+" • "+tr.optInt("bot_value"),75,y+6,4,Color.WHITE,true);
+            JSONArray mine=tr.optJSONArray("my_dragons"), theirs=tr.optJSONArray("bot_dragons");
+            if(mine!=null)for(int i=0;i<mine.length();i++){JSONObject d=mine.optJSONObject(i);
+                drawDragonEx(c,12+i*13,y+17,7,speciesOf(d.optString("species")),d.optInt("stage"),false,dragonById(d.optInt("id")));
+                textCenter(c,trunc(d.optString("name"),12),12+i*13,y+25,2.8f,0xFFFFE58A,true);}
+            if(theirs!=null)for(int i=0;i<theirs.length();i++){JSONObject d=theirs.optJSONObject(i);
+                drawDragonEx(c,62+i*13,y+17,7,speciesOf(d.optString("species")),1,true,null);
+                textCenter(c,trunc(d.optString("name"),12),62+i*13,y+25,2.8f,0xFFFFE58A,true);}
+            y+=33;
+            textCenter(c,"Équité : "+tr.optString("fairness")+" • toi "+(tr.optBoolean("my_accept")?"✓":"…")+
+                    " • dresseur "+(tr.optBoolean("bot_accept")?"✓":"…"),50,y+4,4,0xFFFFE58A,true);y+=7;
+            text(c,"Touche tes dragons/objets pour ajouter ou retirer (favoris/compagnons protégés) :",3,y+4,3.8f,Color.WHITE,true);y+=7;
+            JSONArray dragons=arr("dragons");
+            for(int i=0;i<Math.min(12,dragons.length());i++){JSONObject d=dragons.optJSONObject(i);if(d==null)continue;
+                float x=3+(i%6)*16;if(i%6==0&&i>0)y+=20;
+                card(c,x,y,15,18,d.optBoolean("fav")||d.optBoolean("companion")?0xFF37474F:0xFF1B4D3E);
+                drawDragonEx(c,x+7.5f,y+8,6,speciesOf(d.optString("species")),d.optInt("stage"),false,d);
+                textCenter(c,trunc(d.optString("name"),11),x+7.5f,y+16,2.7f,Color.WHITE,true);
+                final int did=d.optInt("id");
+                touch(x,y,15,18,()->command("trade_toggle_dragon",extra("dragon_id",did),true));
+                if(i==Math.min(12,dragons.length())-1)y+=20;
+            }
+            JSONArray inv=arr("inventory");
+            for(int i=0;i<Math.min(4,inv.length());i++){JSONObject it=inv.optJSONObject(i);if(it==null)continue;
+                final String item=it.optString("id");
+                button(c,3+i*24,y,22,7,"🎒 "+trunc(it.optString("name"),13),0xFF3949AB,
+                        ()->command("trade_toggle_item",extra("item",item),true));}
+            y+=10;
+            button(c,3,y,22,9,"💬 Contre-offre",0xFF00897B,()->command("trade_bot_offer",null,true));
+            button(c,27,y,22,9,"✓ Accepter",0xFF43A047,()->command("trade_accept",null,true));
+            long remain=tr.optLong("deadline")-System.currentTimeMillis()/1000L;
+            button(c,51,y,22,9,remain>0?"⏳ "+remain+" s":"🔒 Confirmer",remain>0?0xFF546E7A:0xFFEF6C00,
+                    ()->confirmDialog("Confirmer le trade ?","Vérifie les deux offres. Le transfert est définitif dans la partie.",
+                            ()->command("trade_confirm",extra("confirm",true),true)));
+            button(c,75,y,22,9,"✖ Annuler",0xFFAD1457,()->command("trade_cancel",null,true));
+            return y+13;
+        }
+        private float drawEvolutionIndex(Canvas c, float y) {
+            text(c,"🌿 Index des évolutions — 500 familles × 4 variantes",3,y+5,5,Color.WHITE,true);
+            text(c,"Bébé → Jeune → Adulte → Rare → Secrète • branches, chances et pitié visibles sur chaque dragon.",3,y+10,3.4f,0xFFC8E6C9,false);
+            y+=14;
+            button(c,3,y,30,8,"Plan : "+(evoIndexPlan<0?"Tous":BODY_PLAN_NAMES[evoIndexPlan]),0xFF3949AB,
+                    ()->{evoIndexPlan=evoIndexPlan>=15?-1:evoIndexPlan+1;evoIndexPage=0;invalidate();});
+            button(c,35,y,30,8,"📖 Bestiaire 2000",0xFF00897B,()->{screen=SCR_INDEX;scroll=0;invalidate();});
+            button(c,67,y,30,8,"🐉 Mes dragons",0xFFEF6C00,()->{screen=SCR_DRAGONS;scroll=0;invalidate();});
+            y+=11;
+            List<JSONObject> fams=new ArrayList<>();
+            JSONArray idx=arr("evolution_index");
+            for(int i=0;i<idx.length();i++){JSONObject f=idx.optJSONObject(i);
+                if(f!=null&&(evoIndexPlan<0||f.optInt("body_plan")==evoIndexPlan))fams.add(f);}
+            int per=6,pages=Math.max(1,(fams.size()+per-1)/per);
+            evoIndexPage=Math.max(0,Math.min(evoIndexPage,pages-1));
+            for(int i=0;i<per;i++){int fi=evoIndexPage*per+i;if(fi>=fams.size())break;
+                JSONObject f=fams.get(fi);float x=3+(i%2)*48;if(i%2==0&&i>0)y+=31;
+                card(c,x,y,46,29,0xFF1B4D3E);
+                text(c,trunc(f.optString("family_name"),24)+" • "+f.optString("body_plan_name"),x+3,y+5,3.5f,Color.WHITE,true);
+                text(c,"Possédées "+f.optInt("owned")+"/4 • découvertes "+f.optInt("discovered")+"/4 • "+f.optString("pity"),x+3,y+9.5f,2.8f,0xFFFFE58A,false);
+                JSONArray vars=f.optJSONArray("variants");
+                if(vars!=null)for(int v=0;v<vars.length();v++){JSONObject sp=vars.optJSONObject(v);if(sp==null)continue;
+                    drawDragonEx(c,x+7+v*11,y+19,6.5f,speciesOf(sp.optString("species")),v==0?0:v==1?1:2,false,null);
+                    drawEggObj(c,x+7+v*11,y+26,3,speciesOf(sp.optString("species")));
+                    textCenter(c,sp.optBoolean("owned")?"✓":sp.optBoolean("discovered")?"•":"?",x+7+v*11,y+13,3,0xFFFFE58A,true);}
+                if(i==per-1||fi==fams.size()-1)y+=31;
+            }
+            button(c,3,y,22,8,"◀ Page",0xFF546E7A,()->{evoIndexPage=Math.max(0,evoIndexPage-1);invalidate();});
+            textCenter(c,"Page "+(evoIndexPage+1)+"/"+pages+" • "+fams.size()+" familles",50,y+5.5f,3.6f,Color.WHITE,true);
+            button(c,75,y,22,8,"Page ▶",0xFF546E7A,()->{evoIndexPage=Math.min(pages-1,evoIndexPage+1);invalidate();});
+            return y+12;
+        }
         private float drawMore(Canvas c, float y) {
             button(c, 3, y, 30, 10, "🌍 Monde vivant", 0xFFAD1457, () -> { screen = SCR_WORLD; scroll = 0; invalidate(); });
             button(c, 35, y, 30, 10, "🗺️ Archipel", 0xFF00897B, () -> { screen = SCR_ARCHIPEL; scroll = 0; invalidate(); });

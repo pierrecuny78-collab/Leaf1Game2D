@@ -29,7 +29,7 @@ mkdir -p "$WORK/res"
 "$BT/aapt2" link -o "$WORK/base.apk" -I "$SDK/platforms/android-35/android.jar" \
   --manifest "$ROOT/app/src/main/AndroidManifest.xml" \
   --min-sdk-version 23 --target-sdk-version 34 \
-  --version-code 50 --version-name 5.0.0 "$WORK/res.zip"
+  --version-code 60 --version-name 6.0.0 "$WORK/res.zip"
 
 # 3. Native C++ engine (arm64 + armv7, static libc++)
 for ABI in arm64-v8a armeabi-v7a; do

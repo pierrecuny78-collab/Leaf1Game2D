@@ -1,3 +1,58 @@
+# LeafDragons 6.0.0 — paysage, monde immersif, maîtres des dragons (C++ natif, sans Godot)
+
+## Nouveautés 6.0.0 (versionCode 60, sauvegarde schéma 8)
+- **Paysage forcé partout** : arrivée directe sur l'île plein écran,
+  ressources/niveau/XP en haut, HUD latéral Jour vivant et Ligue,
+  navigation basse compacte, balayer/zoomer. Écran de chargement original
+  avec île flottante, dragons de la collection en vol, progression,
+  astuces et version ; aucun logo ni composition copiés.
+- **2000 espèces distinctes** : 500 familles x 4 variantes, 16 plans
+  corporels (anciens 1000 identifiants/noms/stats conservés ; nouveaux
+  Hippocampe céleste, Araignée cristal, Chauve-souris astrale, Renard
+  esprit), accessoires et types de pets compagnons, œufs assortis.
+  Index/bestiaire et index d'évolutions filtrables par plan.
+- **Structures plaçables** : catalogue de 52 types (10 habitats,
+  6 bâtiments, 10 tours, 26 décors). Acheter, sélectionner, placer sur
+  grille 12x8 de l'île choisie, déplacer, tourner, ranger, vendre avec
+  confirmation ; collisions refusées, habitat occupé et tour gardée
+  protégés. Les placements sont dessinés sur l'île selon leur type.
+- **Îles en gemmes gagnables** : îles thématiques 0/8/12/18/25/35/50/75
+  gemmes, îles génériques à partir de 10 gemmes, confirmation obligatoire,
+  solde jamais négatif, aucun achat réel ni paywall (conversion or-gemmes,
+  quêtes, événements et surprise quotidienne).
+- **Trade de pets sécurisé** : fenêtre deux côtés avec dresseur simulé,
+  valeurs selon rareté/niveau/stade/shiny/forme/titres, verdict d'équité,
+  contre-offre, favoris/compagnons/gardiens protégés, tout changement
+  annule les deux acceptations, double acceptation, compte à rebours
+  anti-arnaque de 5 secondes, confirmation, historique. Aucun échange réel.
+- **Monde immersif** : 12 zones (Capitale Leaf, Port des Marées, forêt,
+  désert, cimes de givre, volcan, plaine, lac, cité cristal, brumes,
+  arène, guilde), voyage, zones visitées, pouvoirs du héros déblocables
+  (Dash, Bouclier, Vol, Aura) en gemmes gagnables.
+- **Jour vivant sans punition** : météo, visiteur, collection du jour,
+  surprise, marché changeant, récompense quotidienne unique, série douce
+  jamais remise à zéro par une absence, message explicite de retour libre.
+  Aucune offre flash, aucune fausse exclusivité, probabilités transparentes.
+- **Index des évolutions** : 500 familles, 4 variantes visibles avec
+  dragons et œufs, possédé/découvert, stades, branches, pitié et garantie
+  après 5 échecs sans jamais perdre le dragon.
+- **Graphismes enrichis** : île texturée (herbe, fleurs, rochers, arbres,
+  ombres de nuages), structures dessinées, nouveaux plans/accessoires.
+  Canvas 2D procédural original : pas de 3D, pas de multijoueur réel,
+  personnages/marché/ligue simulés hors ligne.
+- **Sauvegarde schéma 8** : migration 1.0 à 5.0 testée sans perte ;
+  inventaire de structures, zone/pouvoirs, jour vivant et trade persistés.
+  Un trade restauré exige toujours une nouvelle double acceptation.
+- Doublons retirés de l'interface : bouton d'achat d'île direct sans prix
+  remplacé par l'écran Îles en gemmes avec confirmation ; compteurs
+  « Index 1000 » remplacés par 2000. Aucune fonction ni donnée supprimée.
+- Inspirations mécaniques génériques seulement (boucle île/habitats,
+  rôles/cooldowns, fenêtre d'échange sécurisée, évolution branchée,
+  cartes/écussons originaux, villes reliées, alertes de héros) : aucun
+  nom, dessin, asset, texte ou gabarit copié. Recherche sourcée dans
+  `docs/RECHERCHE_LEAFDRAGONS_6.md`. Le test sur le Samsung de Pierre
+  reste le juge final ; installer par-dessus, sans désinstaller.
+
 # LeafDragons 5.0.0 — plans corporels, familles, îles thématiques, tours gardiennes (C++ natif, sans Godot)
 
 ## Nouveautés 5.0.0 (versionCode 50, sauvegarde schéma 7)

@@ -56,6 +56,7 @@ struct Species {
   std::string role="Frappe", personality="Calme"; int endurance=50, luck=10, charm=10;
   // LeafDragons 5.0 : plan corporel, famille/variante, motif d'œuf.
   int body_plan=0, family_id=0, variant=0, egg_pattern=0;
+  int accessory=0, pet_kind=0;
   std::string family_name;
   int total() const { return hp/3 + atk + def + spd + sp_atk + sp_def; }
 };
@@ -63,8 +64,9 @@ uint64_t hash64(uint64_t x){ x^=x>>33; x*=0xff51afd7ed558ccdULL; x^=x>>33; x*=0x
 // 12 plans corporels originaux Leaf (mécanique/silhouette seulement).
 const char* body_plan_name(int plan){
   static const char* n[]={"Dragon classique","Wyverne bipède","Quadrupède à crocs","Carapacé crabe","Scorpion","Serpent",
-                          "Tortue","Oiseau","Insecte","Léviathan","Golem","Félin ailé"};
-  return n[std::clamp(plan,0,11)];
+                          "Tortue","Oiseau","Insecte","Léviathan","Golem","Félin ailé",
+                          "Hippocampe céleste","Araignée cristal","Chauve-souris astrale","Renard esprit"};
+  return n[std::clamp(plan,0,15)];
 }
 const char* variant_name(int variant){
   static const char* n[]={"Base","Élémentaire","Rare","Secrète"};
@@ -80,8 +82,9 @@ std::string family_name_for(int family_id){
   static const char* roots[]={"Astra","Nébu","Obsi","Crya","Pyra","Sylva","Terra","Volta","Glacia","Lumia",
                               "Umbra","Chroma","Draco","Vanta","Solé","Luna","Magma","Coral","Runa","Onyx",
                               "Prisma","Ferro","Flora","Vesper","Auror"};
-  static const char* ends[]={"lins","gors","vanes","drals","mires","scales","wings","horns","crests","novas"};
-  int f=std::clamp(family_id,0,249);
+  static const char* ends[]={"lins","gors","vanes","drals","mires","scales","wings","horns","crests","novas",
+                             "pattes","plumes","carapaces","flammes","vagues","feuilles","étoiles","runes","brumes","aurores"};
+  int f=std::clamp(family_id,0,499);
   return std::string("Famille ")+roots[f%25]+ends[f/25];
 }
 void enrich_species(Species& s,int idx){
@@ -91,7 +94,8 @@ void enrich_species(Species& s,int idx){
   s.body=idx%12; s.horn=(idx/12)%10; s.wing=(idx/120)%10; s.tail=(idx/7)%10;
   // 5.0 : body_plan = body existant (aucun id/nom/stat changé), 250 familles
   // de 4 variantes selon l'index du catalogue, motif d'œuf déterministe.
-  s.body_plan=s.body; s.family_id=idx/4; s.variant=idx%4;
+  s.body_plan=idx<1000?s.body:idx%16; s.body=s.body_plan; s.family_id=idx/4; s.variant=idx%4;
+  s.accessory=(idx/5)%16; s.pet_kind=(idx/9)%12;
   s.family_name=family_name_for(s.family_id); s.egg_pattern=(idx*7+3)%12;
   s.pattern=(idx/11)%12; s.material=(idx/13)%8; s.color_shift=(idx/17)%12;
   s.height_cm=45+int((h>>40)%420)+s.rarity*35; s.weight_kg=4+int((h>>48)%900)+s.rarity*45;
@@ -149,7 +153,7 @@ std::vector<Species> build_catalog() {
   static const char* pre[]={"Astra","Nébu","Obsi","Crya","Pyra","Hydro","Sylva","Terra","Volta","Glacia","Lumia","Umbra","Chroma","Éthé","Draco","Vanta","Solé","Luna","Aéro","Magma","Coral","Runa","Zéph","Onyx","Prisma","Ferro","Aqua","Flora","Sismo","Éclat","Vesper","Auror","Titan","Mira","Cosmo","Ignis","Brume","Cristal","Fossil","Tempête"};
   static const char* mid[]={"lynx","gor","vane","dral","mire","thorn","scale","wing","horn","fang","crest","tail","storm","flame","tide","leaf","rock","spark","frost","light","shade","steel","dream","star","moon","sun","sky","sea","root","peak","void","rune","gem","mist","blaze","wave","grove","forge","echo","nova"};
   static const char* suf[]={"ion","ax","or","is","ia","os","ek","une","aris","orix","alis","eron","ys","ath","um","iel","ora","ex","yx","on","ara","ius","ena","ok","ir","una","esh","orath","ilys","anax","orion","esia","uvan","ekar","omir","alys","orun","ixia","ador","umis"};
-  for(int idx=60; idx<1000; ++idx){
+  for(int idx=60; idx<2000; ++idx){
     int n=idx-60;
     Species s;
     s.element=idx%10;
@@ -158,6 +162,10 @@ std::vector<Species> build_catalog() {
     s.rarity=roll<34?0:roll<62?1:roll<82?2:roll<94?3:4;
     s.exclusive=(idx%37==0)||(s.rarity==4&&idx%5==0);
     std::string name=std::string(pre[n%40])+mid[(n/40)%40]+suf[(n/1600+n*7)%40];
+    if(idx>=1000){ static const char* extra[]={"ara","elo","ira","ora","una","exa","ilo","ova","yra","aza",
+      "emi","oni","uki","eza","aro","ila","uno","evi","oxa","yri","ama","eno","isi","oru","uva",
+      "ezi","aki","olo","umi","eri","oxi","yva","azae","emir","onix","ulys","ezan","arok","iluna","unor","evia"};
+      name += extra[(n/40)%40]; }
     if(s.exclusive){
       s.form_symbol=(idx%3==0?"X":idx%3==1?"Y":"Z");
       name += " " + s.form_symbol;
@@ -368,7 +376,7 @@ struct Island { int id=0, theme=2, level=1; std::string name; std::vector<Placem
 struct Expedition { int dragon_id = -1; int64_t ends_at = 0; int kind = 0; };
 
 struct Game {
-  int schema = 7;
+  int schema = 8;
   std::string profile = "Royaume";
   int64_t gold = 1500, food = 300, gems = 25;
   int player_level = 1, player_xp = 0;
@@ -391,7 +399,7 @@ struct Game {
   bool tutorial_done = false, migrated_old = false;
   uint64_t rng_state = 88172645463325252ULL;
   int next_id = 1;
-  int schema_v2 = 7;
+  int schema_v2 = 8;
   int64_t orbs = 5;
   int universal_fragments = 0;
   std::array<int,10> element_fragments{};
@@ -433,6 +441,13 @@ struct Game {
   int current_themed_island = 0;
   std::array<int,10> tower_level{{1,1,1,1,1,1,1,1,1,1}};
   std::array<int,10> tower_dragon{{-1,-1,-1,-1,-1,-1,-1,-1,-1,-1}};
+  // LeafDragons 6.0 (schéma 8)
+  std::map<std::string,int> structure_inventory;
+  int hero_power=0; std::string world_zone="capitale_leaf"; std::vector<std::string> visited_zones{"capitale_leaf"};
+  int64_t daily_last_day=-1; int daily_streak=0; int64_t daily_claimed_day=-1;
+  bool trade_active=false; std::string trade_bot; std::vector<int> trade_my_dragons;
+  std::map<std::string,int> trade_my_items, trade_bot_items; std::vector<std::string> trade_bot_species;
+  bool trade_my_accept=false, trade_bot_accept=false; int64_t trade_deadline=0; int trade_round=0;
 };
 
 Game g;
@@ -477,13 +492,13 @@ bool habitat_compatible(const Species* sp,int element){ return sp&&(element==sp-
 struct ThemedIslandInfo { const char* name; const char* theme; const char* theme_name; int unlock_cost; int income_pct; int xp_pct; };
 constexpr std::array<ThemedIslandInfo,8> kThemedIslands = {{
   {"Île Prairie Arc-en-ciel","prairie_arc_en_ciel","Prairie arc-en-ciel",0,5,0},
-  {"Île de Glace","glace","Glace",1500,8,5},
-  {"Île de Lave","lave","Lave",3000,12,0},
-  {"Île du Désert","desert","Désert",4500,10,8},
-  {"Île de l'Ombre","ombre","Ombre",7000,14,10},
-  {"Île de Cristal","cristal","Cristal",10000,16,12},
-  {"Île Forêt Rivière","foret_riviere","Forêt rivière",14000,18,15},
-  {"Île Centrale","centrale","Centrale",25000,25,20},
+  {"Île de Glace","glace","Glace",8,8,5},
+  {"Île de Lave","lave","Lave",12,12,0},
+  {"Île du Désert","desert","Désert",18,10,8},
+  {"Île de l'Ombre","ombre","Ombre",25,14,10},
+  {"Île de Cristal","cristal","Cristal",35,16,12},
+  {"Île Forêt Rivière","foret_riviere","Forêt rivière",50,18,15},
+  {"Île Centrale","centrale","Centrale",75,25,20},
 }};
 int themed_income_pct_for(int id,int level){ if(id<0||id>7) return 0; return kThemedIslands[id].income_pct+std::max(0,level-1)*2; }
 int themed_xp_pct_for(int id,int level){ if(id<0||id>7) return 0; return kThemedIslands[id].xp_pct+std::max(0,level-1); }
@@ -505,6 +520,27 @@ int tower_defense_for_dragon(int dragon_id){ if(dragon_id<0) return 0;
 int tower_event_pct(){ int n=0; for(int e=0;e<10;++e) if(g.tower_dragon[e]>=0&&find_dragon(g.tower_dragon[e])) n+=tower_event_pct_value(g.tower_level[e]);
   return std::min(50,n); }
 void clear_tower_assignment(int dragon_id){ for(int e=0;e<10;++e) if(g.tower_dragon[e]==dragon_id) g.tower_dragon[e]=-1; }
+std::vector<const TitleInfo*> titles_for_dragon(const Dragon& d,const Species* sp);
+int island_gem_cost(int id){ return 10+std::max(0,id)*5; }
+int structure_cost(const std::string& kind,const std::string& item){
+  if(kind=="habitat"){ int e=0; try{e=std::stoi(item.substr(item.find('_')+1));}catch(...){} return 400+e*150; }
+  if(kind=="building"){ for(auto& b:kBuildings) if(item==b.id) return b.base_cost; return 800; }
+  if(kind=="tower"){ int e=0; try{e=std::stoi(item.substr(item.find('_')+1));}catch(...){} return 900+e*120; }
+  if(kind=="decor"){ auto* d=find_decor(item); return d?d->cost:300; }
+  return 500;
+}
+std::string structure_label(const std::string& kind,const std::string& item){
+  if(kind=="habitat"){ int e=0; try{e=std::stoi(item.substr(item.find('_')+1));}catch(...){} return std::string("Habitat ")+kElements[std::clamp(e,0,9)].name; }
+  if(kind=="building"){ for(auto& b:kBuildings) if(item==b.id) return b.name; return "Bâtiment"; }
+  if(kind=="tower"){ int e=0; try{e=std::stoi(item.substr(item.find('_')+1));}catch(...){} return std::string("Tour ")+kElements[std::clamp(e,0,9)].name; }
+  if(kind=="decor"){ auto* d=find_decor(item); return d?d->name:"Décor"; }
+  return item;
+}
+int dragon_trade_value(const Dragon& d){ const Species* sp=find_species(d.species); if(!sp) return 0;
+  return 100+sp->rarity*180+d.level*18+d.stage*90+(d.shiny?450:0)+d.form*220+d.stars*140+d.rank*45+d.grade*55+
+         titles_trade_bonus(titles_for_dragon(d,sp))*3; }
+int species_trade_value(const Species* sp){ if(!sp) return 0;
+  return 100+sp->rarity*180+18+90+titles_trade_bonus(titles_for_species(*sp))*3; }
 int egg_xp_reward_for(const Species* sp){ return sp?20+sp->rarity*15+sp->variant*10:20; }
 int dragon_income_base_min(const Dragon& d){ const Species* sp=find_species(d.species); if(!sp||d.habitat<0) return 0;
   return 2+d.level+d.stage*3+sp->rarity*2+(d.shiny?2:0)+d.stars; }
@@ -698,7 +734,7 @@ json market_offers(int64_t now){
   static const char* items[]={"carte_soin","rune_force","equipement_aile","fossile","carte_tempete","rune_endurance","perle","equipement_coeur","carte_bouclier","minerai","rune_chance","carte_terrain"};
   for(int i=0;i<12;++i){
     uint64_t h=hash64(uint64_t(day*1009+i*9176+44)); const BotInfo& bot=bot_catalog()[h%bot_catalog().size()];
-    std::string kind=kinds[i%8]; std::string item=items[h%12]; const Species& sp=catalog()[(h/13)%1000];
+    std::string kind=kinds[i%8]; std::string item=items[h%12]; const Species& sp=catalog()[(h/13)%int(catalog().size())];
     if(kind=="decor") item=decor_catalog()[(h/7)%decor_catalog().size()].id;
     int base=kind=="egg"?700+sp.rarity*450:kind=="dragon_trade"?0:kind=="fragments"?500:item_value(item);
     int demand=70+int(h%90); int price=std::max(40,base*demand/100);
@@ -823,7 +859,7 @@ json save_json() {
   j["migrated_old"] = g.migrated_old;
   j["rng_state"] = g.rng_state;
   j["next_id"] = g.next_id;
-  j["schema"]=7; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
+  j["schema"]=8; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
   j["element_fragments"]=g.element_fragments; j["species_fragments"]=g.species_fragments;
   j["decor_inventory"]=g.decor_inventory; j["current_island"]=g.current_island;
   j["avatar"]={{"x",g.avatar_x},{"y",g.avatar_y},{"steps",g.explore_steps}};
@@ -859,6 +895,12 @@ json save_json() {
   j["current_themed_island"]=g.current_themed_island;
   j["guardian_towers"]=json::array();
   for(int e=0;e<10;++e) j["guardian_towers"].push_back({{"element",e},{"level",g.tower_level[e]},{"dragon_id",g.tower_dragon[e]}});
+  j["structure_inventory"]=g.structure_inventory; j["hero_power"]=g.hero_power;
+  j["world_zone"]=g.world_zone; j["visited_zones"]=g.visited_zones;
+  j["daily"]={{"last_day",g.daily_last_day},{"streak",g.daily_streak},{"claimed_day",g.daily_claimed_day}};
+  j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
+    {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
+    {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
   return j;
 }
 
@@ -951,7 +993,7 @@ bool load_json(const json& j) {
     ng.rng_state = j.value("rng_state", uint64_t(88172645463325252ULL));
     if (ng.rng_state == 0) ng.rng_state = 88172645463325252ULL;
     ng.next_id = j.value("next_id", 1);
-    ng.schema=7; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
+    ng.schema=8; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
     auto ef=j.value("element_fragments",json::array()); for(size_t i=0;i<std::min<size_t>(ef.size(),10);++i) ng.element_fragments[i]=ef[i].get<int>();
     ng.species_fragments=j.value("species_fragments",std::map<std::string,int>{});
     ng.decor_inventory=j.value("decor_inventory",std::map<std::string,int>{});
@@ -1015,6 +1057,21 @@ bool load_json(const json& j) {
       // Assignation invalide/incompatible/doublon : tour laissée vide, rien d'autre perdu.
       ng.tower_dragon[e]=(dd&&!already&&habitat_compatible(find_species(dd->species),e))?did:-1;
     }
+    ng.structure_inventory=j.value("structure_inventory",std::map<std::string,int>{});
+    ng.hero_power=std::clamp(j.value("hero_power",0),0,15);
+    ng.world_zone=j.value("world_zone",std::string("capitale_leaf"));
+    ng.visited_zones=j.value("visited_zones",std::vector<std::string>{"capitale_leaf"});
+    { auto d=j.value("daily",json::object()); ng.daily_last_day=d.value("last_day",int64_t(-1));
+      ng.daily_streak=std::max(0,d.value("streak",0)); ng.daily_claimed_day=d.value("claimed_day",int64_t(-1)); }
+    { auto t=j.value("trade_session",json::object()); ng.trade_active=t.value("active",false);
+      ng.trade_bot=t.value("bot",std::string("")); ng.trade_my_dragons=t.value("my_dragons",std::vector<int>{});
+      ng.trade_my_items=t.value("my_items",std::map<std::string,int>{});
+      ng.trade_bot_items=t.value("bot_items",std::map<std::string,int>{});
+      ng.trade_bot_species=t.value("bot_species",std::vector<std::string>{});
+      ng.trade_my_accept=t.value("my_accept",false); ng.trade_bot_accept=t.value("bot_accept",false);
+      ng.trade_deadline=t.value("deadline",int64_t(0)); ng.trade_round=t.value("round",0);
+      // Un trade restauré ne peut jamais être confirmé sans ré-acceptation.
+      ng.trade_my_accept=false; ng.trade_bot_accept=false; ng.trade_deadline=0; }
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
     if(ng.visited_nodes.empty()) ng.visited_nodes.push_back("0,0");
@@ -1208,6 +1265,7 @@ json snapshot(int64_t now, bool full=false) {
                             {"family_id",sp.family_id},{"family_name",sp.family_name},
                             {"variant",sp.variant},{"variant_name",variant_name(sp.variant)},
                             {"egg_pattern",sp.egg_pattern},{"egg_motif",egg_motif_name(sp.egg_pattern)},
+                            {"accessory",sp.accessory},{"pet_kind",sp.pet_kind},
                             {"titles",titles_json(titles_for_species(sp))},{"main_title",main_title(titles_for_species(sp))},
                             {"title_trade_bonus",titles_trade_bonus(titles_for_species(sp))},
                             {"evolution_summary","6 branches : sûre, élémentaire, rare, épique, mutation, secrète ; chances visibles sur ton dragon"},
@@ -1325,8 +1383,9 @@ json snapshot(int64_t now, bool full=false) {
                    {"buildings", 6}, {"adventure_levels", 48},{"islands_owned",int(g.islands.size())},
                    {"dungeons",8},{"decor_types",int(decor_catalog().size())},{"events",int(event_catalog().size())},
                    {"bots",int(bot_catalog().size())},{"interiors",int(decor_catalog().size())+16},
-                   {"archipelago_nodes",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","5.0.0"},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
-                   {"body_plans",12},{"families",250},{"variants",4},{"themed_islands",8},{"guardian_towers",10}};
+                   {"archipelago_nodes",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","6.0.0"},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
+                   {"body_plans",16},{"families",500},{"variants",4},{"themed_islands",8},{"guardian_towers",10},
+                   {"world_zones",12},{"structure_types",52},{"orientation","landscape"}};
   s["orbs"]=g.orbs;
   s["fragments"]={{"universal",g.universal_fragments},{"elements",g.element_fragments},{"species",g.species_fragments}};
   s["decor_inventory"]=g.decor_inventory;
@@ -1336,10 +1395,10 @@ json snapshot(int64_t now, bool full=false) {
   {
     std::map<int,bool> owned; for(auto& isl:g.islands) owned[isl.id]=true;
     int max_id=0; for(auto& isl:g.islands) max_id=std::max(max_id,isl.id);
-    for(auto& isl:g.islands){ json ij={{"id",isl.id},{"name",isl.name},{"theme",isl.theme},{"owned",true},{"level",isl.level},{"size",8},{"cost",0},{"seed",isl.id*7919+13},{"placements",json::array()}};
+    for(auto& isl:g.islands){ json ij={{"id",isl.id},{"name",isl.name},{"theme",isl.theme},{"owned",true},{"level",isl.level},{"size",12},{"grid_w",12},{"grid_h",8},{"cost",0},{"cost_gems",0},{"seed",isl.id*7919+13},{"placements",json::array()}};
       for(auto& pl:isl.placements) ij["placements"].push_back({{"uid",pl.uid},{"kind",pl.kind},{"item",pl.item},{"label",pl.label},{"x",pl.x},{"y",pl.y},{"rot",pl.rot}});
       s["islands"].push_back(ij); }
-    for(int id=max_id+1;id<=max_id+6;++id) s["islands"].push_back({{"id",id},{"name",island_name_for(id)},{"theme",id%10},{"owned",false},{"level",0},{"size",8},{"cost",island_cost(id)},{"seed",id*7919+13},{"placements",json::array()}});
+    for(int id=max_id+1;id<=max_id+6;++id) s["islands"].push_back({{"id",id},{"name",island_name_for(id)},{"theme",id%10},{"owned",false},{"level",0},{"size",12},{"grid_w",12},{"grid_h",8},{"cost",0},{"cost_gems",island_gem_cost(id)},{"seed",id*7919+13},{"placements",json::array()}});
   }
   if(g.encounter_active){ const Species* sp=find_species(g.encounter_species);
     s["encounter"]={{"species",g.encounter_species},{"name",sp?sp->name:"Dragon sauvage"},{"level",g.encounter_level},{"shiny",g.encounter_shiny},{"hp",g.encounter_hp},{"max_hp",g.encounter_max_hp},{"monster",g.encounter_monster},{"catch_rate",g.encounter_catch},{"element",sp?sp->element:0},{"rarity",sp?sp->rarity:0}};
@@ -1356,12 +1415,12 @@ json snapshot(int64_t now, bool full=false) {
   {
     static const char* dn[]={"Ruines Fossiles","Volcan Ancestral","Grotte de Glace","Donjon des Ombres","Caverne Cristal","Temple du Ciel","Forge Obsidienne","Sanctuaire Astral"};
     for(int i=0;i<8;++i){ std::string id=fmt::format("donjon{}",i); int best=g.dungeon_best.count(id)?g.dungeon_best.at(id):0;
-      const Species& ex=catalog()[(i*127+311)%1000];
+      const Species& ex=catalog()[(i*127+311)%int(catalog().size())];
       s["dungeons"].push_back({{"id",id},{"name",dn[i]},{"element",i%10},{"floor",best+1},{"best",best},
         {"desc",fmt::format("Étage {} • fragments et dragon exclusif possibles",best+1)},{"exclusive_species",ex.id},
         {"unlocked",true},{"recommended_power",250+i*180+best*220},{"rooms",3+best%4},{"exclusivity","Exclusif donjon"}}); }
   }
-  { const Species& rw=catalog()[(int(now/604800)*97+701)%1000];
+  { const Species& rw=catalog()[(int(now/604800)*97+701)%int(catalog().size())];
     s["tournament"]={{"wins",g.tournament_wins},{"round",g.tournament_round},{"active",g.tournament_active},
                    {"rounds_total",5},{"ends_in",604800-(now%604800)},{"reward_species",rw.id},{"reward_name",rw.name},
                    {"reward_rarity",rw.rarity},{"reward_element",rw.element}}; }
@@ -1369,7 +1428,7 @@ json snapshot(int64_t now, bool full=false) {
   {
     int64_t day=now/86400;
     for(size_t i=0;i<bot_catalog().size();++i){ auto& b=bot_catalog()[i]; int lv=bot_level(b,now); int pts=bot_power(b,now);
-      const Species& team=catalog()[(i*83+lv*7)%1000];
+      const Species& team=catalog()[(i*83+lv*7)%int(catalog().size())];
       double bx=8+double(hash64(uint64_t(day*31+i*101))%84), by=12+double(hash64(uint64_t(day*17+i*57))%72);
       s["bots"].push_back({{"id",b.id},{"name",b.name},{"simulated",true},{"label","Dresseur simulé"},{"personality",b.personality},
         {"guild",b.guild},{"role",b.role},{"level",lv},{"xp",g.bot_xp.count(b.id)?g.bot_xp.at(b.id):0},{"points",pts},
@@ -1381,7 +1440,7 @@ json snapshot(int64_t now, bool full=false) {
         {"avatar_seed",int(i*37+lv)},{"avatar_color",int(i%12)},{"mood",g.people_mood.count(b.id)?g.people_mood.at(b.id):(i%4==0?"Joyeux":i%4==1?"Concentré":i%4==2?"Pressé":"Calme")},
         {"location",i%4==0?"Marché des échanges":i%4==1?"Habitats":i%4==2?"Place du village":"Donjon"},
         {"dialogue",i%4==0?"Je cherche un dragon titré, fais-moi une belle offre !":i%4==1?"Ton habitat est magnifique, je peux visiter ?":i%4==2?"Je surenchéris si le titre me plaît !":"Je progresse, défie-moi quand tu veux !"},
-        {"wishlist_species",catalog()[(i*61+lv)%1000].id},{"wishlist_name",catalog()[(i*61+lv)%1000].name},
+        {"wishlist_species",catalog()[(i*61+lv)%int(catalog().size())].id},{"wishlist_name",catalog()[(i*61+lv)%int(catalog().size())].name},
         {"reputation",40+int(i%55)+(g.bot_relations.count(b.id)?g.bot_relations.at(b.id):0)},
         {"presence_x",8+double((hash64(uint64_t(now/300+i*101))%84))},{"presence_y",18+double((hash64(uint64_t(now/300+i*57))%62))},
         {"negotiation_round",g.negotiation_round.count(b.id)?g.negotiation_round.at(b.id):0},
@@ -1418,7 +1477,7 @@ json snapshot(int64_t now, bool full=false) {
   for(auto* e:active_events(now)){
     std::string key=event_period_key(*e,now); int stage=g.event_stage.count(key)?g.event_stage.at(key):0;
     int prog=g.event_progress_map.count(key)?g.event_progress_map.at(key):0; int goal=e->goal*(stage+1);
-    const Species& ex=catalog()[(int(now/86400)*67+stage*131+std::string(e->id).size()*37)%1000];
+    const Species& ex=catalog()[(int(now/86400)*67+stage*131+std::string(e->id).size()*37)%int(catalog().size())];
     int64_t period=e->days*86400LL;
     s["events"].push_back({{"id",e->id},{"key",key},{"name",e->name},{"desc",e->desc},{"kind",e->kind},{"track",e->track},
       {"stage",stage+1},{"goal",goal},{"progress",std::min(prog,goal)},{"claimed",false},{"ends_in",period-(now%period)},
@@ -1461,7 +1520,7 @@ json snapshot(int64_t now, bool full=false) {
                       int price,int gems,int req,int element,int rarity,const std::string& species){
       s["shop"].push_back({{"category",cat},{"id",id},{"name",name},{"desc",desc},{"price",price},{"gems",gems},
         {"required_level",req},{"locked",g.player_level<req},{"element",element},{"rarity",rarity},{"species",species}}); };
-    for(int e=0;e<10;++e){ const Species& sp=catalog()[(e*97+41)%1000];
+    for(int e=0;e<10;++e){ const Species& sp=catalog()[(e*97+41)%int(catalog().size())];
       add_shop("Dragons",fmt::format("egg_{}",e),fmt::format("Œuf {}",kElements[e].name),"Éclot à la nurserie, puis tu choisis son habitat.",300+e*40,0,1+e/2,e,sp.rarity,sp.id); }
     for(int e=0;e<10;++e) add_shop("Habitats",fmt::format("habitat_{}",e),fmt::format("Habitat {}",kElements[e].name),
       g.habitats[e]>0?fmt::format("Niveau {} • capacité {} • revenus collectables",g.habitats[e],habitat_capacity(g.habitats[e])):"Parcelle vivante pour tes dragons de cet élément.",
@@ -1470,7 +1529,7 @@ json snapshot(int64_t now, bool full=false) {
       add_shop("Bâtiments",b.id,b.name,b.desc,lvl>=5?0:b.base_cost*(lvl+1),0,1+lvl,-1,1,""); }
     for(auto& d:decor_catalog()) add_shop("Décor",d.id,d.name,d.function,d.cost,0,1+d.cost/900,-1,1,"");
     add_shop("Agrandir","expand_island","Agrandir mon île","Plus de place pour habitats, bâtiments et décors.",800,0,2,-1,2,"");
-    add_shop("Agrandir","buy_island","Nouvelle île","Une île supplémentaire dans l'archipel.",2500,0,4,-1,3,"");
+    add_shop("Agrandir","buy_island","Nouvelle île","Achetée avec des gemmes gagnées en jeu, puis plaçable/décorable.",0,island_gem_cost(int(g.islands.size())),4,-1,3,"");
     add_shop("Packs","pack_petit","Pack Leaf découverte","Nourriture, orbes et fragments. Aucun argent réel.",0,5,1,-1,2,"");
     add_shop("Packs","pack_moyen","Pack Leaf dresseur","Plus de nourriture, orbes, fragments et cartes.",0,12,3,-1,3,"");
     add_shop("Packs","pack_grand","Pack Leaf légende","Gros pack de ressources du royaume.",0,25,6,-1,4,"");
@@ -1479,7 +1538,7 @@ json snapshot(int64_t now, bool full=false) {
   {
     static const char* bosses[]={"Gardien des Braises","Titan des Marées","Colosse Sylvestre","Veilleur Astral","Roi des Ruines"};
     static const char* tasks[]={"Collecter de l'or","Nourrir tes dragons","Terminer des quêtes","Gagner en ligue","Faire éclore des œufs"};
-    for(int i=0;i<5;++i){ const Species& sp=catalog()[(i*173+int(now/86400)*13)%1000];
+    for(int i=0;i<5;++i){ const Species& sp=catalog()[(i*173+int(now/86400)*13)%int(catalog().size())];
       int prog=std::min(10,int((g.event_progress+i*2)%11));
       s["event_island"].push_back({{"name",bosses[i]},{"species",sp.id},{"element",sp.element},{"rarity",sp.rarity},
         {"locked",i>0&&g.event_progress<i*2},{"task",tasks[i]},{"progress",prog},{"goal",10},
@@ -1490,8 +1549,8 @@ json snapshot(int64_t now, bool full=false) {
   for(int i=0;i<8;++i){ auto& info=kThemedIslands[i]; bool unlocked=g.themed_unlocked[i]; int lvl=g.themed_level[i];
     int income=themed_income_pct_for(i,std::max(1,lvl)), xp=themed_xp_pct_for(i,std::max(1,lvl));
     s["themed_islands"].push_back({{"id",i},{"name",info.name},{"theme",info.theme},{"theme_name",info.theme_name},
-      {"unlocked",unlocked},{"cost",unlocked?themed_upgrade_cost(i,lvl):info.unlock_cost},
-      {"unlock_cost",info.unlock_cost},{"upgrade_cost",unlocked?themed_upgrade_cost(i,lvl):0},
+      {"unlocked",unlocked},{"cost",unlocked?themed_upgrade_cost(i,lvl):0},
+      {"unlock_cost",0},{"unlock_gems",info.unlock_cost},{"cost_gems",unlocked?0:info.unlock_cost},{"upgrade_cost",unlocked?themed_upgrade_cost(i,lvl):0},
       {"level",lvl},{"max_level",10},{"bonus",income},{"bonus_income_pct",income},{"bonus_xp_pct",xp},
       {"bonus_desc",fmt::format("+{}% revenus des habitats, +{}% XP joueur quand c'est ton île courante",income,xp)},
       {"current",g.current_themed_island==i}}); }
@@ -1506,6 +1565,99 @@ json snapshot(int64_t now, bool full=false) {
       {"bonus_desc",fmt::format("Avec un gardien {} : +{}% revenus habitat {}, +{} défense du gardien, +{}% récompenses d'événements",
                                  kElements[e].name,tower_income_pct_value(lvl),kElements[e].name,
                                  tower_defense_value(lvl),tower_event_pct_value(lvl))}}); }
+  // ---- LeafDragons 6.0 : structures, monde, quotidien, trade, évolutions ----
+  s["structure_inventory"]=g.structure_inventory;
+  s["structure_catalog"]=json::array();
+  for(int e=0;e<10;++e){ std::string item=fmt::format("habitat_{}",e);
+    s["structure_catalog"].push_back({{"kind","habitat"},{"item",item},{"label",structure_label("habitat",item)},
+      {"cost",structure_cost("habitat",item)},{"element",e},{"owned",g.structure_inventory.count("habitat:"+item)?g.structure_inventory.at("habitat:"+item):0}}); }
+  for(auto& b:kBuildings){ std::string item=b.id;
+    s["structure_catalog"].push_back({{"kind","building"},{"item",item},{"label",b.name},{"desc",b.desc},
+      {"cost",structure_cost("building",item)},{"element",-1},{"owned",g.structure_inventory.count("building:"+item)?g.structure_inventory.at("building:"+item):0}}); }
+  for(int e=0;e<10;++e){ std::string item=fmt::format("tower_{}",e);
+    s["structure_catalog"].push_back({{"kind","tower"},{"item",item},{"label",structure_label("tower",item)},
+      {"cost",structure_cost("tower",item)},{"element",e},{"owned",g.structure_inventory.count("tower:"+item)?g.structure_inventory.at("tower:"+item):0}}); }
+  for(auto& d:decor_catalog()){ std::string item=d.id;
+    s["structure_catalog"].push_back({{"kind","decor"},{"item",item},{"label",d.name},{"desc",d.function},{"emoji",d.emoji},
+      {"cost",d.cost},{"element",-1},{"owned",g.decor_inventory.count(item)?g.decor_inventory.at(item):0}}); }
+  {
+    struct Zone{const char* id;const char* name;const char* type;int x;int y;const char* services;};
+    static const Zone zones[]={
+      {"capitale_leaf","Capitale Leaf","ville",50,48,"Marché, guilde, arène, soin gratuit"},
+      {"port_marees","Port des Marées","port",18,68,"Bateaux, pêche, échanges"},
+      {"foret_sylvaris","Forêt de Sylvaris","forêt",28,28,"Rencontres nature, serre, quêtes"},
+      {"desert_soleil","Désert du Soleil","désert",74,24,"Ruines, fossiles, oasis"},
+      {"cimes_givre","Cimes de Givre","neige",82,52,"Glacier, observatoire, aurores"},
+      {"volcan_braises","Volcan des Braises","volcan",64,76,"Forge, donjon feu, minerais"},
+      {"plaine_vents","Plaine des Vents","plaine",42,18,"Courses, vol, tours gardiennes"},
+      {"lac_miroir","Lac Miroir","lac",36,78,"Soin, pêche, dragons eau"},
+      {"cite_cristal","Cité Cristal","ville",88,82,"Cartes, écussons, laboratoire"},
+      {"vallee_brumes","Vallée des Brumes","ombre",12,38,"Sanctuaire, secrets, esprit"},
+      {"arene_ancetres","Arène des Ancêtres","arène",56,62,"Ligues, tournois, spectateurs"},
+      {"guilde_ciel","Guilde du Ciel","guilde",70,40,"Boss, guerres simulées, missions"}};
+    s["world_zones"]=json::array();
+    for(auto& z:zones) s["world_zones"].push_back({{"id",z.id},{"name",z.name},{"type",z.type},{"x",z.x},{"y",z.y},
+      {"services",z.services},{"current",g.world_zone==z.id},
+      {"visited",std::find(g.visited_zones.begin(),g.visited_zones.end(),z.id)!=g.visited_zones.end()}});
+    s["world_zone"]=g.world_zone; s["hero_power"]=g.hero_power;
+    s["hero_powers"]=json::array({
+      {{"id","dash"},{"name","Dash de vent"},{"unlocked",bool(g.hero_power&1)},{"cost_gems",3}},
+      {{"id","bouclier"},{"name","Bouclier Leaf"},{"unlocked",bool(g.hero_power&2)},{"cost_gems",5}},
+      {{"id","vol"},{"name","Vol du maître"},{"unlocked",bool(g.hero_power&4)},{"cost_gems",10}},
+      {{"id","element"},{"name","Aura élémentaire"},{"unlocked",bool(g.hero_power&8)},{"cost_gems",15}}});
+    int64_t day=now/86400;
+    const BotInfo& visitor=bot_catalog()[size_t(day%int64_t(bot_catalog().size()))];
+    const Species& coll=catalog()[size_t((day*131+17)%int64_t(catalog().size()))];
+    static const char* weathers[]={"Clair","Pluie douce","Brume dorée","Vent de migration","Aurore","Neige légère"};
+    static const char* surprises[]={"Visiteur marchand","Pluie d'étoiles","Dragon migrateur","Marché en fête","Œuf mystère","Alerte de maître"};
+    s["daily"]={{"day",day},{"streak",g.daily_streak},{"claimed",g.daily_claimed_day==day},
+      {"weather",weathers[day%6]},{"visitor_id",visitor.id},{"visitor_name",visitor.name},
+      {"collection_species",coll.id},{"collection_name",coll.name},
+      {"surprise",surprises[day%6]},{"market_modifier_pct",int((day*7)%31)-10},
+      {"reward_gems",3+std::min(7,g.daily_streak)},{"reward_gold",500+g.player_level*60},
+      {"no_punition",true},{"message","Reviens quand tu veux : rien n'est perdu si tu manques un jour."}};
+    s["league"]={{"season",int(now/(86400*14))+1},{"ends_in",14*86400-(now%(14*86400))},
+      {"points",g.arena_points},{"league",s["arena_league"]},{"simulated_players",int(bot_catalog().size())}};
+  }
+  {
+    json tr={{"active",g.trade_active},{"bot_id",g.trade_bot},{"my_accept",g.trade_my_accept},
+             {"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round},
+             {"my_dragons",json::array()},{"bot_dragons",json::array()},
+             {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"my_value",0},{"bot_value",0}};
+    int mv=0,bv=0;
+    for(int id:g.trade_my_dragons){ Dragon* d=find_dragon(id); if(!d) continue; int v=dragon_trade_value(*d); mv+=v;
+      tr["my_dragons"].push_back({{"id",d->id},{"species",d->species},{"name",d->name},{"value",v},
+        {"level",d->level},{"stage",d->stage},{"shiny",d->shiny},{"form",d->form}}); }
+    for(auto& kv:g.trade_my_items) mv+=item_value(kv.first)*kv.second;
+    for(auto& sid:g.trade_bot_species){ const Species* sp=find_species(sid); if(!sp) continue; int v=species_trade_value(sp); bv+=v;
+      tr["bot_dragons"].push_back({{"species",sp->id},{"name",sp->name},{"value",v},{"rarity",sp->rarity},
+        {"element",sp->element},{"body_plan_name",body_plan_name(sp->body_plan)}}); }
+    for(auto& kv:g.trade_bot_items) bv+=item_value(kv.first)*kv.second;
+    tr["my_value"]=mv; tr["bot_value"]=bv;
+    tr["fairness"]=(!mv&&!bv)?"Vide":(bv>=mv*0.9&&bv<=mv*1.1)?"Équitable":bv>mv?"Avantageux pour toi":"Désavantageux pour toi";
+    const BotInfo* bot=find_bot(g.trade_bot); tr["bot_name"]=bot?bot->name:"";
+    s["trade_session"]=tr;
+  }
+  if(full){
+    s["evolution_index"]=json::array();
+    for(int fam=0;fam<500;++fam){
+      json variants=json::array(); int owned=0, discovered=0;
+      for(int v=0;v<4;++v){ const Species& sp=catalog()[fam*4+v];
+        bool own=std::any_of(g.dragons.begin(),g.dragons.end(),[&](const Dragon& d){return d.species==sp.id;});
+        bool disc=std::find(g.discovered.begin(),g.discovered.end(),sp.id)!=g.discovered.end();
+        owned+=own?1:0; discovered+=disc?1:0;
+        variants.push_back({{"species",sp.id},{"name",sp.name},{"variant",v},{"variant_name",variant_name(v)},
+          {"element",sp.element},{"rarity",sp.rarity},{"owned",own},{"discovered",disc},
+          {"body_plan_name",body_plan_name(sp.body_plan)},{"egg_motif",egg_motif_name(sp.egg_pattern)}}); }
+      const Species& first=catalog()[fam*4];
+      s["evolution_index"].push_back({{"family_id",fam},{"family_name",first.family_name},
+        {"body_plan",first.body_plan},{"body_plan_name",body_plan_name(first.body_plan)},
+        {"owned",owned},{"discovered",discovered},{"variants",variants},
+        {"stages",json::array({"Bébé","Jeune","Adulte","Évolution rare","Évolution secrète"})},
+        {"branches",json::array({"Sûre","Élémentaire","Rare","Épique","Mutation","Secrète"})},
+        {"pity","Bonus après chaque échec, garantie après 5 échecs, dragon jamais perdu"}});
+    }
+  }
   s["breed_preview"]=breed_preview_json(g.breed_preview_a,g.breed_preview_b);
   // Last journal lines for the in-game journal screen.
   std::string log_text = g_log_stream.str();
@@ -1716,12 +1868,12 @@ void finish_battle_if_done(int64_t now) {
       int dungeon_idx=std::clamp(g_battle.level_index/100,0,7); int floor=(g_battle.level_index%100)+1; gold += 250+floor*90; xp += 45+floor*8;
       std::string did=fmt::format("donjon{}",dungeon_idx); g.dungeon_best[did]=std::max(g.dungeon_best[did],floor);
       g.dungeons_won++; g.dungeon_run_floor=floor; g.dungeon_run_room++; event_bump("dungeon",now); award_title_to_team("Donjon"); award_title_to_team("Chasseur de boss");
-      const Species& ex=catalog()[(dungeon_idx*127+311)%1000];
+      const Species& ex=catalog()[(dungeon_idx*127+311)%int(catalog().size())];
       add_fragments(&ex,6+floor); g.universal_fragments+=2;
       if(rng_chance(18)){ Egg e;e.id=g.next_id++;e.species=ex.id;e.shiny=rng_chance(5);e.total=egg_seconds(&ex);e.ready_at=now+e.total;g.eggs.push_back(e); battle_log("Œuf exclusif de donjon récupéré !"); }
     } else if (g_battle.mode == "tournoi") {
       gold += 300+g.tournament_round*120; xp += 50; g.tournament_round++; g.tournament_wins++;
-      if(g.tournament_round>=5){ g.tournament_active=false; g.tournament_round=0; g.gems+=15; const Species& ex=catalog()[(int(now/604800)*97+701)%1000]; add_fragments(&ex,25); battle_log("Tournoi gagné ! Fragments du dragon récompense reçus."); }
+      if(g.tournament_round>=5){ g.tournament_active=false; g.tournament_round=0; g.gems+=15; const Species& ex=catalog()[(int(now/604800)*97+701)%int(catalog().size())]; add_fragments(&ex,25); battle_log("Tournoi gagné ! Fragments du dragon récompense reçus."); }
     } else if (g_battle.mode == "guilde") {
       gold += 500; xp += 70; g.guild_xp+=80; g.guild_boss_hp=std::max(0,g.guild_boss_hp-1200);
       if(g.guild_boss_hp==0){ g.guild_level++; g.guild_boss_hp=5000+g.guild_level*1000; g.gems+=10; battle_log("Boss de guilde vaincu, guilde niveau supérieur !"); }
@@ -2201,13 +2353,14 @@ std::string handle_command(const std::string& command_json) {
       auto& info=kThemedIslands[id];
       if(op=="island_unlock"){
         if(g.themed_unlocked[id]) return respond(false,fmt::format("{} déjà débloquée",info.name),now).dump();
-        if(g.gold<info.unlock_cost) return respond(false,fmt::format("Il faut {} or pour débloquer {}",info.unlock_cost,info.name),now).dump();
-        g.gold-=info.unlock_cost; g.themed_unlocked[id]=true; g.themed_level[id]=std::max(1,g.themed_level[id]);
+        if(!cmd.value("confirm",false)) return respond(false,fmt::format("Confirme l'achat de {} pour {} gemmes gagnées en jeu",info.name,info.unlock_cost),now).dump();
+        if(g.gems<info.unlock_cost) return respond(false,fmt::format("Il faut {} gemmes pour acheter {} (quêtes, événements, conversion or)",info.unlock_cost,info.name),now).dump();
+        g.gems-=info.unlock_cost; g.themed_unlocked[id]=true; g.themed_level[id]=std::max(1,g.themed_level[id]);
         gain_player_xp(40);
         return respond(true,fmt::format("{} débloquée ! Voyage dessus pour +{}% revenus habitats, +{}% XP joueur",
                                         info.name,themed_income_pct_for(id,g.themed_level[id]),themed_xp_pct_for(id,g.themed_level[id])),now).dump();
       }
-      if(!g.themed_unlocked[id]) return respond(false,fmt::format("{} verrouillée : débloque-la pour {} or",info.name,info.unlock_cost),now).dump();
+      if(!g.themed_unlocked[id]) return respond(false,fmt::format("{} verrouillée : achète-la pour {} gemmes",info.name,info.unlock_cost),now).dump();
       if(op=="island_travel"){
         g.current_themed_island=id;
         return respond(true,fmt::format("Tu voyages sur {} (niveau {}) : +{}% revenus habitats, +{}% XP joueur",
@@ -2253,8 +2406,10 @@ std::string handle_command(const std::string& command_json) {
     }
     if(op=="buy_island"){
       int id=cmd.value("island_id",-1); if(id<=0||find_island(id)) return respond(false,"Île déjà possédée ou invalide",now).dump();
-      int cost=island_cost(id); if(g.gold<cost) return respond(false,fmt::format("Il faut {} or pour cette île",cost),now).dump();
-      g.gold-=cost; Island isl; isl.id=id; isl.theme=id%10; isl.level=1; isl.name=island_name_for(id);
+      int cost=island_gem_cost(id);
+      if(!cmd.value("confirm",false)) return respond(false,fmt::format("Confirme l'achat de cette île pour {} gemmes gagnées en jeu",cost),now).dump();
+      if(g.gems<cost) return respond(false,fmt::format("Il faut {} gemmes pour cette île (quêtes, événements, conversion or)",cost),now).dump();
+      g.gems-=cost; Island isl; isl.id=id; isl.theme=id%10; isl.level=1; isl.name=island_name_for(id);
       isl.placements.push_back({g.next_id++,"decor","portail_decor","Portail ancien",3,2,0});
       isl.placements.push_back({g.next_id++,"decor",id%2?"cristal":"arbre",id%2?"Cristal mystique":"Arbre ancien",5,3,0});
       g.islands.push_back(isl); g.current_island=id; gain_player_xp(60);
@@ -2269,23 +2424,68 @@ std::string handle_command(const std::string& command_json) {
       if(g.gold<info->cost) return respond(false,fmt::format("Il faut {} or",info->cost),now).dump();
       g.gold-=info->cost; g.decor_inventory[decor]++; event_bump("collect",now);
       Island* isl=find_island(g.current_island);
-      if(isl){ for(int y=0;y<6;++y) for(int x=0;x<8;++x){ bool occ=false; for(auto& pl:isl->placements) if(pl.x==x&&pl.y==y) occ=true;
+      if(isl){ for(int y=0;y<8;++y) for(int x=0;x<12;++x){ bool occ=false; for(auto& pl:isl->placements) if(pl.x==x&&pl.y==y) occ=true;
         if(!occ){ isl->placements.push_back({g.next_id++,"decor",decor,info->name,x,y,0}); g.decor_inventory[decor]--; return respond(true,fmt::format("{} acheté et placé : {} (touche-le pour entrer)",info->name,info->function),now).dump(); } } }
       return respond(true,"Décor acheté, rangé dans ton inventaire",now).dump();
     }
-    if(op=="place_item"||op=="move_item"){
+    if(op=="buy_structure"){
+      std::string kind=cmd.value("kind",std::string("decor")), item=cmd.value("item",std::string("arbre"));
+      bool valid=(kind=="habitat"||kind=="tower") ? (item.size()>2&&item.back()>='0'&&item.back()<='9')
+        : kind=="building" ? building_level(item.c_str())>=0 && std::any_of(kBuildings.begin(),kBuildings.end(),[&](const Building& b){return item==b.id;})
+        : kind=="decor" ? find_decor(item)!=nullptr : false;
+      if(!valid) return respond(false,"Structure inconnue",now).dump();
+      int cost=structure_cost(kind,item);
+      if(g.gold<cost) return respond(false,fmt::format("Il faut {} or pour {}",cost,structure_label(kind,item)),now).dump();
+      g.gold-=cost;
+      if(kind=="decor") g.decor_inventory[item]++; else g.structure_inventory[kind+":"+item]++;
+      return respond(true,fmt::format("{} acheté : choisis une île et une case libre pour le placer",structure_label(kind,item)),now).dump();
+    }
+    if(op=="place_item"||op=="move_item"||op=="place_structure"||op=="move_structure"||op=="rotate_structure"){
       Island* isl=find_island(cmd.value("island_id",g.current_island)); if(!isl) return respond(false,"Île introuvable",now).dump();
-      int x=std::clamp(cmd.value("x",0),0,7), y=std::clamp(cmd.value("y",0),0,5);
-      for(auto& pl:isl->placements) if(pl.x==x&&pl.y==y&&pl.uid!=cmd.value("uid",-1)) return respond(false,"Case occupée",now).dump();
-      if(op=="move_item"){ int uid=cmd.value("uid",-1); for(auto& pl:isl->placements) if(pl.uid==uid){pl.x=x;pl.y=y;return respond(true,"Élément déplacé",now).dump();} return respond(false,"Élément introuvable",now).dump(); }
+      int x=std::clamp(cmd.value("x",0),0,11), y=std::clamp(cmd.value("y",0),0,7);
+      int uid=cmd.value("uid",-1);
+      if(op=="rotate_structure"){
+        for(auto& pl:isl->placements) if(pl.uid==uid){ pl.rot=(pl.rot+1)%4;
+          return respond(true,fmt::format("{} tourné (orientation {})",pl.label,pl.rot),now).dump(); }
+        return respond(false,"Élément introuvable",now).dump();
+      }
+      for(auto& pl:isl->placements) if(pl.x==x&&pl.y==y&&pl.uid!=uid) return respond(false,"Case occupée : choisis une case libre",now).dump();
+      if(op=="move_item"||op=="move_structure"){
+        for(auto& pl:isl->placements) if(pl.uid==uid){ pl.x=x;pl.y=y; if(cmd.contains("rot")) pl.rot=std::clamp(cmd.value("rot",0),0,3);
+          return respond(true,fmt::format("{} déplacé sur {}",pl.label,isl->name),now).dump(); }
+        return respond(false,"Élément introuvable",now).dump();
+      }
       std::string kind=cmd.value("kind",std::string("decor")), item=cmd.value("item",std::string("arbre"));
       if(kind=="decor"){ if(g.decor_inventory[item]<=0) return respond(false,"Aucun décor de ce type en inventaire",now).dump(); g.decor_inventory[item]--; }
-      isl->placements.push_back({g.next_id++,kind,item,item,x,y,0});
-      return respond(true,"Élément placé",now).dump();
+      else { std::string key=kind+":"+item;
+        if(g.structure_inventory[key]<=0) return respond(false,fmt::format("Achète d'abord {} dans Structures",structure_label(kind,item)),now).dump();
+        g.structure_inventory[key]--; }
+      std::string label=structure_label(kind,item);
+      isl->placements.push_back({g.next_id++,kind,item,label,x,y,std::clamp(cmd.value("rot",0),0,3)});
+      // Placer un habitat/tour/bâtiment active aussi sa fonction globale si absente.
+      if(kind=="habitat"){ int e=std::clamp(item.back()-'0',0,9); if(g.habitats[e]<=0) g.habitats[e]=1; }
+      if(kind=="building"&&building_level(item.c_str())<=0) g.buildings[item]=1;
+      return respond(true,fmt::format("{} placé sur {} (case {},{})",label,isl->name,x+1,y+1),now).dump();
     }
-    if(op=="store_item"){
-      Island* isl=find_island(cmd.value("island_id",g.current_island)); int uid=cmd.value("uid",-1); if(!isl) return respond(false,"Île introuvable",now).dump();
-      for(size_t i=0;i<isl->placements.size();++i) if(isl->placements[i].uid==uid){ if(isl->placements[i].kind=="decor") g.decor_inventory[isl->placements[i].item]++; isl->placements.erase(isl->placements.begin()+i); return respond(true,"Élément rangé",now).dump(); }
+    if(op=="store_item"||op=="store_structure"||op=="sell_structure"){
+      Island* isl=find_island(cmd.value("island_id",g.current_island)); int uid=cmd.value("uid",-1);
+      if(!isl) return respond(false,"Île introuvable",now).dump();
+      for(size_t i=0;i<isl->placements.size();++i) if(isl->placements[i].uid==uid){
+        auto pl=isl->placements[i];
+        if(op=="sell_structure"){
+          if(!cmd.value("confirm",false)) return respond(false,fmt::format("Confirme la vente de {} pour {} or",pl.label,structure_cost(pl.kind,pl.item)/2),now).dump();
+          if(pl.kind=="habitat"){ int e=std::clamp(pl.item.back()-'0',0,9);
+            if(housed_count(e)>0) return respond(false,"Habitat occupé : déplace d'abord ses dragons",now).dump(); }
+          if(pl.kind=="tower"){ int e=std::clamp(pl.item.back()-'0',0,9);
+            if(g.tower_dragon[e]>=0) return respond(false,"Tour gardée : retire d'abord son gardien",now).dump(); }
+          int gain=structure_cost(pl.kind,pl.item)/2; g.gold+=gain;
+          isl->placements.erase(isl->placements.begin()+i);
+          return respond(true,fmt::format("{} vendu : +{} or",pl.label,gain),now).dump();
+        }
+        if(pl.kind=="decor") g.decor_inventory[pl.item]++; else g.structure_inventory[pl.kind+":"+pl.item]++;
+        isl->placements.erase(isl->placements.begin()+i);
+        return respond(true,fmt::format("{} rangé dans Structures",pl.label),now).dump();
+      }
       return respond(false,"Élément introuvable",now).dump();
     }
     if(op=="explore_move"){
@@ -2365,7 +2565,7 @@ std::string handle_command(const std::string& command_json) {
         g.event_stage[key]=stage+1; int ev_pct=tower_event_pct();
         int gold=(700+stage*450+g.player_level*60)*(100+ev_pct)/100; int gems=5+stage*3; int frag=(14+stage*10)*(100+ev_pct)/100;
         g.gold+=gold; g.gems+=gems; g.universal_fragments+=frag;
-        const Species& ex=catalog()[(int(now/86400)*67+stage*131+std::string(e->id).size()*37)%1000]; add_fragments(&ex,10+stage*5);
+        const Species& ex=catalog()[(int(now/86400)*67+stage*131+std::string(e->id).size()*37)%int(catalog().size())]; add_fragments(&ex,10+stage*5);
         Egg egg; egg.id=g.next_id++; egg.species=ex.id; egg.shiny=rng_chance(12); egg.form=ex.exclusive?1+rng_int(3):0; egg.total=egg_seconds(&ex); egg.ready_at=now+egg.total; g.eggs.push_back(egg);
         gain_player_xp(60); award_title_to_team("Événement"); award_title_to_team("Édition limitée");
         return respond(true,fmt::format("{} étape {} terminée : +{} or, +{} gemmes, +{} fragments, œuf {} exclusif événement !",e->name,stage+1,gold,gems,frag,ex.name),now).dump();
@@ -2498,8 +2698,8 @@ std::string handle_command(const std::string& command_json) {
       if(category=="Habitats"){
         int e=std::clamp(item.value("element",0),0,9);
         if(g.habitats[e]>=5) return respond(false,"Habitat au maximum",now).dump();
-        g.gold-=price;
-        if(g.habitats[e]<=0){ g.habitats[e]=1; gain_player_xp(20); return respond(true,fmt::format("Habitat {} construit sur ton île ! Place tes dragons dedans.",kElements[e].name),now).dump(); }
+        g.gold-=price; g.structure_inventory[fmt::format("habitat:habitat_{}",e)]++;
+        if(g.habitats[e]<=0){ g.habitats[e]=1; gain_player_xp(20); return respond(true,fmt::format("Habitat {} construit ! Place-le sur l'île choisie dans Structures, puis tes dragons dedans.",kElements[e].name),now).dump(); }
         g.habitats[e]++; gain_player_xp(20);
         return respond(true,fmt::format("Habitat {} niveau {} : capacité {}",kElements[e].name,g.habitats[e],habitat_capacity(g.habitats[e])),now).dump();
       }
@@ -2507,7 +2707,7 @@ std::string handle_command(const std::string& command_json) {
         const Building* found=nullptr; for(auto& b:kBuildings) if(id==b.id) found=&b;
         if(!found) return respond(false,"Bâtiment inconnu",now).dump();
         int lvl=building_level(found->id); if(lvl>=5) return respond(false,"Bâtiment au maximum",now).dump();
-        g.gold-=price; g.buildings[found->id]=lvl+1; gain_player_xp(20);
+        g.gold-=price; g.buildings[found->id]=lvl+1; g.structure_inventory[std::string("building:")+found->id]++; gain_player_xp(20);
         return respond(true,fmt::format("{} niveau {} sur ton île",found->name,lvl+1),now).dump();
       }
       if(category=="Décor"){
@@ -2523,7 +2723,8 @@ std::string handle_command(const std::string& command_json) {
       }
       if(category=="Agrandir"&&id=="buy_island"){
         int nid=0; for(auto& isl:g.islands) nid=std::max(nid,isl.id); nid++;
-        g.gold-=price; Island isl; isl.id=nid; isl.theme=nid%10; isl.level=1; isl.name=island_name_for(nid);
+        if(!cmd.value("confirm",false)) return respond(false,fmt::format("Confirme l'achat d'une nouvelle île pour {} gemmes gagnées en jeu",gems),now).dump();
+        g.gems-=gems; Island isl; isl.id=nid; isl.theme=nid%10; isl.level=1; isl.name=island_name_for(nid);
         isl.placements.push_back({g.next_id++,"decor","portail_decor","Portail ancien",3,2,0});
         g.islands.push_back(isl); g.current_island=nid; gain_player_xp(60);
         return respond(true,fmt::format("Nouvelle île : {} !",isl.name),now).dump();
@@ -2582,7 +2783,7 @@ std::string handle_command(const std::string& command_json) {
       if(choice==0){ int gold=120+int(h%420)+g.player_level*8; g.gold+=gold; if(h%3==0) g.universal_fragments+=3; msg=fmt::format("Hasard du lieu : coffre caché, +{} or{}",gold,h%3==0?" et +3 fragments":""); }
       else if(choice==1){ int food=90+int(h%220); g.food+=food; for(auto& b:bot_catalog()) if(g.interior_npc==b.name) g.bot_relations[b.id]+=2; msg=fmt::format("{} te remercie : +{} nourriture, relation +2",g.interior_npc,food); }
       else if(choice==2){ static const char* rewards[]={"carte_soin","carte_bouclier","carte_tempete","carte_terrain","rune_vitesse","equipement_aile"}; std::string it=rewards[h%6]; add_item(it); gain_player_xp(35); msg=fmt::format("Mini-jeu/atelier réussi : {} obtenu !",item_name(it)); }
-      else { if(h%4==0){ const Species& ex=catalog()[h%1000]; add_fragments(&ex,8); msg=fmt::format("Secret découvert : +8 fragments de {} ({})",ex.name,ex.exclusivity_type); }
+      else { if(h%4==0){ const Species& ex=catalog()[h%int(catalog().size())]; add_fragments(&ex,8); msg=fmt::format("Secret découvert : +8 fragments de {} ({})",ex.name,ex.exclusivity_type); }
              else { int gems=1+int(h%4); g.gems+=gems; msg=fmt::format("Secret du lieu : +{} gemmes",gems); } }
       event_bump("interior",now); gain_player_xp(22);
       if(g.interior_room_index>=3){ g.interior_active=false; msg+=" • Tu ressors, le lieu se régénérera autrement."; }
@@ -2759,6 +2960,125 @@ std::string handle_command(const std::string& command_json) {
       else { add_item(card); return respond(false,"Carte inconnue",now).dump(); }
       hero->energy=std::min(5,hero->energy+1); finish_battle_if_done(now);
       return respond(true,"Carte tactique jouée",now).dump();
+    }
+    if(op=="world_travel"){
+      std::string zone=cmd.value("zone",std::string("capitale_leaf"));
+      static const char* zones[]={"capitale_leaf","port_marees","foret_sylvaris","desert_soleil","cimes_givre","volcan_braises",
+        "plaine_vents","lac_miroir","cite_cristal","vallee_brumes","arene_ancetres","guilde_ciel"};
+      bool ok=false; for(auto z:zones) if(zone==z) ok=true;
+      if(!ok) return respond(false,"Zone du monde introuvable",now).dump();
+      int cost=(g.hero_power&4)?0:60;
+      if(g.gold<cost) return respond(false,fmt::format("Il faut {} or pour voyager (vol du maître = gratuit)",cost),now).dump();
+      g.gold-=cost; g.world_zone=zone;
+      if(std::find(g.visited_zones.begin(),g.visited_zones.end(),zone)==g.visited_zones.end()) g.visited_zones.push_back(zone);
+      event_bump("explore",now,2); gain_player_xp(20);
+      return respond(true,fmt::format("Tu arrives dans une nouvelle zone du monde Leaf ({}) : PNJ, boutiques, soin et rencontres t'attendent",zone),now).dump();
+    }
+    if(op=="hero_power_unlock"){
+      std::string id=cmd.value("power",std::string("dash"));
+      int bit=id=="dash"?1:id=="bouclier"?2:id=="vol"?4:id=="element"?8:0;
+      int cost=id=="dash"?3:id=="bouclier"?5:id=="vol"?10:15;
+      if(!bit) return respond(false,"Pouvoir inconnu",now).dump();
+      if(g.hero_power&bit) return respond(false,"Pouvoir déjà débloqué",now).dump();
+      if(g.gems<cost) return respond(false,fmt::format("Il faut {} gemmes gagnées en jeu",cost),now).dump();
+      g.gems-=cost; g.hero_power|=bit; gain_player_xp(35);
+      return respond(true,fmt::format("Pouvoir de maître débloqué : {}",id),now).dump();
+    }
+    if(op=="daily_claim"){
+      int64_t day=now/86400;
+      if(g.daily_claimed_day==day) return respond(false,"Surprise du jour déjà récupérée : reviens demain, rien n'est perdu",now).dump();
+      g.daily_streak=(g.daily_last_day==day-1)?g.daily_streak+1:std::max(1,g.daily_streak);
+      g.daily_last_day=day; g.daily_claimed_day=day;
+      int gems=3+std::min(7,g.daily_streak); int gold=500+g.player_level*60;
+      g.gems+=gems; g.gold+=gold; g.food+=150; add_item("carte_soin"); gain_player_xp(40);
+      return respond(true,fmt::format("Jour Leaf vivant : +{} gemmes, +{} or, +150 nourriture, visiteur et marché du jour actifs (série douce {})",gems,gold,g.daily_streak),now).dump();
+    }
+    if(op=="trade_start"||op=="trade_toggle_dragon"||op=="trade_toggle_item"||op=="trade_bot_offer"||
+       op=="trade_accept"||op=="trade_confirm"||op=="trade_cancel"){
+      auto reset_accept=[&]{ g.trade_my_accept=false; g.trade_bot_accept=false; g.trade_deadline=0; };
+      auto my_value=[&]{ int v=0; for(int id:g.trade_my_dragons){ Dragon* d=find_dragon(id); if(d)v+=dragon_trade_value(*d); }
+        for(auto& kv:g.trade_my_items)v+=item_value(kv.first)*kv.second; return v; };
+      auto bot_value=[&]{ int v=0; for(auto& sid:g.trade_bot_species){ auto* sp=find_species(sid); if(sp)v+=species_trade_value(sp); }
+        for(auto& kv:g.trade_bot_items)v+=item_value(kv.first)*kv.second; return v; };
+      if(op=="trade_start"){
+        const BotInfo* bot=find_bot(cmd.value("bot_id",std::string("lina")));
+        if(!bot) return respond(false,"Dresseur simulé introuvable",now).dump();
+        g.trade_active=true; g.trade_bot=bot->id; g.trade_my_dragons.clear(); g.trade_my_items.clear();
+        g.trade_bot_items.clear(); g.trade_bot_species.clear(); g.trade_round=0; reset_accept();
+        const Species& sp=catalog()[size_t(hash64(uint64_t(now/86400+bot->base_level*97))%catalog().size())];
+        g.trade_bot_species.push_back(sp.id); g.trade_bot_items["carte_soin"]=1;
+        return respond(true,fmt::format("Fenêtre d'échange ouverte avec {} (simulé) : ajoute tes pets/objets, tout changement annule les acceptations",bot->name),now).dump();
+      }
+      if(!g.trade_active) return respond(false,"Aucun échange ouvert",now).dump();
+      if(op=="trade_cancel"){ g.trade_active=false; reset_accept();
+        return respond(true,"Échange annulé : rien n'a bougé",now).dump(); }
+      if(op=="trade_toggle_dragon"){
+        Dragon* d=find_dragon(cmd.value("dragon_id",-1)); if(!d) return respond(false,"Dragon introuvable",now).dump();
+        auto it=std::find(g.trade_my_dragons.begin(),g.trade_my_dragons.end(),d->id);
+        if(it!=g.trade_my_dragons.end()){ g.trade_my_dragons.erase(it); reset_accept();
+          return respond(true,fmt::format("{} retiré de l'échange, acceptations annulées",d->name),now).dump(); }
+        if(d->fav||d->companion) return respond(false,"Favori/compagnon protégé : retire cette protection avant de l'échanger",now).dump();
+        for(int e=0;e<10;++e) if(g.tower_dragon[e]==d->id) return respond(false,"Gardien de tour protégé",now).dump();
+        if(d->id==g.breed_a||d->id==g.breed_b) return respond(false,"Dragon en reproduction protégé",now).dump();
+        g.trade_my_dragons.push_back(d->id); reset_accept();
+        return respond(true,fmt::format("{} ajouté à ton offre (valeur {}), acceptations annulées",d->name,dragon_trade_value(*d)),now).dump();
+      }
+      if(op=="trade_toggle_item"){
+        std::string item=cmd.value("item",std::string("carte_soin"));
+        int have=g.inventory.count(item)?g.inventory.at(item):0;
+        int offered=g.trade_my_items.count(item)?g.trade_my_items.at(item):0;
+        if(offered>0){ g.trade_my_items.erase(item); reset_accept();
+          return respond(true,fmt::format("{} retiré de l'échange",item_name(item)),now).dump(); }
+        if(have<=0) return respond(false,"Objet absent de ton inventaire",now).dump();
+        g.trade_my_items[item]=1; reset_accept();
+        return respond(true,fmt::format("{} ajouté à ton offre",item_name(item)),now).dump();
+      }
+      if(op=="trade_bot_offer"){
+        g.trade_round++; reset_accept();
+        int mv=my_value(), bv=bot_value();
+        if(bv<mv*0.9){ // le bot contre-propose en ajoutant un objet/dragon
+          if(g.trade_round%2==1) g.trade_bot_items["minerai"]=g.trade_bot_items["minerai"]+1;
+          else { const Species& sp=catalog()[size_t(hash64(uint64_t(now+g.trade_round*131))%catalog().size())];
+            if(std::find(g.trade_bot_species.begin(),g.trade_bot_species.end(),sp.id)==g.trade_bot_species.end())
+              g.trade_bot_species.push_back(sp.id); }
+          return respond(true,fmt::format("Contre-offre du dresseur simulé : sa valeur passe à {} contre {} pour toi",bot_value(),mv),now).dump();
+        }
+        return respond(true,fmt::format("Le dresseur simulé trouve l'offre déjà équilibrée ({} contre {})",bv,mv),now).dump();
+      }
+      if(op=="trade_accept"){
+        if(g.trade_my_dragons.empty()&&g.trade_my_items.empty())
+          return respond(false,"Ajoute au moins un pet ou un objet à ton offre",now).dump();
+        int mv=my_value(), bv=bot_value();
+        g.trade_my_accept=true;
+        if(bv>0&&mv>=bv*0.8){ g.trade_bot_accept=true; g.trade_deadline=now+5;
+          return respond(true,fmt::format("Double acceptation ! Vérifie les deux offres pendant 5 secondes, puis confirme ({} contre {})",mv,bv),now).dump(); }
+        g.trade_bot_accept=false; g.trade_deadline=0;
+        return respond(false,fmt::format("Le dresseur simulé refuse pour l'instant : ton offre vaut {} contre {} (demande une contre-offre ou ajoute un pet/objet)",mv,bv),now).dump();
+      }
+      if(op=="trade_confirm"){
+        if(!g.trade_my_accept||!g.trade_bot_accept)
+          return respond(false,"Double acceptation requise avant confirmation",now).dump();
+        if(now<g.trade_deadline)
+          return respond(false,fmt::format("Compte à rebours anti-arnaque : encore {} s pour vérifier",g.trade_deadline-now),now).dump();
+        if(!cmd.value("confirm",false)) return respond(false,"Confirme l'échange après vérification des deux offres",now).dump();
+        std::vector<std::string> given_names;
+        for(int id:g.trade_my_dragons){ Dragon* d=find_dragon(id); if(d) given_names.push_back(d->name); }
+        g.dragons.erase(std::remove_if(g.dragons.begin(),g.dragons.end(),[&](const Dragon& d){
+          return std::find(g.trade_my_dragons.begin(),g.trade_my_dragons.end(),d.id)!=g.trade_my_dragons.end(); }),g.dragons.end());
+        for(auto& kv:g.trade_my_items){ g.inventory[kv.first]-=kv.second; if(g.inventory[kv.first]<=0) g.inventory.erase(kv.first); }
+        std::vector<std::string> got_names;
+        for(auto& sid:g.trade_bot_species){ const Species* sp=find_species(sid); if(!sp) continue;
+          Dragon d; d.id=g.next_id++; d.species=sp->id; d.name=sp->name; d.level=5; d.stage=1;
+          d.habitat=-1; discover_species(sp->id); g.dragons.push_back(d); got_names.push_back(sp->name); }
+        for(auto& kv:g.trade_bot_items) for(int i=0;i<kv.second;++i) add_item(kv.first);
+        const BotInfo* bot=find_bot(g.trade_bot);
+        g.trade_history.push_back(fmt::format("Trade fenêtre : {} ↔ {} avec {} (simulé, double acceptation)",
+          given_names.empty()?"objets":given_names[0],got_names.empty()?"objets":got_names[0],bot?bot->name:"dresseur"));
+        g.trades_done++; event_bump("trade",now); gain_player_xp(35);
+        g.trade_active=false; g.trade_my_dragons.clear(); g.trade_my_items.clear();
+        g.trade_bot_species.clear(); g.trade_bot_items.clear(); reset_accept();
+        return respond(true,"Échange conclu en toute sécurité : pets et objets transférés, historique enregistré",now).dump();
+      }
     }
     if(op=="set_notifications"){ g.notifications=!g.notifications; return respond(true,g.notifications?"Rappels d'événements dans le jeu activés":"Rappels désactivés",now).dump(); }
     if(op=="set_quality"){ g.quality_mode=(g.quality_mode+1)%3; return respond(true,fmt::format("Qualité graphique : {}",g.quality_mode==0?"calme":g.quality_mode==1?"équilibrée":"riche"),now).dump(); }
