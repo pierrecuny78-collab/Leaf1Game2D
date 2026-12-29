@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
             SCR_MORE = 7, SCR_BREED = 8, SCR_ARCHIPEL = 9, SCR_WORLD = 10,
             SCR_INTERIOR = 11, SCR_TITLES = 12, SCR_EVOLUTION = 13,
             SCR_SHOP = 14, SCR_CUSTOMIZE = 15, SCR_THEMED = 16, SCR_TOWERS = 17,
-            SCR_STRUCTURES = 18, SCR_TRADE = 19, SCR_EVO_INDEX = 20; // écrans internes 6.0 paysage
+            SCR_STRUCTURES = 18, SCR_TRADE = 19, SCR_EVO_INDEX = 20, SCR_AGES = 21; // écrans internes 7.0 paysage
     private static final String[] NAV = {"🏰 Royaume", "🐉 Dragons", "📖 Index",
             "🏝️ Îles", "🧭 Explorer", "⚔️ Combat", "🗺️ Aventure", "🌍 Monde"};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -91,13 +91,15 @@ public class MainActivity extends Activity {
     private final Map<String, JSONObject> speciesMap = new HashMap<>();
     private int maxRarity = 4;
     private String indexQuery = "";
-    private int indexElement = -1, indexRarity = -1, indexOwned = 0, indexPage = 0, indexPlan = -1;
+    private int indexElement = -1, indexRarity = -1, indexOwned = 0, indexPage = 0, indexPlan = -1, indexKind = -1, rivalPage = 0;
     private int breedElemA = -1, breedElemB = -1, breedPageA = 0, breedPageB = 0;
     private String breedQueryA = "", breedQueryB = "", breedPreviewKey = "", breedPreviewPending = "";
     private int themedSelected = 0, towerPickElement = -1;
     private int structureKind = 0, structurePage = 0, evoIndexPage = 0, evoIndexPlan = -1;
     private String structureSelectedKind = "", structureSelectedItem = "";
     private long loadingStart = System.currentTimeMillis();
+    private String transitionTitle = "", transitionSubtitle = "", transitionIcon = "🐉";
+    private long transitionStart = 0, transitionUntil = 0, transitionDuration = 0;
     private String selectedSpecies = "";
     private List<JSONObject> indexCache = null;
     private String indexCacheKey = "";
@@ -131,6 +133,19 @@ public class MainActivity extends Activity {
     private boolean vibrationOn() { return prefs.getBoolean("vibration", true); }
     private boolean calmMode() { return prefs.getBoolean("calm", false); }
     private float textScale() { return prefs.getFloat("text_scale", 1f); }
+    private int loadingMode() { return prefs.getInt("loading_mode", 1); } // 0 rapide, 1 normal, 2 réduit
+    private void showTransition(String title, String subtitle, String icon, Runnable after) {
+        int mode = loadingMode();
+        if (mode == 2 || calmMode()) { if (after != null) after.run(); if (view != null) view.invalidate(); return; }
+        transitionTitle = title; transitionSubtitle = subtitle; transitionIcon = icon;
+        transitionDuration = mode == 0 ? 420 : 850;
+        transitionStart = System.currentTimeMillis(); transitionUntil = transitionStart + transitionDuration;
+        if (view != null) view.invalidate();
+        handler.postDelayed(() -> { if (after != null) after.run(); if (view != null) view.invalidate(); }, transitionDuration);
+    }
+    private void goScreen(int target, String title, String subtitle, String icon) {
+        showTransition(title, subtitle, icon, () -> { screen = target; scroll = 0; if (target == SCR_EXPLORE) syncAvatarFromState(); });
+    }
 
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -202,7 +217,7 @@ public class MainActivity extends Activity {
                 boolean freshCatalog = ns.has("catalog");
                 // Réponses légères: conserver les gros tableaux déjà connus.
                 if (oldState != null) {
-                    for (String key : new String[]{"catalog", "skills", "elements", "title_catalog", "decor_catalog", "evolution_index"}) {
+                    for (String key : new String[]{"catalog", "skills", "elements", "title_catalog", "decor_catalog", "evolution_index", "archetype_catalog"}) {
                         if (!ns.has(key) && oldState.has(key)) ns.put(key, oldState.get(key));
                     }
                 }
@@ -224,9 +239,17 @@ public class MainActivity extends Activity {
 
     private void command(String op, JSONObject extra, boolean feedback) {
         JSONObject r = commandRaw(op, extra);
-        if (r.optBoolean("ok", false) && "enter_place".equals(op)) { screen = SCR_INTERIOR; scroll = 0; }
-        if (r.optBoolean("ok", false) && ("dungeon_start".equals(op) || "dungeon_enter".equals(op)
-                || "dungeon_next".equals(op) || "bot_challenge".equals(op) || "guild_war".equals(op))) { screen = SCR_BATTLE; scroll = 0; }
+        if (r.optBoolean("ok", false) && "enter_place".equals(op))
+            goScreen(SCR_INTERIOR, "Ouverture du bâtiment", "Intérieur, habitants et hasard t'attendent…", "🏠");
+        if (r.optBoolean("ok", false) && ("dungeon_start".equals(op) || "dungeon_enter".equals(op) || "dungeon_next".equals(op)))
+            goScreen(SCR_BATTLE, "Descente dans le donjon", "Pièges, coffres, boss et artefact d'ère…", "🕳️");
+        if (r.optBoolean("ok", false) && ("bot_challenge".equals(op) || "guild_war".equals(op)
+                || "raid_attack".equals(op) || "defense_wave".equals(op) || "tournament_start".equals(op) || "guild_boss".equals(op)))
+            goScreen(SCR_BATTLE, "raid_attack".equals(op) ? "Visite du royaume rival" : "Préparation du combat",
+                    "Dragons, héros, tours et stratégie en place…", "⚔️");
+        if (r.optBoolean("ok", false) && ("world_travel".equals(op) || "travel_node".equals(op)
+                || "island_travel".equals(op) || "select_island".equals(op) || "era_travel".equals(op) || "era_unlock".equals(op)))
+            showTransition("Voyage en cours", "Dragons volants, nuages et nouvelle ère…", "🏝️", null);
         String msg = r.optString("msg", "");
         if (feedback && !msg.isEmpty()) {
             toastMsg = msg;
@@ -248,6 +271,14 @@ public class MainActivity extends Activity {
             Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
             if (v != null) v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
         } catch (Exception ignored) {}
+    }
+
+    @Override public void onBackPressed() {
+        // Retour 7.0 : revenir au royaume au lieu de quitter depuis un écran interne.
+        if (System.currentTimeMillis() < transitionUntil) return;
+        if (screen != SCR_KINGDOM) {
+            goScreen(SCR_KINGDOM, "Retour au royaume", "Ton île et tes dragons t'attendent…", "🏰");
+        } else super.onBackPressed();
     }
 
     @Override protected void onPause() {
@@ -503,14 +534,31 @@ public class MainActivity extends Activity {
 
         GameView(Context c) { super(c); }
 
-        private float u() { return Math.min(getWidth() / 118f, getHeight() / 66f); } // paysage 6.0
+        private float u() {
+            // Paysage 7.0 : zone sûre, ratios téléphone/tablette, aucun bouton coupé.
+            float safeW = Math.max(320f, getWidth() - Math.max(24f, getWidth() * 0.035f));
+            float safeH = Math.max(220f, getHeight() - Math.max(14f, getHeight() * 0.025f));
+            float ratio = getWidth() / Math.max(1f, getHeight());
+            float designH = ratio > 2.15f ? 58f : ratio < 1.55f ? 72f : 65f;
+            return Math.min(safeW / 104f, safeH / designH);
+        }
         private float ox() { return Math.max(0, (getWidth() - 100f * u()) / 2f); }
+        private float viewH() { return getHeight() / u(); }
+        private String fit(String value, float maxWidth, float size) {
+            if (value == null) return "";
+            paint.setTextSize(size * u() * textScale());
+            if (paint.measureText(value) <= maxWidth * u()) return value;
+            String out = value;
+            while (out.length() > 2 && paint.measureText(out + "…") > maxWidth * u())
+                out = out.substring(0, out.length() - 1);
+            return out + "…";
+        }
         private void text(Canvas c, String s, float x, float y, float size, int color, boolean bold) {
             paint.setColor(color);
             paint.setTextSize(size * u() * textScale());
             paint.setFakeBoldText(bold);
             paint.setTextAlign(Paint.Align.LEFT);
-            c.drawText(s, x * u(), y * u(), paint);
+            c.drawText(fit(s, Math.max(8f, 99f - x), size), x * u(), y * u(), paint);
         }
         private void textCenter(Canvas c, String s, float cx, float y, float size, int color, boolean bold) {
             paint.setColor(color);
@@ -2025,8 +2073,14 @@ public class MainActivity extends Activity {
             paint.setColor(0xFF0D47A1);
             c.drawRoundRect(new RectF(2 * u(), y * u(), 98 * u(), (y + sceneH) * u()), 3 * u(), 3 * u(), paint);
             paint.setStyle(Paint.Style.FILL);
-            card(c, 4, y + 2, 52, 7, 0xAA0D2B1F);
-            text(c, "🏝️ " + (isl == null ? "Ton île" : isl.optString("name")) + " • balaye / pince", 6, y + 6.8f, 3.3f, Color.WHITE, true);
+            card(c, 4, y + 2, 70, 7, 0xAA0D2B1F);
+            JSONArray erasBanner = arr("eras");
+            JSONObject eraBanner = erasBanner.optJSONObject(state.optInt("current_era"));
+            String[] eraIcons = {"🦴","🏛️","🏰","🎨","⚙️","🏙️","🤖","🌌"};
+            text(c, "🏝️ " + (isl == null ? "Ton île" : isl.optString("name")) + " • "
+                            + eraIcons[state.optInt("current_era") % 8] + " "
+                            + (eraBanner == null ? "" : eraBanner.optString("name") + " • " + eraBanner.optString("skin")),
+                    6, y + 6.8f, 3.3f, Color.WHITE, true);
             button(c, 78, y + 2, 18, 7, "🎯 Recentrer", 0xFF3949AB, () -> { camX = 0; camY = 0; camZoom = 1f; invalidate(); });
             return y + sceneH + 3;
         }
@@ -2189,7 +2243,7 @@ public class MainActivity extends Activity {
             bg.setShader(new LinearGradient(0, 0, 0, h, 0xFF0D2B1F, 0xFF1B4D3E, Shader.TileMode.CLAMP));
             c.drawRect(0, 0, w, h, bg);
             c.save(); c.translate(ox(), 0);
-            if (state == null || System.currentTimeMillis() - loadingStart < 2200) {
+            if (state == null || System.currentTimeMillis() - loadingStart < (loadingMode() == 2 ? 250 : loadingMode() == 0 ? 900 : 1800)) {
                 drawLoading(c);
                 c.restore();
                 return;
@@ -2223,6 +2277,7 @@ public class MainActivity extends Activity {
                 case SCR_STRUCTURES: y = drawStructures(c, y); break;
                 case SCR_TRADE: y = drawTrade(c, y); break;
                 case SCR_EVO_INDEX: y = drawEvolutionIndex(c, y); break;
+                case SCR_AGES: y = drawAgesKingdom(c, y); break;
                 default: y = drawMore(c, y); break;
             }
             contentHeight = y - top;
@@ -2239,6 +2294,7 @@ public class MainActivity extends Activity {
                 textCenter(c, toastMsg, 50, bottom - 5.2f, 3.6f, 0xFFFFE58A, true);
             }
             if (!state.optBoolean("tutorial_done", false)) drawTutorial(c);
+            if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
             c.restore();
         }
         private void drawLoading(Canvas c) {
@@ -2261,14 +2317,45 @@ public class MainActivity extends Activity {
                 drawDragonEx(c, 20+i*20, 24+bob+(i%2)*5, 11, sp, d==null?2:d.optInt("stage"), i%2==1, d);
             }
             textCenter(c, "🐉 LeafDragons", 50, 12, 7, Color.WHITE, true);
-            textCenter(c, "Maîtres des dragons • monde paysage", 50, 18, 3.8f, 0xFFFFE58A, true);
-            float p = Math.min(1f, (System.currentTimeMillis()-loadingStart)/2200f);
+            textCenter(c, "7.0 • Âges, royaumes et 1 000 archétypes", 50, 18, 3.8f, 0xFFFFE58A, true);
+            float p = Math.min(1f, (System.currentTimeMillis()-loadingStart)/(loadingMode() == 2 ? 250f : loadingMode() == 0 ? 900f : 1800f));
             bar(c, 24, hUnits-10, 52, 3.2f, p, 0xFFFFD166);
             String[] tips={"Astuce : touche les bulles d'or sur les habitats.",
                 "Astuce : chaque bâtiment peut être placé sur ton île.",
                 "Astuce : les îles s'achètent avec des gemmes gagnées en jeu.",
                 "Astuce : l'index montre toutes les évolutions possibles."};
             textCenter(c, tips[(int)(p*tips.length)%tips.length], 50, hUnits-3.5f, 3.2f, Color.WHITE, false);
+        }
+        private void drawTransition(Canvas c) {
+            float hUnits = viewH();
+            Paint sky = new Paint();
+            sky.setShader(new LinearGradient(0, 0, 0, getHeight(), 0xFF123B5C, 0xFF1B4D3E, Shader.TileMode.CLAMP));
+            c.drawRect(-ox(), 0, getWidth(), getHeight(), sky);
+            paint.setColor(0xE6FFFFFF);
+            for (int i = 0; i < 6; i++) {
+                float nx = 8 + ((i * 19 + (calmMode() ? 0 : (System.currentTimeMillis() / 90) % 24)) % 88);
+                c.drawOval(new RectF((nx - 7) * u(), (10 + (i % 3) * 7) * u(), (nx + 7) * u(), (15 + (i % 3) * 7) * u()), paint);
+            }
+            paint.setColor(0xFF66BB6A);
+            c.drawOval(new RectF(18*u(), (hUnits-25)*u(), 82*u(), (hUnits-13)*u()), paint);
+            paint.setColor(0xFF6D4C41);
+            Path cliff = bezier(new float[][]{{24,hUnits-16},{76,hUnits-16},{62,hUnits-5},{50,hUnits-2},{38,hUnits-6},{24,hUnits-16}});
+            cliff.close(); c.drawPath(cliff, paint);
+            for (int i = 0; i < 5; i++) drawTree(c, 30+i*10, hUnits-17-(i%2)*2, 4.5f, i%2==0?0xFF2E7D32:0xFF66BB6A);
+            JSONArray dragons = arr("dragons");
+            for (int i = 0; i < Math.min(4, Math.max(1, dragons.length())); i++) {
+                JSONObject d = dragons.optJSONObject(i);
+                JSONObject sp = d == null ? arr("catalog").optJSONObject(i*41) : speciesOf(d.optString("species"));
+                float bob = calmMode() ? 0 : (float) Math.sin(System.currentTimeMillis()/420.0+i) * 1.2f;
+                drawDragonEx(c, 18+i*21, hUnits*0.42f+bob+(i%2)*4, 10, sp, d==null?2:d.optInt("stage"), i%2==1, d);
+            }
+            textCenter(c, transitionIcon, 50, hUnits*0.20f, 9, Color.WHITE, true);
+            textCenter(c, fit(transitionTitle, 88, 5.4f), 50, hUnits*0.20f+8, 5.4f, Color.WHITE, true);
+            textCenter(c, fit(transitionSubtitle, 88, 3.7f), 50, hUnits*0.20f+14, 3.7f, 0xFFFFE58A, false);
+            float p = transitionDuration <= 0 ? 1f : Math.min(1f,
+                    (System.currentTimeMillis()-transitionStart)/(float)transitionDuration);
+            bar(c, 24, hUnits-10, 52, 3.2f, p, 0xFFFFD166);
+            textCenter(c, "Astuce : chargements rapides/réduits dans Monde → Réglages", 50, hUnits-3.5f, 3.1f, Color.WHITE, false);
         }
         private void drawSideHud(Canvas c) {
             if (screen != SCR_KINGDOM) return;
@@ -2307,11 +2394,9 @@ public class MainActivity extends Activity {
                 final int target = i;
                 int color = screen == i ? 0xFF2E7D32 : 0xFF1B4D3E;
                 button(c, i * bw + 0.5f, hUnits - 7.8f, bw - 1f, 7, NAV[i], color, () -> {
-                    screen = target;
-                    scroll = 0;
-                    if (target == SCR_EXPLORE) syncAvatarFromState();
                     beep(ToneGenerator.TONE_PROP_BEEP);
-                    invalidate();
+                    if (target == screen) { scroll = 0; invalidate(); }
+                    else goScreen(target, NAV[target].substring(2), "Ouverture de la zone du royaume…", NAV[target].substring(0, 2));
                 });
             }
         }
@@ -2356,35 +2441,40 @@ public class MainActivity extends Activity {
                     chestIn <= 0 ? 0xFF8E24AA : 0xFF546E7A, () -> command("chest_open", null, true));
             y += 13;
             button(c, 3, y, 94, 11, "🛍️ Boutique — Dragons • Habitats • Bâtiments • Décor • Agrandir • Packs", 0xFFAD1457,
-                    () -> { screen = SCR_SHOP; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_SHOP, "Boutique du royaume", "Dragons, habitats, bâtiments, décor…", "🛍️"));
             y += 14;
             button(c, 3, y, 30, 10, "📖 Index 2000", 0xFF3949AB,
-                    () -> { screen = SCR_INDEX; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_INDEX, "Index des espèces", "2 000 espèces, 1 000 archétypes…", "📖"));
             button(c, 35, y, 30, 10, "🏝️ Mes îles", 0xFF00897B,
-                    () -> { screen = SCR_ISLANDS; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_ISLANDS, "Tes îles", "Toutes les îles et leurs habitants…", "🏝️"));
             button(c, 67, y, 30, 10, "🧭 Explorer", 0xFFEF6C00,
-                    () -> { screen = SCR_EXPLORE; scroll = 0; syncAvatarFromState(); invalidate(); });
+                    () -> goScreen(SCR_EXPLORE, "Exploration", "Routes, herbes, grottes et rencontres…", "🧭"));
             y += 13;
             button(c, 3, y, 22, 10, "🕳️ Donjon", 0xFF6A1B9A,
-                    () -> { screen = SCR_BATTLE; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_BATTLE, "Arènes et donjons", "Équipe, héros et stratégie…", "⚔️"));
             button(c, 26.5f, y, 22, 10, "🗺️ Vue archipel", 0xFF00897B,
                     () -> { screen = SCR_ARCHIPEL; archipelMode = 0; scroll = 0; invalidate(); });
             button(c, 50, y, 22, 10, "🌍 Monde vivant", 0xFFAD1457,
-                    () -> { screen = SCR_WORLD; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_WORLD, "Monde vivant", "Villes, zones et personnages simulés…", "🌍"));
             button(c, 73.5f, y, 23.5f, 10, "👑 Titres", 0xFF6A1B9A,
-                    () -> { screen = SCR_TITLES; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_TITLES, "Guide des titres", "Titres attrayants et effets réels…", "👑"));
             y += 13;
             button(c, 3, y, 46, 10, "☁️ Îles flottantes thématiques", 0xFF00897B,
-                    () -> { screen = SCR_THEMED; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_THEMED, "Îles thématiques", "Habitats et bonus de chaque île…", "☁️"));
             button(c, 51, y, 46, 10, "🗼 Tours gardiennes", 0xFF6A1B9A,
-                    () -> { screen = SCR_TOWERS; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_TOWERS, "Tours gardiennes", "Gardiens élémentaires du royaume…", "🗼"));
             y += 13;
             button(c, 3, y, 30, 10, "🏗️ Structures", 0xFFEF6C00,
-                    () -> { screen = SCR_STRUCTURES; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_STRUCTURES, "Structures plaçables", "Bâtiments et décors de tes îles…", "🏗️"));
             button(c, 35, y, 30, 10, "🔁 Trade pets", 0xFF8E24AA,
-                    () -> { screen = SCR_TRADE; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_TRADE, "Échanges sécurisés", "Double acceptation anti-arnaque…", "🔁"));
             button(c, 67, y, 30, 10, "🌿 Évolutions", 0xFF2E7D32,
-                    () -> { screen = SCR_EVO_INDEX; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_EVO_INDEX, "Index des évolutions", "Toutes les branches, à chaque stade…", "🌿"));
+            y += 13;
+            button(c, 3, y, 46, 10, "🏰 Âges & royaumes rivaux", 0xFF6A1B9A,
+                    () -> goScreen(SCR_AGES, "Âges & royaumes", "Histoire, défense, raids et musée…", "🏰"));
+            button(c, 51, y, 46, 10, "🗺️ Toutes les îles", 0xFF00897B,
+                    () -> { archipelMode = 2; goScreen(SCR_ARCHIPEL, "Panorama de l'archipel", "Toutes les îles et leurs animaux…", "🗺️"); });
             y += 13;
             JSONArray activeEvents = arr("events");
             if (activeEvents.length() > 0) {
@@ -2707,7 +2797,7 @@ public class MainActivity extends Activity {
             button(c, 3, y, 45, 9, "🥚 Élevage / Nurserie", 0xFFAD1457,
                     () -> { screen = SCR_BREED; scroll = 0; invalidate(); });
             button(c, 52, y, 45, 9, "📖 Index des 2000 espèces", 0xFF3949AB,
-                    () -> { screen = SCR_INDEX; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_INDEX, "Index des espèces", "2 000 espèces, 1 000 archétypes…", "📖"));
             y += 12;
             String[] sorts = {"Puissance", "Niveau", "Rareté", "Nom"};
             button(c, 3, y, 30, 9, "🔍 " + (searchQuery.isEmpty() ? "Chercher" : searchQuery), 0xFF00897B,
@@ -2873,7 +2963,7 @@ public class MainActivity extends Activity {
         private List<JSONObject> filteredSpecies() {
             JSONArray cat = arr("catalog");
             JSONObject stats = state.optJSONObject("stats");
-            String key = indexQuery + "|" + indexElement + "|" + indexRarity + "|" + indexOwned + "|" + indexPlan + "|" + indexTitle
+            String key = indexQuery + "|" + indexElement + "|" + indexRarity + "|" + indexOwned + "|" + indexPlan + "|" + indexKind + "|" + indexTitle
                     + "|" + cat.length() + "|" + arr("dragons").length()
                     + "|" + (stats == null ? 0 : stats.optInt("species_owned"));
             if (indexCache != null && key.equals(indexCacheKey)) return indexCache;
@@ -2892,6 +2982,7 @@ public class MainActivity extends Activity {
                         && sp.optInt("element2", -1) != indexElement) continue;
                 if (indexRarity >= 0 && sp.optInt("rarity") != indexRarity) continue;
                 if (indexPlan >= 0 && bodyPlanOf(sp) != indexPlan) continue;
+                if (indexKind >= 0 && sp.optInt("creature_kind", -1) != indexKind) continue;
                 boolean isOwned = owned.contains(sp.optString("id"));
                 if (indexOwned == 1 && !isOwned) continue;
                 if (indexOwned == 2 && isOwned) continue;
@@ -2905,6 +2996,9 @@ public class MainActivity extends Activity {
                         && !sp.optString("id").toLowerCase(Locale.FRANCE).contains(q)
                         && !planNameOf(sp).toLowerCase(Locale.FRANCE).contains(q)
                         && !familyNameOf(sp).toLowerCase(Locale.FRANCE).contains(q)
+                        && !sp.optString("archetype_name").toLowerCase(Locale.FRANCE).contains(q)
+                        && !sp.optString("creature_kind_name").toLowerCase(Locale.FRANCE).contains(q)
+                        && !sp.optString("era_name").toLowerCase(Locale.FRANCE).contains(q)
                         && !variantNameOf(sp).toLowerCase(Locale.FRANCE).contains(q)
                         && !titlesText(sp, 8).toLowerCase(Locale.FRANCE).contains(q)) continue;
                 list.add(sp);
@@ -2958,14 +3052,20 @@ public class MainActivity extends Activity {
                             int cur = 0; for (int i = 0; i < cycle.length; i++) if (cycle[i].equals(indexTitle)) cur = i;
                             indexTitle = cycle[(cur + 1) % cycle.length]; indexPage = 0; invalidate(); });
             button(c, 67, y, 30, 9, "👑 Guide des titres", 0xFFAD1457,
-                    () -> { screen = SCR_TITLES; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_TITLES, "Guide des titres", "Titres attrayants et effets réels…", "👑"));
             y += 11;
             button(c, 3, y, 46, 9, indexPlan < 0 ? "🦴 Plan corporel : tous"
                             : "🦴 " + BODY_PLAN_NAMES[indexPlan], 0xFF00897B,
                     () -> { indexPlan = indexPlan >= 11 ? -1 : indexPlan + 1; indexPage = 0; invalidate(); });
-            button(c, 51, y, 46, 9, "↺ Réinitialiser les filtres", 0xFF546E7A,
-                    () -> { indexPlan = -1; indexElement = -1; indexRarity = -1; indexOwned = 0;
+            String[] kinds = {"Dragon","Licorne","Insecte","Phénix","Griffon","Kraken","Cerbère","Sphinx","Pégase","Hydre","Chimère","Tortue-monde","Renard esprit","Loup lunaire","Ours cristal","Serpent","Crabe","Scorpion","Araignée","Chauve-souris","Hippocampe","Golem","Fée","Lutin","Robot","Dinosaure","Mammouth","Requin volant","Basilic","Manticore","Kelpie","Selkie","Vouivre","Qilin","Baku","Tanuki","Kitsune","Roc","Garuda","Naga","Fenrir","Jörmungandr miniature","Valkyrie animale","Djinn","Génie des sables","Esprit de forêt","Gardien de pierre","Chat astral","Chouette oracle","Axolotl royal"};
+            button(c, 51, y, 46, 9, indexKind < 0 ? "🐾 Type : tous (50)" : "🐾 " + kinds[indexKind], 0xFFAD1457,
+                    () -> { indexKind = indexKind >= 49 ? -1 : indexKind + 1; indexPage = 0; invalidate(); });
+            y += 11;
+            button(c, 3, y, 46, 9, "↺ Réinitialiser les filtres", 0xFF546E7A,
+                    () -> { indexPlan = -1; indexKind = -1; indexElement = -1; indexRarity = -1; indexOwned = 0;
                             indexTitle = ""; indexQuery = ""; indexPage = 0; invalidate(); });
+            button(c, 51, y, 46, 9, "🏰 Âges & archétypes", 0xFF6A1B9A,
+                    () -> goScreen(SCR_AGES, "Âges & archétypes", "1 000 types, chacun son truc…", "🏰"));
             y += 11;
             button(c, 35, y, 14, 9, "◀ Préc.", 0xFF546E7A,
                     () -> { if (indexPage > 0) { indexPage--; scroll = 0; } invalidate(); });
@@ -3001,7 +3101,7 @@ public class MainActivity extends Activity {
                 textCenter(c, owned != null && owned.optBoolean("shiny") ? "✨" : trunc(sp.optString("main_title"), 11),
                         x + 15.5f, y + 5.2f, 2.5f, 0xFFFFD166, true);
                 textCenter(c, trunc(sp.optString("name"), 14), x + 11.5f, y + 22.2f, 3.1f, Color.WHITE, true);
-                textCenter(c, trunc(planNameOf(sp), 18), x + 11.5f, y + 25.6f, 2.5f, 0xFFB9F6CA, false);
+                textCenter(c, trunc(sp.optString("archetype_name", planNameOf(sp)), 20), x + 11.5f, y + 25.6f, 2.5f, 0xFFB9F6CA, false);
                 textCenter(c, trunc(familyNameOf(sp) + " • " + variantNameOf(sp), 19), x + 11.5f, y + 28.8f, 2.4f, 0xFFFFE58A, false);
                 if (owned != null) textCenter(c, "✓", x + 20.2f, y + 9.5f, 3.6f, 0xFF69F0AE, true);
                 final String sid = sp.optString("id");
@@ -3037,7 +3137,7 @@ public class MainActivity extends Activity {
                                 + "  Préc. " + sp.optInt("acc") + "  Esquive " + sp.optInt("eva")
                                 + "  Crit. " + sp.optInt("crit"),
                         35, y + 26.5f, 3.6f, Color.WHITE, false);
-                text(c, trunc("🦴 " + planNameOf(sp) + " • " + familyNameOf(sp) + " • Variante " + variantNameOf(sp), 52),
+                text(c, trunc("🐾 " + sp.optString("archetype_name") + " • " + sp.optString("era_name") + " • " + planNameOf(sp), 52),
                         35, y + 32, 3.5f, 0xFFB9F6CA, true);
                 text(c, "Taille " + sp.optDouble("height") + " m • Poids " + sp.optDouble("weight") + " kg"
                                 + (owned != null ? " • ✓ Dans ton royaume" : " • Pas encore possédé"),
@@ -3048,7 +3148,7 @@ public class MainActivity extends Activity {
                 titleBadges(c, sp, 6, y + 41, 88, 4);
                 text(c, trunc("Titres : " + titlesText(sp, 8) + " • " + sp.optString("exclusivity_type") + " • " + sp.optString("exclusivity_source"), 64), 6, y + 50, 3.3f, 0xFFFFD166, false);
                 text(c, trunc("Origine : " + sp.optString("origin"), 56), 6, y + 45, 3.6f, Color.WHITE, false);
-                text(c, trunc("Talent : " + sp.optString("talent"), 56), 6, y + 53.5f, 3.6f, Color.WHITE, false);
+                text(c, trunc("🐾 " + sp.optString("archetype_signature") + " • Accessoire : " + sp.optString("archetype_accessory"), 64), 6, y + 53.5f, 3.4f, Color.WHITE, false);
                 text(c, trunc("Faiblesse : " + sp.optString("weakness") + "   Évolution : " + evo, 56),
                         6, y + 58, 3.6f, Color.WHITE, false);
                 final String sid = sp.optString("id");
@@ -3066,8 +3166,8 @@ public class MainActivity extends Activity {
             button(c, 55, y, 20, 8, "🗺️ Archipel", 0xFF00897B, () -> { screen = SCR_ARCHIPEL; archipelMode = 0; scroll = 0; invalidate(); });
             button(c, 77, y, 20, 8, "🏝️ Vue île", 0xFF43A047, () -> { screen = SCR_ARCHIPEL; archipelMode = 1; scroll = 0; invalidate(); });
             y += 10;
-            button(c, 3, y, 46, 8, "☁️ Îles thématiques", 0xFF00897B, () -> { screen = SCR_THEMED; scroll = 0; invalidate(); });
-            button(c, 51, y, 46, 8, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> { screen = SCR_TOWERS; scroll = 0; invalidate(); });
+            button(c, 3, y, 46, 8, "☁️ Îles thématiques", 0xFF00897B, () -> goScreen(SCR_THEMED, "Îles thématiques", "Habitats et bonus de chaque île…", "☁️"));
+            button(c, 51, y, 46, 8, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> goScreen(SCR_TOWERS, "Tours gardiennes", "Gardiens élémentaires du royaume…", "🗼"));
             y += 11;
             JSONArray islands = arr("islands");
             List<JSONObject> shown = new ArrayList<>();
@@ -3739,20 +3839,39 @@ public class MainActivity extends Activity {
                             6, y + 18, 3.5f, 0xFFFFE58A, false);
                     y += 26;
                 }
-                text(c, "🕳️ Donjons — entrée directe, aucun verrou opaque", 3, y + 5, 5f, Color.WHITE, true);
+                text(c, "🕳️ Donjons des ères — routes, boss, artefacts", 3, y + 5, 5f, Color.WHITE, true);
                 y += 9;
+                String[] routeNames = {"💰 Route Trésors", "🧩 Route Fragments", "🏛️ Route Artefacts"};
+                int currentRoute = arr("dungeons").length() > 0 && arr("dungeons").optJSONObject(0) != null
+                        ? arr("dungeons").optJSONObject(0).optInt("route") : 0;
+                for (int r = 0; r < 3; r++) {
+                    final int route = r;
+                    button(c, 3 + r * 32, y, 30, 9, (currentRoute == r ? "✓ " : "") + routeNames[r],
+                            currentRoute == r ? 0xFF43A047 : 0xFF546E7A,
+                            () -> command("dungeon_route", extra("route", route), true));
+                }
+                y += 12;
                 JSONArray dungeons = arr("dungeons");
                 for (int i = 0; i < dungeons.length(); i++) {
                     JSONObject d = dungeons.optJSONObject(i); if (d == null) continue;
-                    card(c, 3, y, 94, 18, 0xFF263238);
+                    card(c, 3, y, 94, 18, d.optBoolean("unlocked", true) ? 0xFF263238 : 0xFF37474F);
                     JSONObject excl = speciesOf(d.optString("exclusive_species"));
-                    text(c, trunc(d.optString("name"), 30) + " • étage " + d.optInt("floor") + " • puissance conseillée " + d.optInt("recommended_power"),
+                    text(c, trunc(d.optString("name"), 26) + " • " + d.optString("era_name") + " • étage " + d.optInt("floor")
+                                    + " • puissance " + d.optInt("recommended_power"),
                             6, y + 6.5f, 4.1f, Color.WHITE, true);
-                    text(c, trunc("👑 Donjon • " + (excl.has("name") ? excl.optString("name") + " • " : "") + d.optString("desc"), 58),
+                    text(c, trunc((d.optBoolean("unlocked", true) ? "👑 " : "🔒 Ère à débloquer • ")
+                                    + (excl.has("name") ? excl.optString("name") + " • " : "") + d.optString("desc"), 52),
                             6, y + 13, 3.4f, 0xFFFFD166, false);
-                    final int dungeonId = d.optInt("id");
-                    button(c, 74, y + 4.5f, 20, 9, "⚔️ Entrer", 0xFFEF6C00,
-                            () -> command("dungeon_start", extra("dungeon_id", dungeonId), true));
+                    final String dungeonId = d.optString("id", "donjon0");
+                    if (d.optBoolean("sweep_available"))
+                        button(c, 56, y + 4.5f, 17, 9, "⚡ Balayer", 0xFF00897B,
+                                () -> command("dungeon_sweep", extra("dungeon_id", dungeonId), true));
+                    button(c, 74, y + 4.5f, 20, 9, d.optBoolean("unlocked", true) ? "⚔️ Entrer" : "🔒 Ère",
+                            d.optBoolean("unlocked", true) ? 0xFFEF6C00 : 0xFF546E7A,
+                            () -> {
+                                if (d.optBoolean("unlocked", true)) command("dungeon_start", extra("dungeon_id", dungeonId), true);
+                                else goScreen(SCR_AGES, "Ère à débloquer", "Frise historique et royaume…", "🏰");
+                            });
                     y += 20;
                 }
                 textCenter(c, "Chaque élément bat les deux suivants du cercle :", 50, y + 4, 3.7f, 0xFFB9F6CA, false);
@@ -3995,20 +4114,20 @@ public class MainActivity extends Activity {
                 y += 19;
             }
             button(c, 20, y, 60, 9, "Retour au Monde vivant", 0xFF00897B,
-                    () -> { screen = SCR_WORLD; scroll = 0; invalidate(); });
+                    () -> goScreen(SCR_WORLD, "Monde vivant", "Villes, zones et personnages simulés…", "🌍"));
             return y + 13;
         }
 
         // ---------------------------------------------------------- Archipel / vue île
         private float drawArchipel(Canvas c, float y) {
             JSONObject arch = state.optJSONObject("archipelago");
-            text(c, archipelMode == 0 ? "🗺️ Vue archipel (balaye + pince)" : "🏝️ Vue île (balaye + pince)", 3, y + 5, 5f, Color.WHITE, true);
+            text(c, archipelMode == 2 ? "🗺️ Toutes les îles (balaye + pince)" : archipelMode == 0 ? "🗺️ Vue archipel (balaye + pince)" : "🏝️ Vue île (balaye + pince)", 3, y + 5, 5f, Color.WHITE, true);
             y += 8;
-            button(c, 3, y, 30, 9, archipelMode == 0 ? "🏝️ Voir mon île" : "🗺️ Voir archipel", 0xFF00897B,
-                    () -> { archipelMode = 1 - archipelMode; camX = 0; camY = 0; camZoom = 1f; invalidate(); });
+            button(c, 3, y, 30, 9, archipelMode == 2 ? "🏝️ Voir mon île" : "🗺️ Toutes les îles", 0xFF00897B,
+                    () -> { archipelMode = archipelMode == 2 ? 1 : 2; camX = 0; camY = 0; camZoom = 1f; invalidate(); });
             button(c, 35, y, 30, 9, "🎯 Recentrer", 0xFF3949AB, () -> { camX = 0; camY = 0; camZoom = 1f; invalidate(); });
             button(c, 67, y, 30, 9, "🧭 Joystick", 0xFFEF6C00,
-                    () -> { screen = SCR_EXPLORE; scroll = 0; syncAvatarFromState(); invalidate(); });
+                    () -> goScreen(SCR_EXPLORE, "Exploration", "Routes, herbes, grottes et rencontres…", "🧭"));
             y += 11;
             button(c, 3, y, 22, 8, "➖ Zoom", 0xFF546E7A, () -> { camZoom = Math.max(0.55f, camZoom - 0.2f); invalidate(); });
             button(c, 27, y, 22, 8, "➕ Zoom", 0xFF546E7A, () -> { camZoom = Math.min(2.6f, camZoom + 0.2f); invalidate(); });
@@ -4020,7 +4139,53 @@ public class MainActivity extends Activity {
             // water / weather sparkles
             paint.setColor(0x5533B5E5);
             for (int i = 0; i < 28; i++) c.drawCircle((6 + (i * 37 % 88)) * u(), (mapY + 6 + (i * 29 % 70)) * u(), 1.1f * u(), paint);
-            if (archipelMode == 0 && arch != null) {
+            if (archipelMode == 2) {
+                // Panorama 7.0 : toutes les îles (achetées + prochaines + thématiques), animaux visibles.
+                JSONArray islands = arr("islands"); JSONArray themed = arr("themed_islands");
+                int total = islands.length() + themed.length();
+                int cols = total <= 8 ? 4 : 5;
+                int rows = Math.max(1, (total + cols - 1) / cols);
+                float cellW = 92f / cols, cellH = Math.min(24f, 76f / rows);
+                // Ponts/nuages entre îles
+                paint.setColor(0x66FFFFFF); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1.2f,0.35f*u()));
+                for (int i = 0; i < total - 1; i++) {
+                    float x1 = 6 + (i % cols) * cellW + cellW/2 + camX, y1 = mapY + 8 + (i / cols) * cellH + cellH/2 + camY;
+                    float x2 = 6 + ((i+1) % cols) * cellW + cellW/2 + camX, y2 = mapY + 8 + ((i+1) / cols) * cellH + cellH/2 + camY;
+                    c.drawLine(x1*u(), y1*u(), x2*u(), y2*u(), paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+                JSONArray dragonsAll = arr("dragons");
+                for (int i = 0; i < total; i++) {
+                    boolean isThemed = i >= islands.length();
+                    JSONObject isl = isThemed ? themed.optJSONObject(i - islands.length()) : islands.optJSONObject(i);
+                    if (isl == null) continue;
+                    float cx = 6 + (i % cols) * cellW + cellW/2 + camX;
+                    float cy = mapY + 8 + (i / cols) * cellH + cellH/2 + camY;
+                    float w = Math.min(cellW * 0.92f, cellH * 1.15f) * camZoom;
+                    boolean owned = isThemed ? isl.optBoolean("unlocked") : isl.optBoolean("owned");
+                    int kind = isThemed ? themeKindOf(isl, i) : Math.abs(isl.optInt("theme")) % 8;
+                    drawThemedIslandArt(c, cx, cy, w, kind, !owned, isl.optInt("level"));
+                    textCenter(c, fit(isl.optString("name"), cellW-1, 2.7f), cx, cy + cellH/2 - 1.5f, 2.7f, Color.WHITE, true);
+                    textCenter(c, owned ? "✓ Niv." + Math.max(1, isl.optInt("level")) : "💎 " + isl.optInt(isThemed ? "unlock_gems" : "cost_gems"),
+                            cx, cy - cellH/2 + 4.5f, 2.7f, 0xFFFFE58A, true);
+                    // Animaux visibles sur chaque île possédée (rotation déterministe de la collection)
+                    if (owned && dragonsAll.length() > 0) {
+                        for (int k = 0; k < 2; k++) {
+                            JSONObject d = dragonsAll.optJSONObject((i*2+k) % dragonsAll.length());
+                            if (d != null) drawDragonEx(c, cx - w*0.18f + k*w*0.36f, cy - 1.5f, 3.4f*camZoom,
+                                    speciesOf(d.optString("species")), d.optInt("stage"), k==1, d);
+                        }
+                    }
+                    final int islandId = isl.optInt("id"); final boolean themedIsland = isThemed;
+                    touch(cx-cellW/2, cy-cellH/2, cellW, cellH, () -> {
+                        if (themedIsland) goScreen(SCR_THEMED, "Île thématique", "Habitats, animaux et bonus de l'île…", "☁️");
+                        else if (owned) { command("select_island", extra("island_id", islandId), true); archipelMode = 1; }
+                        else goScreen(SCR_ISLANDS, "Acheter une île", "Îles en gemmes gagnées en jeu…", "🏝️");
+                    });
+                }
+                card(c, 3, mapY+3, 34, 8, 0xAA102018);
+                text(c, "🌍 " + total + " îles • animaux visibles", 5, mapY+8.5f, 3f, Color.WHITE, true);
+            } else if (archipelMode == 0 && arch != null) {
                 JSONArray nodes = arch.optJSONArray("nodes");
                 if (nodes != null) for (int i = 0; i < nodes.length(); i++) {
                     JSONObject n = nodes.optJSONObject(i); if (n == null) continue;
@@ -4084,12 +4249,12 @@ public class MainActivity extends Activity {
             y += mapH + 3;
             text(c, "Balaye pour déplacer la vue • pince pour zoomer • touche un lieu pour voyager/entrer", 3, y + 4, 3.5f, 0xFFB9F6CA, false);
             y += 8;
-            button(c, 3, y, 30, 9, "🕳️ Donjon", 0xFF6A1B9A, () -> { screen = SCR_BATTLE; scroll = 0; invalidate(); });
+            button(c, 3, y, 30, 9, "🕳️ Donjon", 0xFF6A1B9A, () -> goScreen(SCR_BATTLE, "Arènes et donjons", "Équipe, héros et stratégie…", "⚔️"));
             button(c, 35, y, 30, 9, "🏝️ Îles 💎", 0xFF00897B, () -> { screen=SCR_ISLANDS; scroll=0; invalidate(); });
-            button(c, 67, y, 30, 9, "🌍 Monde vivant", 0xFFAD1457, () -> { screen = SCR_WORLD; scroll = 0; invalidate(); });
+            button(c, 67, y, 30, 9, "🌍 Monde vivant", 0xFFAD1457, () -> goScreen(SCR_WORLD, "Monde vivant", "Villes, zones et personnages simulés…", "🌍"));
             y += 12;
-            button(c, 3, y, 46, 9, "☁️ Îles thématiques", 0xFF00897B, () -> { screen = SCR_THEMED; scroll = 0; invalidate(); });
-            button(c, 51, y, 46, 9, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> { screen = SCR_TOWERS; scroll = 0; invalidate(); });
+            button(c, 3, y, 46, 9, "☁️ Îles thématiques", 0xFF00897B, () -> goScreen(SCR_THEMED, "Îles thématiques", "Habitats et bonus de chaque île…", "☁️"));
+            button(c, 51, y, 46, 9, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> goScreen(SCR_TOWERS, "Tours gardiennes", "Gardiens élémentaires du royaume…", "🗼"));
             return y + 13;
         }
         // ------------------------------------------------ Îles thématiques 5.0
@@ -4318,7 +4483,7 @@ public class MainActivity extends Activity {
             }
             y += 3;
             button(c, 3, y, 46, 9, "🗺️ Archipel", 0xFF00897B, () -> { screen = SCR_ARCHIPEL; archipelMode = 0; scroll = 0; invalidate(); });
-            button(c, 51, y, 46, 9, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> { screen = SCR_TOWERS; scroll = 0; invalidate(); });
+            button(c, 51, y, 46, 9, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> goScreen(SCR_TOWERS, "Tours gardiennes", "Gardiens élémentaires du royaume…", "🗼"));
             return y + 13;
         }
 
@@ -4468,7 +4633,7 @@ public class MainActivity extends Activity {
                 if (i == towers.size() - 1) y += 62;
             }
             y += 3;
-            button(c, 3, y, 46, 9, "☁️ Îles thématiques", 0xFF00897B, () -> { screen = SCR_THEMED; scroll = 0; invalidate(); });
+            button(c, 3, y, 46, 9, "☁️ Îles thématiques", 0xFF00897B, () -> goScreen(SCR_THEMED, "Îles thématiques", "Habitats et bonus de chaque île…", "☁️"));
             button(c, 51, y, 46, 9, "🏰 Royaume", 0xFF43A047, () -> { screen = SCR_KINGDOM; scroll = 0; invalidate(); });
             return y + 13;
         }
@@ -4505,6 +4670,118 @@ public class MainActivity extends Activity {
         }
 
         // ---------------------------------------------------------- Monde vivant
+        private float drawAgesKingdom(Canvas c, float y) {
+            JSONObject kingdom = state.optJSONObject("kingdom");
+            JSONObject museum = state.optJSONObject("museum");
+            text(c, "🏰 Âges, histoire & royaumes", 3, y + 5, 5.4f, Color.WHITE, true);
+            text(c, "Puissance " + (kingdom==null?0:kingdom.optInt("power")) + " • 🏆 " + (kingdom==null?0:kingdom.optInt("trophies"))
+                    + (kingdom!=null&&kingdom.optBoolean("shield_active") ? " • 🛡️ Bouclier actif" : ""),
+                    58, y + 5, 3.6f, 0xFFFFE58A, true);
+            y += 8;
+            // Frise des 8 ères
+            JSONArray eras = arr("eras");
+            for (int i = 0; i < eras.length(); i++) {
+                JSONObject e = eras.optJSONObject(i); if (e == null) continue;
+                float x = 2 + i * 12.1f;
+                boolean unlocked = e.optBoolean("unlocked"), current = e.optBoolean("current");
+                card(c, x, y, 11.3f, 25, current ? 0xFFAD1457 : unlocked ? 0xFF245C40 : 0xFF37474F);
+                String[] icons = {"🦴","🏛️","🏰","🎨","⚙️","🏙️","🤖","🌌"};
+                textCenter(c, icons[i%8], x+5.65f, y+8, 5.5f, Color.WHITE, true);
+                textCenter(c, fit(e.optString("name"), 10.8f, 2.7f), x+5.65f, y+14, 2.7f, Color.WHITE, true);
+                textCenter(c, unlocked ? (current ? "✓ Ici" : "Voyager") : "Niv."+e.optInt("required_level"), x+5.65f, y+19, 2.6f, 0xFFFFE58A, true);
+                textCenter(c, unlocked ? "" : e.optInt("unlock_cost")+"🪙", x+5.65f, y+23, 2.5f, Color.WHITE, false);
+                final int era = e.optInt("id");
+                touch(x, y, 11.3f, 25, () -> command(unlocked ? "era_travel" : "era_unlock", extra("era", era), true));
+            }
+            y += 28;
+            JSONObject curEra = eras.optJSONObject(state.optInt("current_era"));
+            if (curEra != null) {
+                card(c, 3, y, 94, 13, 0xFF1B4D3E);
+                text(c, fit(curEra.optString("name") + " • " + curEra.optString("skin") + " — " + curEra.optString("desc"), 90, 3.5f),
+                        6, y+8.5f, 3.5f, Color.WHITE, false);
+                y += 16;
+            }
+            // Archétypes résumé + accès index filtré
+            JSONObject counters = state.optJSONObject("counters");
+            card(c, 3, y, 94, 15, 0xFF4A148C);
+            text(c, "🐾 " + (counters==null?1000:counters.optInt("archetypes")) + " archétypes • "
+                    + (counters==null?50:counters.optInt("creature_kinds")) + " types : dragon, licorne, insecte, phénix… chacun son talent, rôle, habitat et accessoire",
+                    6, y+9.5f, 3.5f, Color.WHITE, true);
+            y += 18;
+            button(c, 3, y, 30, 9, "📖 Index par type", 0xFF3949AB,
+                    () -> goScreen(SCR_INDEX, "Index des archétypes", "Filtre par type, ère, plan et titre…", "📖"));
+            button(c, 35, y, 30, 9, "🛡️ Vague de défense", 0xFFEF6C00,
+                    () -> command("defense_wave", null, true));
+            button(c, 67, y, 30, 9, "🏛️ Musée (" + (museum==null?0:museum.optInt("artifact_total")) + " artefacts)", 0xFF8E24AA,
+                    () -> command("museum_donate", null, true));
+            y += 12;
+            // Bâtiments du royaume (amélioration sans plafond pratique)
+            text(c, "🏰 Royaume défensif — améliorable jusqu'à l'infini", 3, y+5, 4.8f, Color.WHITE, true);
+            y += 8;
+            JSONArray buildings = kingdom == null ? new JSONArray() : kingdom.optJSONArray("buildings");
+            if (buildings != null) for (int i = 0; i < buildings.length(); i++) {
+                JSONObject b = buildings.optJSONObject(i); if (b == null) continue;
+                float x = (i % 2 == 0) ? 3 : 51;
+                if (i % 2 == 0 && i > 0) y += 20;
+                card(c, x, y, 46, 18, 0xFF245C40);
+                text(c, fit(b.optString("name") + " • Niv." + b.optInt("level"), 42, 3.8f), x+3, y+6, 3.8f, Color.WHITE, true);
+                text(c, fit(b.optString("desc"), 42, 3f), x+3, y+11, 3f, 0xFFC8E6C9, false);
+                final String bid = b.optString("id");
+                button(c, x+24, y+12, 20, 5.5f, "⬆ " + b.optLong("cost") + "🪙", 0xFF43A047,
+                        () -> command("kingdom_upgrade", extra("id", bid), true));
+                if (i == buildings.length()-1) y += 20;
+            }
+            y += 3;
+            // Héros
+            JSONObject hero = kingdom == null ? null : kingdom.optJSONObject("hero");
+            text(c, "🦸 Héros du royaume" + (hero==null?"":" • puissance " + hero.optInt("power")), 3, y+5, 4.8f, Color.WHITE, true);
+            y += 8;
+            String[][] heroBtns = {{"level","Niveau"},{"talent","Talent"},{"equipment","Équipement"},{"rune","Rune"}};
+            for (int i = 0; i < 4; i++) {
+                final String kind = heroBtns[i][0];
+                int lvl = hero == null ? 0 : hero.optInt(kind);
+                button(c, 3+i*24.2f, y, 23, 9, "⬆ " + heroBtns[i][1] + " " + lvl, 0xFF5E35B1,
+                        () -> command("hero_upgrade", extra("kind", kind), true));
+            }
+            y += 12;
+            // Royaumes rivaux simulés : visiter / reconnaître / raid
+            text(c, "👑 Royaumes rivaux simulés — visiter et combattre", 3, y+5, 4.8f, Color.WHITE, true);
+            y += 8;
+            JSONArray rivals = arr("rival_kingdoms");
+            int pages = Math.max(1, (rivals.length()+5)/6);
+            if (rivalPage >= pages) rivalPage = pages-1;
+            button(c, 35, y, 14, 8, "◀", 0xFF546E7A, () -> { if (rivalPage>0) rivalPage--; invalidate(); });
+            textCenter(c, "Page " + (rivalPage+1) + "/" + pages, 58, y+5.5f, 3.6f, Color.WHITE, true);
+            button(c, 70, y, 14, 8, "▶", 0xFF546E7A, () -> { if (rivalPage<pages-1) rivalPage++; invalidate(); });
+            y += 10;
+            for (int i = rivalPage*6; i < Math.min(rivals.length(), rivalPage*6+6); i++) {
+                JSONObject r = rivals.optJSONObject(i); if (r == null) continue;
+                float x = (i % 2 == 0) ? 3 : 51;
+                if (i % 2 == 0 && i > rivalPage*6) y += 24;
+                card(c, x, y, 46, 22, r.optBoolean("scouted") ? 0xFF4A148C : 0xFF263238);
+                JSONObject team = speciesOf(r.optString("team_species"));
+                drawDragonEx(c, x+8, y+11, 6.5f, team, 2, true, null);
+                text(c, fit(r.optString("owner") + " • Niv." + r.optInt("level"), 28, 3.6f), x+16, y+6, 3.6f, Color.WHITE, true);
+                text(c, fit(r.optString("era_name") + " • défense " + r.optInt("defense_power"), 28, 3f), x+16, y+11, 3f, 0xFFC8E6C9, false);
+                text(c, "Butin " + r.optInt("loot_gold") + "🪙 • 🏆" + r.optInt("trophies")
+                        + (r.optBoolean("shield_active") ? " • 🛡️" : ""), x+16, y+16, 3f, 0xFFFFE58A, false);
+                final String botId = r.optString("bot_id");
+                button(c, x+3, y+17.5f, 19, 4.5f, "🔭 Reconnaître", 0xFF00897B,
+                        () -> command("raid_scout", extra("bot_id", botId), true));
+                button(c, x+24, y+17.5f, 19, 4.5f, "⚔️ Visiter/raid", 0xFFEF6C00,
+                        () -> command("raid_attack", extra("bot_id", botId), true));
+                if (i == Math.min(rivals.length(), rivalPage*6+6)-1) y += 24;
+            }
+            y += 3;
+            JSONArray history = kingdom == null ? null : kingdom.optJSONArray("history");
+            if (history != null && history.length() > 0) {
+                text(c, "📜 Historique raids/défense", 3, y+5, 4.4f, Color.WHITE, true); y += 8;
+                for (int i = Math.max(0, history.length()-4); i < history.length(); i++) {
+                    text(c, fit("• " + history.optString(i), 92, 3.2f), 5, y+4, 3.2f, 0xFFC8E6C9, false); y += 6;
+                }
+            }
+            return y + 4;
+        }
         private float drawWorld(Canvas c, float y) {
             JSONObject world = state.optJSONObject("world");
             text(c, "🌍 Monde vivant simulé", 3, y + 5, 5.4f, Color.WHITE, true);
@@ -4518,8 +4795,8 @@ public class MainActivity extends Activity {
                         () -> { if (tab == 4) { screen = SCR_TITLES; } else worldTab = tab; scroll = 0; invalidate(); });
             }
             y += 12;
-            button(c, 3, y, 46, 8, "☁️ Îles thématiques", 0xFF00897B, () -> { screen = SCR_THEMED; scroll = 0; invalidate(); });
-            button(c, 51, y, 46, 8, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> { screen = SCR_TOWERS; scroll = 0; invalidate(); });
+            button(c, 3, y, 46, 8, "☁️ Îles thématiques", 0xFF00897B, () -> goScreen(SCR_THEMED, "Îles thématiques", "Habitats et bonus de chaque île…", "☁️"));
+            button(c, 51, y, 46, 8, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> goScreen(SCR_TOWERS, "Tours gardiennes", "Gardiens élémentaires du royaume…", "🗼"));
             y += 11;
             JSONObject daily = state.optJSONObject("daily");
             if (daily != null) {
@@ -4572,7 +4849,7 @@ public class MainActivity extends Activity {
                 }
                 JSONObject next = state.optJSONObject("next_event");
                 if (next != null) { text(c, "Prochain : " + next.optString("name") + " — " + trunc(next.optString("desc"), 42), 3, y + 5, 3.8f, 0xFFB9F6CA, false); y += 10; }
-                button(c, 3, y, 45, 10, "🕳️ Aller au donjon", 0xFF6A1B9A, () -> { screen = SCR_BATTLE; scroll = 0; invalidate(); });
+                button(c, 3, y, 45, 10, "🕳️ Aller au donjon", 0xFF6A1B9A, () -> goScreen(SCR_BATTLE, "Arènes et donjons", "Équipe, héros et stratégie…", "⚔️"));
                 button(c, 52, y, 45, 10, "🗺️ Archipel", 0xFF00897B, () -> { screen = SCR_ARCHIPEL; scroll = 0; invalidate(); });
                 y += 14;
             } else if (worldTab == 1) {
@@ -4895,14 +5172,14 @@ public class MainActivity extends Activity {
             return y+12;
         }
         private float drawMore(Canvas c, float y) {
-            button(c, 3, y, 30, 10, "🌍 Monde vivant", 0xFFAD1457, () -> { screen = SCR_WORLD; scroll = 0; invalidate(); });
+            button(c, 3, y, 30, 10, "🌍 Monde vivant", 0xFFAD1457, () -> goScreen(SCR_WORLD, "Monde vivant", "Villes, zones et personnages simulés…", "🌍"));
             button(c, 35, y, 30, 10, "🗺️ Archipel", 0xFF00897B, () -> { screen = SCR_ARCHIPEL; scroll = 0; invalidate(); });
-            button(c, 67, y, 30, 10, "👑 Titres", 0xFF6A1B9A, () -> { screen = SCR_TITLES; scroll = 0; invalidate(); });
+            button(c, 67, y, 30, 10, "👑 Titres", 0xFF6A1B9A, () -> goScreen(SCR_TITLES, "Guide des titres", "Titres attrayants et effets réels…", "👑"));
             y += 13;
             button(c, 3, y, 45, 10, "🥚 Élevage / Nurserie", 0xFFAD1457,
                     () -> { screen = SCR_BREED; scroll = 0; invalidate(); });
             button(c, 52, y, 45, 10, "🧭 Explorer les îles", 0xFFEF6C00,
-                    () -> { screen = SCR_EXPLORE; scroll = 0; syncAvatarFromState(); invalidate(); });
+                    () -> goScreen(SCR_EXPLORE, "Exploration", "Routes, herbes, grottes et rencontres…", "🧭"));
             y += 13;
             // Événement en cours
             JSONObject event = state.optJSONObject("event");
@@ -5212,6 +5489,10 @@ public class MainActivity extends Activity {
                             ? "🔔 Rappels événements oui" : "🔕 Rappels événements non", 0xFF546E7A,
                     () -> command("set_notifications", null, true));
             y += 13;
+            String[] loadLabels = {"⏩ Chargements rapides", "🐉 Chargements normaux", "🌙 Chargements réduits"};
+            button(c, 3, y, 45, 10, loadLabels[loadingMode()], 0xFF00897B,
+                    () -> { prefs.edit().putInt("loading_mode", (loadingMode() + 1) % 3).apply(); invalidate(); });
+            y += 13;
             button(c, 3, y, 45, 10, "🎨 Qualité graphique", 0xFF00897B, () -> command("set_quality", null, true));
             button(c, 52, y, 45, 10, "🗑️ Recommencer le royaume", 0xFFB71C1C,
                     () -> confirmDialog("Tout recommencer ?",
@@ -5230,7 +5511,7 @@ public class MainActivity extends Activity {
                 }
             }
             y += 4;
-            textCenter(c, "LeafDragons 3.0.0 — monde vivant simulé, C++ natif, aucun achat réel, aucune pub.",
+            textCenter(c, "LeafDragons 7.0.0 — âges, royaumes simulés, C++ natif, aucun achat réel, aucune pub.",
                     50, y + 4, 3.4f, 0xFF81C784, false);
             return y + 9;
         }

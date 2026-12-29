@@ -7,6 +7,7 @@
 #include <cmath>
 #include <map>
 #include <sstream>
+#include <unordered_set>
 #include <vector>
 
 #include "nlohmann/json.hpp"
@@ -58,6 +59,10 @@ struct Species {
   int body_plan=0, family_id=0, variant=0, egg_pattern=0;
   int accessory=0, pet_kind=0;
   std::string family_name;
+  // LeafDragons 7.0 : 1000 archétypes (50 types x 20 lignées), 2 espèces chacun.
+  int archetype_id=0, creature_kind=0, archetype_lineage=0, era=0;
+  std::string archetype_name, creature_kind_name, archetype_talent, archetype_role, archetype_habitat, archetype_accessory;
+  std::string archetype_silhouette, archetype_signature, archetype_favorite;
   int total() const { return hp/3 + atk + def + spd + sp_atk + sp_def; }
 };
 uint64_t hash64(uint64_t x){ x^=x>>33; x*=0xff51afd7ed558ccdULL; x^=x>>33; x*=0xc4ceb9fe1a85ec53ULL; x^=x>>33; return x; }
@@ -87,6 +92,48 @@ std::string family_name_for(int family_id){
   int f=std::clamp(family_id,0,499);
   return std::string("Famille ")+roots[f%25]+ends[f/25];
 }
+const std::array<const char*,50>& creature_kinds(){
+  static const std::array<const char*,50> k={"Dragon","Licorne","Insecte","Phénix","Griffon","Kraken","Cerbère","Sphinx","Pégase","Hydre",
+  "Chimère","Tortue-monde","Renard esprit","Loup lunaire","Ours cristal","Serpent","Crabe","Scorpion","Araignée","Chauve-souris",
+  "Hippocampe","Golem","Fée","Lutin","Robot","Dinosaure","Mammouth","Requin volant","Basilic","Manticore",
+  "Kelpie","Selkie","Vouivre","Qilin","Baku","Tanuki","Kitsune","Roc","Garuda","Naga",
+  "Fenrir","Jörmungandr miniature","Valkyrie animale","Djinn","Génie des sables","Esprit de forêt","Gardien de pierre","Chat astral","Chouette oracle","Axolotl royal"};
+  return k;
+}
+const std::array<const char*,20>& archetype_lineages(){
+  static const std::array<const char*,20> k={"des Braises","des Marées","de Sylvaris","de Rocavel","des Tempêtes","d'Aurore","du Soleil","des Brumes","de Chromys","Astral",
+  "Fossile","Cristal","des Échos","des Ancêtres","Arc-en-ciel","Obsidienne","des Runes","des Saisons","du Vide","Leaf"};
+  return k;
+}
+const std::array<const char*,8>& era_names(){
+  static const std::array<const char*,8> k={"Préhistoire","Antiquité","Médiéval","Renaissance","Industriel","Moderne","Futur","Cosmique"};
+  return k;
+}
+struct ArchetypeInfo{int id=0,kind=0,lineage=0,era=0,body_plan=0,element=0;std::string name,kind_name,talent,role,habitat,accessory,silhouette,signature,favorite;};
+ArchetypeInfo archetype_for_id(int id){
+  ArchetypeInfo a; a.id=std::clamp(id,0,999); a.kind=a.id%50; a.lineage=a.id/50; a.era=(a.lineage+a.kind)%8;
+  // Silhouette lisible par type (licorne != insecte != kraken), lignée = variation.
+  static const int kind_plan[]={0,2,8,7,11,9,2,11,2,5,0,6,15,2,2,5,3,4,13,14,12,10,7,11,10,1,2,9,5,11,2,9,1,2,11,11,15,7,7,5,2,5,7,11,5,15,10,11,7,9};
+  a.body_plan=kind_plan[a.kind]; a.element=(a.kind*3+a.lineage)%10;
+  a.kind_name=creature_kinds()[a.kind];
+  a.name=a.kind_name+" "+archetype_lineages()[a.lineage];
+  static const char* talents[]={"Souffle élémentaire","Corne guérisseuse","Ailes de soie","Renaissance de flamme","Regard du ciel","Tentacules des profondeurs","Triple garde","Énigme protectrice","Course des nuages","Têtes régénérantes","Corps composite","Île vivante","Illusion douce","Hurlement lunaire","Armure cristal","Mue régénérante","Pince forteresse","Dard runique","Toile astrale","Écholocation","Crinière de corail","Cœur de pierre","Poussière de lumière","Chance des bois","Cœur mécanique","Rugissement fossile","Défenses de givre","Nageoires du ciel","Regard pétrifiant","Queue de tempête","Galop des rivières","Manteau des marées","Ailes de vouivre","Pas de jade","Mange-rêves","Farce métamorphe","Neuf queues de feu","Ailes de montagne","Serres du soleil","Capuchon royal","Faim de lune","Anneau des mers","Lance d'aurore","Lampe des sables","Vents du désert","Racines gardiennes","Porte de pierre","Griffes d'étoiles","Vision des destins","Sourire régénérant"};
+  static const char* lineage_traits[]={"flamme patiente","marée dansante","feuilles chantantes","pierre fidèle","vent joueur","aube douce","soleil brave","brume discrète","prisme curieux","étoile guide","mémoire fossile","cristal pur","écho lointain","sagesse ancienne","arc-en-ciel rare","ombre élégante","rune vivante","saison changeante","vide apaisé","cœur Leaf"};
+  static const char* lineage_materials[]={"braise","perle","feuille","granite","plume","rosée","or solaire","brume","prisme","poussière d'étoile","fossile","cristal","coquillage écho","bois ancien","opale","obsidienne","rune","pétale","verre du vide","feuille Leaf"};
+  static const char* lineage_places[]={"près des volcans doux","au bord des marées","dans les forêts claires","sur les plateaux","dans les vents hauts","aux jardins de l'aube","dans les plaines solaires","près des lacs de brume","aux grottes de prisme","sous les étoiles","dans les ruines fossiles","aux îles cristal","dans les donjons d'écho","près des temples anciens","aux prairies arc-en-ciel","dans les vallées d'ombre","aux cercles de runes","dans les vergers des saisons","aux portes du vide","au cœur du royaume Leaf"};
+  a.talent=std::string(talents[a.kind])+" • "+lineage_traits[a.lineage];
+  static const char* roles[]={"Frappe","Soutien","Vitesse","Frappe","Vitesse","Contrôle","Mur","Contrôle","Vitesse","Mur"};
+  a.role=roles[a.kind%10];
+  static const char* habitats[]={"Habitats élémentaires","Prairies arc-en-ciel","Serres et forêts","Volcans et temples","Cimes et tours","Ports et abysses","Portes du royaume","Ruines et bibliothèques","Îles flottantes","Marais et rivières"};
+  a.habitat=std::string(habitats[a.kind%10])+", "+lineage_places[a.lineage]+" ("+era_names()[a.era]+")";
+  static const char* accessories[]={"Couronne de feuilles","Corne torsadée","Ailes irisées","Plumes de braise","Crête d'aigle","Perles des abysses","Collier triple","Coiffe dorée","Fer à cheval d'argent","Écailles multiples","Queue de serpent","Jardin sur carapace","Masque esprit","Croissant lunaire","Cristaux dorsaux","Anneaux runiques","Coquillage royal","Aiguillon doré","Diadème de toile","Oreilles sonar","Crinière corail","Rune de cœur","Baguette de lumière","Chapeau de mousse","Antenne Leaf","Crête fossile","Défenses gravées","Aileron céleste","Couronne de pierre","Crinière de lion","Bride de jonc","Manteau de perles","Ailes de cuir","Bois de jade","Sac de rêves","Feuille métamorphe","Queue de flamme","Plume géante","Soleil miniature","Capuchon de cobra","Chaîne brisée","Écaille du monde","Ailes de lumière","Lampe miniature","Turbant des sables","Couronne de racines","Clé de pierre","Collier d'étoiles","Monocle oracle","Branche régénérante"};
+  a.accessory=std::string(accessories[a.kind])+" en "+lineage_materials[a.lineage];
+  a.silhouette=std::string(body_plan_name(a.body_plan))+" "+lineage_traits[a.lineage];
+  a.signature=a.talent+" — geste signature de la lignée "+archetype_lineages()[a.lineage];
+  static const char* foods[]={"baies chaudes","algues sucrées","nectar de fleurs","graines dorées","poissons volants","fruits des nuages","miel de montagne","champignons doux","cristaux de sucre","herbes étoilées"};
+  a.favorite=foods[(a.kind+a.lineage)%10];
+  return a;
+}
 void enrich_species(Species& s,int idx){
   uint64_t h=hash64(uint64_t(idx+1)*0x9e3779b97f4a7c15ULL ^ uint64_t(s.element+3));
   s.sp_atk=8+s.rarity*8+int(h%17); s.sp_def=7+s.rarity*7+int((h>>8)%15);
@@ -97,6 +144,12 @@ void enrich_species(Species& s,int idx){
   s.body_plan=idx<1000?s.body:idx%16; s.body=s.body_plan; s.family_id=idx/4; s.variant=idx%4;
   s.accessory=(idx/5)%16; s.pet_kind=(idx/9)%12;
   s.family_name=family_name_for(s.family_id); s.egg_pattern=(idx*7+3)%12;
+  { auto arch=archetype_for_id(idx/2); s.archetype_id=arch.id; s.creature_kind=arch.kind;
+    s.archetype_lineage=arch.lineage; s.era=arch.era; s.archetype_name=arch.name;
+    s.creature_kind_name=arch.kind_name; s.archetype_talent=arch.talent; s.archetype_role=arch.role;
+    s.archetype_habitat=arch.habitat; s.archetype_accessory=arch.accessory;
+    s.archetype_silhouette=arch.silhouette; s.archetype_signature=arch.signature; s.archetype_favorite=arch.favorite;
+    s.body_plan=arch.body_plan; s.body=arch.body_plan; }
   s.pattern=(idx/11)%12; s.material=(idx/13)%8; s.color_shift=(idx/17)%12;
   s.height_cm=45+int((h>>40)%420)+s.rarity*35; s.weight_kg=4+int((h>>48)%900)+s.rarity*45;
   static const char* origins[]={"Île des Braises","Archipel des Marées","Forêt de Sylvaris","Plateau de Rocavel","Cimes des Tempêtes","Banquise d'Aurore","Jardins du Soleil","Vallée des Brumes","Forges de Chromys","Sanctuaire Astral","Ruines Fossiles","Île Cristal","Donjon des Échos","Ciel des Ancêtres"};
@@ -376,7 +429,7 @@ struct Island { int id=0, theme=2, level=1; std::string name; std::vector<Placem
 struct Expedition { int dragon_id = -1; int64_t ends_at = 0; int kind = 0; };
 
 struct Game {
-  int schema = 8;
+  int schema = 9;
   std::string profile = "Royaume";
   int64_t gold = 1500, food = 300, gems = 25;
   int player_level = 1, player_xp = 0;
@@ -399,7 +452,7 @@ struct Game {
   bool tutorial_done = false, migrated_old = false;
   uint64_t rng_state = 88172645463325252ULL;
   int next_id = 1;
-  int schema_v2 = 8;
+  int schema_v2 = 9;
   int64_t orbs = 5;
   int universal_fragments = 0;
   std::array<int,10> element_fragments{};
@@ -448,6 +501,14 @@ struct Game {
   bool trade_active=false; std::string trade_bot; std::vector<int> trade_my_dragons;
   std::map<std::string,int> trade_my_items, trade_bot_items; std::vector<std::string> trade_bot_species;
   bool trade_my_accept=false, trade_bot_accept=false; int64_t trade_deadline=0; int trade_round=0;
+  // LeafDragons 7.0 (schéma 9) : ères, royaume défensif, raids, héros, donjons.
+  int current_era=0; std::array<bool,8> era_unlocked{{true,false,false,false,false,false,false,false}};
+  std::map<std::string,int> artifacts; int museum_level=1; int64_t museum_donations=0;
+  std::map<std::string,int> kingdom_levels;
+  int hero_level=1, hero_talent=0, hero_equipment=0, hero_rune=0;
+  int trophies=0, raid_wins=0, raid_losses=0, defense_wins=0, defense_losses=0;
+  int64_t shield_until=0; std::string scouted_kingdom; std::vector<std::string> raid_history;
+  int dungeon_route=0; int64_t dungeon_sweeps=0;
 };
 
 Game g;
@@ -508,6 +569,36 @@ int current_themed_income_pct(){ int id=std::clamp(g.current_themed_island,0,7);
 int current_themed_xp_pct(){ int id=std::clamp(g.current_themed_island,0,7);
   return g.themed_unlocked[id]?themed_xp_pct_for(id,g.themed_level[id]):0; }
 int effective_player_xp(int xp){ if(xp<=0) return xp; return (xp*(100+current_themed_xp_pct())+99)/100; }
+
+// ---- LeafDragons 7.0 : ères + royaume défensif (inspiration mécanique générique) ----
+struct KingdomBuildingInfo{const char* id;const char* name;const char* desc;int base_cost;int power;};
+constexpr std::array<KingdomBuildingInfo,10> kKingdomBuildings={{
+ {"hotel_ville","Hôtel de ville Leaf","Cœur du royaume : débloque la croissance des autres bâtiments.",500,20},
+ {"murs","Murs du royaume","Ralentissent les vagues et les raids simulés.",350,14},
+ {"portes","Portes gardiennes","Entrées fortifiées, bonus de défense.",400,12},
+ {"tours_defense","Tours de défense","Tirent sur les envahisseurs, spécialisables par ère.",650,22},
+ {"caserne","Caserne des compagnons","Entraîne dragons et pets défenseurs.",600,16},
+ {"autel_heros","Autel des héros","Renforce ton héros, ses talents et son retour au combat.",700,18},
+ {"entrepot_or","Entrepôt d'or","Protège et augmente le butin défensif.",450,8},
+ {"entrepot_nourriture","Grenier royal","Nourriture des héros et des dragons.",450,8},
+ {"laboratoire","Laboratoire des ères","Technologies, runes et équipements.",800,15},
+ {"musee","Musée de l'histoire Leaf","Artefacts, frise des ères et culture du royaume.",750,10}}};
+int kingdom_level(const std::string& id){
+  auto it=g.kingdom_levels.find(id); if(it!=g.kingdom_levels.end()) return std::max(0,it->second);
+  return id=="hotel_ville"?1:0;
+}
+int64_t kingdom_upgrade_cost(const KingdomBuildingInfo& b,int level){
+  double cost=double(b.base_cost)*std::pow(1.55,level)*(1.0+level*0.18);
+  return int64_t(std::min(50000000.0,std::max(100.0,cost)));
+}
+int kingdom_power(){
+  int p=0; for(auto& b:kKingdomBuildings) p+=kingdom_level(b.id)*b.power;
+  p+=g.hero_level*8+g.hero_talent*12+g.hero_equipment*10+g.hero_rune*10+g.museum_level*5;
+  for(int e=0;e<10;++e) if(g.tower_dragon[e]>=0) p+=15+g.tower_level[e]*3;
+  return p;
+}
+int era_required_level(int era){ return 1+era*3; }
+int64_t era_unlock_cost(int era){ return era<=0?0:600LL*era*era; }
 // ---- Tours gardiennes : 1 par élément, bonus si un gardien est assigné ----
 int tower_income_pct_value(int level){ return 3+std::clamp(level,1,10)*2; }
 int tower_defense_value(int level){ return 2+std::clamp(level,1,10)*3; }
@@ -859,7 +950,7 @@ json save_json() {
   j["migrated_old"] = g.migrated_old;
   j["rng_state"] = g.rng_state;
   j["next_id"] = g.next_id;
-  j["schema"]=8; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
+  j["schema"]=9; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
   j["element_fragments"]=g.element_fragments; j["species_fragments"]=g.species_fragments;
   j["decor_inventory"]=g.decor_inventory; j["current_island"]=g.current_island;
   j["avatar"]={{"x",g.avatar_x},{"y",g.avatar_y},{"steps",g.explore_steps}};
@@ -898,6 +989,14 @@ json save_json() {
   j["structure_inventory"]=g.structure_inventory; j["hero_power"]=g.hero_power;
   j["world_zone"]=g.world_zone; j["visited_zones"]=g.visited_zones;
   j["daily"]={{"last_day",g.daily_last_day},{"streak",g.daily_streak},{"claimed_day",g.daily_claimed_day}};
+  j["era"]={{"current",g.current_era},{"unlocked",g.era_unlocked}};
+  j["artifacts"]=g.artifacts; j["museum"]={{"level",g.museum_level},{"donations",g.museum_donations}};
+  j["kingdom_levels"]=g.kingdom_levels;
+  j["hero"]={{"level",g.hero_level},{"talent",g.hero_talent},{"equipment",g.hero_equipment},{"rune",g.hero_rune}};
+  j["kingdom_war"]={{"trophies",g.trophies},{"raid_wins",g.raid_wins},{"raid_losses",g.raid_losses},
+    {"defense_wins",g.defense_wins},{"defense_losses",g.defense_losses},{"shield_until",g.shield_until},
+    {"scouted",g.scouted_kingdom},{"history",g.raid_history}};
+  j["dungeon_route"]=g.dungeon_route; j["dungeon_sweeps"]=g.dungeon_sweeps;
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -993,7 +1092,7 @@ bool load_json(const json& j) {
     ng.rng_state = j.value("rng_state", uint64_t(88172645463325252ULL));
     if (ng.rng_state == 0) ng.rng_state = 88172645463325252ULL;
     ng.next_id = j.value("next_id", 1);
-    ng.schema=8; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
+    ng.schema=9; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
     auto ef=j.value("element_fragments",json::array()); for(size_t i=0;i<std::min<size_t>(ef.size(),10);++i) ng.element_fragments[i]=ef[i].get<int>();
     ng.species_fragments=j.value("species_fragments",std::map<std::string,int>{});
     ng.decor_inventory=j.value("decor_inventory",std::map<std::string,int>{});
@@ -1072,6 +1171,25 @@ bool load_json(const json& j) {
       ng.trade_deadline=t.value("deadline",int64_t(0)); ng.trade_round=t.value("round",0);
       // Un trade restauré ne peut jamais être confirmé sans ré-acceptation.
       ng.trade_my_accept=false; ng.trade_bot_accept=false; ng.trade_deadline=0; }
+    { auto er=j.value("era",json::object()); ng.current_era=std::clamp(er.value("current",0),0,7);
+      auto un=er.value("unlocked",json::array()); for(size_t i=0;i<std::min<size_t>(un.size(),8);++i) ng.era_unlocked[i]=un[i].get<bool>();
+      ng.era_unlocked[0]=true; if(!ng.era_unlocked[ng.current_era]) ng.current_era=0; }
+    ng.artifacts=j.value("artifacts",std::map<std::string,int>{});
+    { auto mu=j.value("museum",json::object()); ng.museum_level=std::clamp(mu.value("level",1),1,10000); ng.museum_donations=std::max<int64_t>(0,mu.value("donations",int64_t(0))); }
+    ng.kingdom_levels=j.value("kingdom_levels",std::map<std::string,int>{});
+    for(auto& kv:ng.kingdom_levels) kv.second=std::clamp(kv.second,0,10000);
+    for(auto& kv:ng.artifacts) kv.second=std::clamp(kv.second,0,1000000);
+    { auto he=j.value("hero",json::object()); ng.hero_level=std::clamp(he.value("level",1),1,999);
+      ng.hero_talent=std::clamp(he.value("talent",0),0,999); ng.hero_equipment=std::clamp(he.value("equipment",0),0,999);
+      ng.hero_rune=std::clamp(he.value("rune",0),0,999); }
+    { auto kw=j.value("kingdom_war",json::object()); ng.trophies=std::max(0,kw.value("trophies",0));
+      ng.raid_wins=std::max(0,kw.value("raid_wins",0)); ng.raid_losses=std::max(0,kw.value("raid_losses",0));
+      ng.defense_wins=std::max(0,kw.value("defense_wins",0)); ng.defense_losses=std::max(0,kw.value("defense_losses",0));
+      ng.shield_until=kw.value("shield_until",int64_t(0)); ng.scouted_kingdom=kw.value("scouted",std::string(""));
+      ng.raid_history=kw.value("history",std::vector<std::string>{});
+      if(ng.raid_history.size()>30) ng.raid_history.erase(ng.raid_history.begin(),ng.raid_history.end()-30); }
+    ng.dungeon_route=std::clamp(j.value("dungeon_route",0),0,2);
+    ng.dungeon_sweeps=std::max<int64_t>(0,j.value("dungeon_sweeps",int64_t(0)));
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
     if(ng.visited_nodes.empty()) ng.visited_nodes.push_back("0,0");
@@ -1236,6 +1354,9 @@ json fighter_json(const Fighter& f) {
 }
 json snapshot(int64_t now, bool full=false) {
   ensure_quest_day(now);
+  // Performance 7.0 : ensembles précalculés (2000 espèces sans recherche linéaire répétée).
+  std::unordered_set<std::string> owned_species, discovered_species(g.discovered.begin(),g.discovered.end());
+  for(auto& d:g.dragons) owned_species.insert(d.species);
   json s;
   s["profile"] = g.profile;
   s["gold"] = g.gold; s["food"] = g.food; s["gems"] = g.gems;
@@ -1266,11 +1387,18 @@ json snapshot(int64_t now, bool full=false) {
                             {"variant",sp.variant},{"variant_name",variant_name(sp.variant)},
                             {"egg_pattern",sp.egg_pattern},{"egg_motif",egg_motif_name(sp.egg_pattern)},
                             {"accessory",sp.accessory},{"pet_kind",sp.pet_kind},
+                            {"archetype_id",sp.archetype_id},{"archetype_name",sp.archetype_name},
+                            {"creature_kind",sp.creature_kind},{"creature_kind_name",sp.creature_kind_name},
+                            {"archetype_lineage",sp.archetype_lineage},{"era",sp.era},{"era_name",era_names()[sp.era]},
+                            {"archetype_talent",sp.archetype_talent},{"archetype_role",sp.archetype_role},
+                            {"archetype_habitat",sp.archetype_habitat},{"archetype_accessory",sp.archetype_accessory},
+                            {"archetype_silhouette",sp.archetype_silhouette},{"archetype_signature",sp.archetype_signature},
+                            {"archetype_favorite",sp.archetype_favorite},
                             {"titles",titles_json(titles_for_species(sp))},{"main_title",main_title(titles_for_species(sp))},
                             {"title_trade_bonus",titles_trade_bonus(titles_for_species(sp))},
                             {"evolution_summary","6 branches : sûre, élémentaire, rare, épique, mutation, secrète ; chances visibles sur ton dragon"},
-                            {"owned", std::any_of(g.dragons.begin(),g.dragons.end(),[&](const Dragon& d){return d.species==sp.id;})},
-                            {"discovered", std::find(g.discovered.begin(),g.discovered.end(),sp.id)!=g.discovered.end()},
+                            {"owned", owned_species.count(sp.id)>0},
+                            {"discovered", discovered_species.count(sp.id)>0},
                             {"fragments", g.species_fragments.count(sp.id)?g.species_fragments.at(sp.id):0}});
   }
   s["skills"] = json::array();
@@ -1289,6 +1417,8 @@ json snapshot(int64_t now, bool full=false) {
                             {"body_plan",sp?sp->body_plan:0},{"body_plan_name",sp?body_plan_name(sp->body_plan):""},
                             {"family_id",sp?sp->family_id:0},{"family_name",sp?sp->family_name:""},
                             {"variant",sp?sp->variant:0},{"variant_name",sp?variant_name(sp->variant):""},
+                            {"archetype_name",sp?sp->archetype_name:""},{"creature_kind_name",sp?sp->creature_kind_name:""},
+                            {"era_name",sp?era_names()[sp->era]:""},{"archetype_talent",sp?sp->archetype_talent:""},
                             {"tower_element",[&]{ for(int e=0;e<10;++e) if(g.tower_dragon[e]==d.id) return e; return -1; }()},
                             {"power", dragon_power(d)},{"stars",d.stars},{"rank",d.rank},{"grade",d.grade},
                             {"shiny",d.shiny},{"form",d.form},{"companion",d.companion},
@@ -1381,9 +1511,10 @@ json snapshot(int64_t now, bool full=false) {
   s["counters"] = {{"species", int(catalog().size())}, {"elements", 10},
                    {"rarities", 5}, {"skills", 40}, {"habitats", 10},
                    {"buildings", 6}, {"adventure_levels", 48},{"islands_owned",int(g.islands.size())},
-                   {"dungeons",8},{"decor_types",int(decor_catalog().size())},{"events",int(event_catalog().size())},
+                   {"dungeons",16},{"archetypes",1000},{"creature_kinds",50},{"eras",8},
+                   {"kingdom_buildings",10},{"rival_kingdoms",int(bot_catalog().size())},{"decor_types",int(decor_catalog().size())},{"events",int(event_catalog().size())},
                    {"bots",int(bot_catalog().size())},{"interiors",int(decor_catalog().size())+16},
-                   {"archipelago_nodes",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","6.0.0"},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
+                   {"archipelago_nodes",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","7.0.0"},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
                    {"body_plans",16},{"families",500},{"variants",4},{"themed_islands",8},{"guardian_towers",10},
                    {"world_zones",12},{"structure_types",52},{"orientation","landscape"}};
   s["orbs"]=g.orbs;
@@ -1413,12 +1544,17 @@ json snapshot(int64_t now, bool full=false) {
   }
   s["dungeons"]=json::array();
   {
-    static const char* dn[]={"Ruines Fossiles","Volcan Ancestral","Grotte de Glace","Donjon des Ombres","Caverne Cristal","Temple du Ciel","Forge Obsidienne","Sanctuaire Astral"};
-    for(int i=0;i<8;++i){ std::string id=fmt::format("donjon{}",i); int best=g.dungeon_best.count(id)?g.dungeon_best.at(id):0;
+    static const char* dn[]={"Ruines Fossiles","Volcan Ancestral","Grotte de Glace","Donjon des Ombres","Caverne Cristal","Temple du Ciel","Forge Obsidienne","Sanctuaire Astral",
+      "Nécropole Antique","Château Hanté","Atelier Renaissance","Usine des Engrenages","Métro des Dragons","Station Orbitale","Cité Engloutie","Cœur Cosmique"};
+    for(int i=0;i<16;++i){ std::string id=fmt::format("donjon{}",i); int best=g.dungeon_best.count(id)?g.dungeon_best.at(id):0;
       const Species& ex=catalog()[(i*127+311)%int(catalog().size())];
+      int era=i/2;
       s["dungeons"].push_back({{"id",id},{"name",dn[i]},{"element",i%10},{"floor",best+1},{"best",best},
-        {"desc",fmt::format("Étage {} • fragments et dragon exclusif possibles",best+1)},{"exclusive_species",ex.id},
-        {"unlocked",true},{"recommended_power",250+i*180+best*220},{"rooms",3+best%4},{"exclusivity","Exclusif donjon"}}); }
+        {"era",era},{"era_name",era_names()[era]},{"route",g.dungeon_route},
+        {"routes",json::array({"Trésors","Fragments","Artefacts"})},
+        {"desc",fmt::format("Étage {} • {} • pièges, coffres, boss, fragments et artefact possibles",best+1,era_names()[era])},{"exclusive_species",ex.id},
+        {"unlocked",g.era_unlocked[era]},{"recommended_power",250+i*180+best*220},{"rooms",3+best%4},
+        {"sweep_available",best>=1},{"exclusivity","Exclusif donjon"}}); }
   }
   { const Species& rw=catalog()[(int(now/604800)*97+701)%int(catalog().size())];
     s["tournament"]={{"wins",g.tournament_wins},{"round",g.tournament_round},{"active",g.tournament_active},
@@ -1643,8 +1779,8 @@ json snapshot(int64_t now, bool full=false) {
     for(int fam=0;fam<500;++fam){
       json variants=json::array(); int owned=0, discovered=0;
       for(int v=0;v<4;++v){ const Species& sp=catalog()[fam*4+v];
-        bool own=std::any_of(g.dragons.begin(),g.dragons.end(),[&](const Dragon& d){return d.species==sp.id;});
-        bool disc=std::find(g.discovered.begin(),g.discovered.end(),sp.id)!=g.discovered.end();
+        bool own=owned_species.count(sp.id)>0;
+        bool disc=discovered_species.count(sp.id)>0;
         owned+=own?1:0; discovered+=disc?1:0;
         variants.push_back({{"species",sp.id},{"name",sp.name},{"variant",v},{"variant_name",variant_name(v)},
           {"element",sp.element},{"rarity",sp.rarity},{"owned",own},{"discovered",disc},
@@ -1657,6 +1793,51 @@ json snapshot(int64_t now, bool full=false) {
         {"branches",json::array({"Sûre","Élémentaire","Rare","Épique","Mutation","Secrète"})},
         {"pity","Bonus après chaque échec, garantie après 5 échecs, dragon jamais perdu"}});
     }
+  }
+  // ---- LeafDragons 7.0 : ères, royaume, rivaux, musée ----
+  s["eras"]=json::array();
+  {
+    static const char* era_desc[]={"Fossiles, grottes, premiers nids et feu apprivoisé.","Temples, pyramides Leaf, cartes et légendes.","Châteaux, chevaliers dragons, guildes et tournois.","Ateliers, art, inventions et cartes du ciel.","Engrenages, forges, trains et usines de nourriture.","Villes, centres de soin, laboratoires et ligues.","Robots, stations, tours néon et dragons mécaniques.","Étoiles, portails, artefacts et gardiens cosmiques."};
+    static const char* era_skin[]={"Pierre et os","Or et marbre","Bois et bannières","Toiles et cuivre","Fer et vapeur","Verre et jardins","Néon et chrome","Cristal et étoiles"};
+    for(int i=0;i<8;++i) s["eras"].push_back({{"id",i},{"name",era_names()[i]},{"desc",era_desc[i]},{"skin",era_skin[i]},
+      {"unlocked",g.era_unlocked[i]},{"current",g.current_era==i},{"required_level",era_required_level(i)},
+      {"unlock_cost",g.era_unlocked[i]?0:era_unlock_cost(i)}});
+  }
+  s["current_era"]=g.current_era;
+  s["artifacts"]=g.artifacts;
+  s["museum"]={{"level",g.museum_level},{"donations",g.museum_donations},
+    {"artifact_total",[&]{int n=0;for(auto& kv:g.artifacts)n+=kv.second;return n;}()}};
+  s["kingdom"]={{"power",kingdom_power()},{"trophies",g.trophies},{"shield_until",g.shield_until},
+    {"shield_active",g.shield_until>now},{"raid_wins",g.raid_wins},{"raid_losses",g.raid_losses},
+    {"defense_wins",g.defense_wins},{"defense_losses",g.defense_losses},{"scouted",g.scouted_kingdom},
+    {"history",g.raid_history},{"buildings",json::array()},
+    {"hero",{{"level",g.hero_level},{"talent",g.hero_talent},{"equipment",g.hero_equipment},{"rune",g.hero_rune},
+      {"power",g.hero_level*8+g.hero_talent*12+g.hero_equipment*10+g.hero_rune*10}}}};
+  for(auto& b:kKingdomBuildings){ int lvl=kingdom_level(b.id);
+    s["kingdom"]["buildings"].push_back({{"id",b.id},{"name",b.name},{"desc",b.desc},{"level",lvl},
+      {"cost",kingdom_upgrade_cost(b,lvl)},{"power",lvl*b.power},{"next_power",b.power},
+      {"era_skin",era_names()[g.current_era]},{"unbounded",true}}); }
+  s["rival_kingdoms"]=json::array();
+  for(size_t i=0;i<bot_catalog().size();++i){ auto& b=bot_catalog()[i]; int lv=bot_level(b,now);
+    int era=int((i+lv)%8); int defense=180+lv*55+int(i%7)*35+(g.bot_xp.count(b.id)?g.bot_xp.at(b.id)/4:0);
+    s["rival_kingdoms"].push_back({{"bot_id",b.id},{"name",std::string("Royaume de ")+b.name},{"owner",b.name},
+      {"simulated",true},{"level",lv},{"era",era},{"era_name",era_names()[era]},{"defense_power",defense},
+      {"loot_gold",500+lv*90},{"loot_food",120+lv*25},{"trophies",12+lv},
+      {"shield_active",((now/3600+i)%17)==0},{"scouted",g.scouted_kingdom==b.id},
+      {"layout_seed",int(i*97+lv)},{"guild",b.guild},{"team_species",catalog()[(i*83+lv*7)%int(catalog().size())].id}}); }
+  if(full){
+    s["archetype_catalog"]=json::array();
+    for(int id=0;id<1000;++id){ auto a=archetype_for_id(id);
+      bool owned=false,discovered=false;
+      for(int k=0;k<2;++k){ const Species& sp=catalog()[id*2+k];
+        owned=owned||owned_species.count(sp.id)>0;
+        discovered=discovered||discovered_species.count(sp.id)>0; }
+      s["archetype_catalog"].push_back({{"id",a.id},{"name",a.name},{"kind",a.kind},{"kind_name",a.kind_name},
+        {"lineage",a.lineage},{"lineage_name",archetype_lineages()[a.lineage]},{"era",a.era},{"era_name",era_names()[a.era]},
+        {"body_plan",a.body_plan},{"body_plan_name",body_plan_name(a.body_plan)},{"element",a.element},
+        {"talent",a.talent},{"role",a.role},{"habitat",a.habitat},{"accessory",a.accessory},
+        {"silhouette",a.silhouette},{"signature",a.signature},{"favorite",a.favorite},
+        {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["breed_preview"]=breed_preview_json(g.breed_preview_a,g.breed_preview_b);
   // Last journal lines for the in-game journal screen.
@@ -1820,6 +2001,12 @@ void start_battle(const std::string& mode, int level_index, const std::vector<in
   }
   std::sort(team.begin(),team.end(),[](Dragon* a,Dragon* b){return a->formation<b->formation;});
   for (auto* d : team) g_battle.player.push_back(make_fighter(*d));
+  if(mode=="raid"||mode=="defense"){
+    // Bâtiments/héros réels mais bornés : le royaume aide sans rendre le combat trivial.
+    double buff=1.0+std::min(0.60,kingdom_power()/4000.0);
+    for(auto& f:g_battle.player){ f.max_hp=f.hp=int(f.max_hp*buff); f.atk=int(f.atk*buff); f.def=int(f.def*buff);
+      if(mode=="defense") f.shield+=kingdom_level("murs")*8+kingdom_level("tours_defense")*6; }
+  }
   static const char* terrains[]={"Plaine Leaf","Volcan Feu","Lac Eau","Forêt Nature","Montagne Terre","Cimes Foudre","Banquise Glace","Jardin Lumière","Vallée Ombre","Forge Métal","Sanctuaire Esprit"};
   static const char* weathers[]={"Clair","Pluie","Tempête","Brume","Aurore","Neige"};
   g_battle.terrain=terrains[std::abs(level_index)%11]; g_battle.weather=weathers[std::abs(level_index/3)%6];
@@ -1828,6 +2015,7 @@ void start_battle(const std::string& mode, int level_index, const std::vector<in
                     : mode == "donjon" ? 3 + (level_index%100) * 2 + (level_index/100)
                     : mode == "tournoi" ? 3 + g.tournament_round * 2
                     : mode == "monstre" ? 2 + g.player_level
+                    : mode == "raid" || mode=="defense" ? 3 + level_index/3 + g.player_level/2
                     : mode == "bot" || mode=="guerre" ? 4 + g.player_level + level_index/4
                                      : 2 + g.arena_points / 60 + rng_int(3);
   int enemy_count = (mode == "boss" || mode=="guilde" || mode=="monstre") ? 1 : 3;
@@ -1865,11 +2053,13 @@ void finish_battle_if_done(int64_t now) {
     } else if (g_battle.mode == "boss") {
       gold += 600; g.gems += 3; xp += 80;
     } else if (g_battle.mode == "donjon") {
-      int dungeon_idx=std::clamp(g_battle.level_index/100,0,7); int floor=(g_battle.level_index%100)+1; gold += 250+floor*90; xp += 45+floor*8;
+      int dungeon_idx=std::clamp(g_battle.level_index/100,0,15); int floor=(g_battle.level_index%100)+1; gold += 250+floor*90; xp += 45+floor*8;
       std::string did=fmt::format("donjon{}",dungeon_idx); g.dungeon_best[did]=std::max(g.dungeon_best[did],floor);
       g.dungeons_won++; g.dungeon_run_floor=floor; g.dungeon_run_room++; event_bump("dungeon",now); award_title_to_team("Donjon"); award_title_to_team("Chasseur de boss");
       const Species& ex=catalog()[(dungeon_idx*127+311)%int(catalog().size())];
-      add_fragments(&ex,6+floor); g.universal_fragments+=2;
+      add_fragments(&ex,6+floor+(g.dungeon_route==1?8:0)); g.universal_fragments+=2;
+      if(g.dungeon_route==0) gold+=300+floor*80;
+      if(g.dungeon_route==2||rng_chance(45)){ std::string art=fmt::format("artefact_{}",era_names()[dungeon_idx/2]); g.artifacts[art]++; battle_log("Artefact d'ère récupéré pour le musée !"); }
       if(rng_chance(18)){ Egg e;e.id=g.next_id++;e.species=ex.id;e.shiny=rng_chance(5);e.total=egg_seconds(&ex);e.ready_at=now+e.total;g.eggs.push_back(e); battle_log("Œuf exclusif de donjon récupéré !"); }
     } else if (g_battle.mode == "tournoi") {
       gold += 300+g.tournament_round*120; xp += 50; g.tournament_round++; g.tournament_wins++;
@@ -1881,6 +2071,21 @@ void finish_battle_if_done(int64_t now) {
       gold += 350; xp += 55; g.universal_fragments+=3; event_bump("monster",now);
     } else if (g_battle.mode == "bot") {
       gold += 420; xp += 60; g.arena_points += 45; g.bot_xp[g_battle.bot_id]+=80; g.bot_relations[g_battle.bot_id]+=3; add_item(rng_chance(35)?"carte_tempete":"carte_soin");
+    } else if (g_battle.mode == "raid") {
+      const BotInfo* bot=find_bot(g_battle.bot_id); int lv=bot?bot_level(*bot,now):5;
+      gold += 500+lv*90; food += 120+lv*25; xp += 70; int troph=12+lv;
+      g.trophies+=troph; g.raid_wins++; g.shield_until=now+4*3600;
+      std::string art=fmt::format("artefact_{}",era_names()[(lv)%8]); g.artifacts[art]++;
+      if(bot){ g.bot_xp[bot->id]+=40; g.bot_relations[bot->id]+=1;
+        g.raid_history.push_back(fmt::format("Raid gagné contre le royaume de {} : +{} trophées, bouclier 4 h (simulé)",bot->name,troph)); }
+      if(g.raid_history.size()>30) g.raid_history.erase(g.raid_history.begin());
+      battle_log(fmt::format("Royaume visité et vaincu : +{} trophées, artefact, bouclier de paix 4 h",troph));
+    } else if (g_battle.mode == "defense") {
+      gold += 450+g.defense_wins*60; xp += 65; g.defense_wins++; g.trophies+=10;
+      std::string art=fmt::format("artefact_{}",era_names()[g.current_era]); g.artifacts[art]++;
+      g.raid_history.push_back("Vague de défense repoussée : murs, tours et héros ont tenu (simulé)");
+      if(g.raid_history.size()>30) g.raid_history.erase(g.raid_history.begin());
+      battle_log("Défense du royaume réussie : +10 trophées, artefact d'ère");
     } else if (g_battle.mode == "guerre") {
       gold += 650; xp += 85; g.guild_war_points+=120; g.guild_war_wins++; g.guild_xp+=90; event_bump("guild",now); add_item("rune_endurance"); award_title_to_team("Guilde");
     }
@@ -1897,6 +2102,12 @@ void finish_battle_if_done(int64_t now) {
     battle_log(fmt::format("Victoire ! +{} or, +{} nourriture, +{} XP", gold, food, xp));
     logger()->info("Combat gagné ({}) +{} or", g_battle.mode, gold);
   } else {
+    if(g_battle.mode=="raid"){ g.raid_losses++; g.trophies=std::max(0,g.trophies-5);
+      g.raid_history.push_back("Raid repoussé : aucun dragon perdu, reconnaissance à refaire (simulé)");
+      if(g.raid_history.size()>30) g.raid_history.erase(g.raid_history.begin()); }
+    if(g_battle.mode=="defense"){ g.defense_losses++; g.shield_until=now+2*3600;
+      g.raid_history.push_back("Défense percée : bouclier de paix 2 h, rien n'est détruit définitivement (simulé)");
+      if(g.raid_history.size()>30) g.raid_history.erase(g.raid_history.begin()); }
     g.gold += 20;
     battle_log("Défaite… +20 or de consolation. Nourris tes dragons et réessaie !");
   }
@@ -2540,7 +2751,8 @@ std::string handle_command(const std::string& command_json) {
       int idx=0;
       if(cmd.contains("dungeon_id")&&cmd["dungeon_id"].is_number()) idx=cmd["dungeon_id"].get<int>();
       else { std::string did=cmd.value("dungeon_id",std::string("donjon0")); try{idx=std::stoi(did.size()>6?did.substr(6):did);}catch(...){idx=0;} }
-      idx=std::clamp(idx,0,7); std::string did=fmt::format("donjon{}",idx);
+      idx=std::clamp(idx,0,15); std::string did=fmt::format("donjon{}",idx);
+      if(!g.era_unlocked[idx/2]) return respond(false,fmt::format("Débloque d'abord l'ère {} dans le Royaume des ères",era_names()[idx/2]),now).dump();
       int floor=g.dungeon_best.count(did)?g.dungeon_best.at(did):0;
       if(cmd.value("floor",0)>0) floor=std::clamp(cmd.value("floor",0)-1,0,99);
       g.dungeon_run_id=idx; g.dungeon_run_floor=floor; g.dungeon_run_room=0;
@@ -3079,6 +3291,85 @@ std::string handle_command(const std::string& command_json) {
         g.trade_bot_species.clear(); g.trade_bot_items.clear(); reset_accept();
         return respond(true,"Échange conclu en toute sécurité : pets et objets transférés, historique enregistré",now).dump();
       }
+    }
+    if(op=="era_travel"||op=="era_unlock"){
+      int era=std::clamp(cmd.value("era",0),0,7);
+      if(!g.era_unlocked[era]){
+        if(era>0&&!g.era_unlocked[era-1]) return respond(false,fmt::format("Débloque d'abord l'ère {}",era_names()[era-1]),now).dump();
+        if(g.player_level<era_required_level(era)) return respond(false,fmt::format("Niveau {} requis pour l'ère {}",era_required_level(era),era_names()[era]),now).dump();
+        int64_t cost=era_unlock_cost(era);
+        if(g.gold<cost) return respond(false,fmt::format("Il faut {} or pour ouvrir l'ère {}",cost,era_names()[era]),now).dump();
+        g.gold-=cost; g.era_unlocked[era]=true; gain_player_xp(60+era*20);
+      }
+      g.current_era=era; event_bump("explore",now);
+      return respond(true,fmt::format("Bienvenue dans l'ère {} : bâtiments, îles, donjons et artefacts changent de style",era_names()[era]),now).dump();
+    }
+    if(op=="museum_donate"){
+      int total=0; for(auto& kv:g.artifacts) total+=kv.second;
+      if(total<=0) return respond(false,"Aucun artefact : donjons, raids et défenses en rapportent",now).dump();
+      g.artifacts.clear(); g.museum_donations+=total;
+      int levels=int(g.museum_donations/5); g.museum_level=std::max(g.museum_level,1+levels);
+      int gold=total*350; g.gold+=gold; gain_player_xp(total*20);
+      return respond(true,fmt::format("{} artefact(s) exposés au musée : +{} or, musée niveau {}",total,gold,g.museum_level),now).dump();
+    }
+    if(op=="kingdom_upgrade"){
+      std::string id=cmd.value("id",std::string("murs")); const KingdomBuildingInfo* found=nullptr;
+      for(auto& b:kKingdomBuildings) if(id==b.id) found=&b;
+      if(!found) return respond(false,"Bâtiment du royaume inconnu",now).dump();
+      int lvl=kingdom_level(id);
+      if(id!="hotel_ville"&&lvl>=kingdom_level("hotel_ville")+5)
+        return respond(false,"Améliore d'abord l'Hôtel de ville Leaf pour continuer ce bâtiment",now).dump();
+      int64_t cost=kingdom_upgrade_cost(*found,lvl);
+      if(g.gold<cost) return respond(false,fmt::format("Il faut {} or pour {} niveau {}",cost,found->name,lvl+1),now).dump();
+      g.gold-=cost; g.kingdom_levels[id]=lvl+1; gain_player_xp(20+lvl);
+      return respond(true,fmt::format("{} niveau {} • puissance du royaume {}",found->name,lvl+1,kingdom_power()),now).dump();
+    }
+    if(op=="hero_upgrade"){
+      std::string kind=cmd.value("kind",std::string("level"));
+      int* target=kind=="level"?&g.hero_level:kind=="talent"?&g.hero_talent:kind=="equipment"?&g.hero_equipment:kind=="rune"?&g.hero_rune:nullptr;
+      if(!target) return respond(false,"Amélioration de héros inconnue",now).dump();
+      if(*target>=999) return respond(false,"Héros au maximum pratique",now).dump();
+      int64_t cost=int64_t(std::min(50000000.0,std::max(100.0,300*std::pow(1.35,std::min(*target,80))*(1.0+*target*0.05))));
+      if(g.gold<cost) return respond(false,fmt::format("Il faut {} or pour améliorer le héros ({})",cost,kind),now).dump();
+      g.gold-=cost; (*target)++; gain_player_xp(25);
+      return respond(true,fmt::format("Héros amélioré ({}) niveau {} • puissance du royaume {}",kind,*target,kingdom_power()),now).dump();
+    }
+    if(op=="defense_wave"){
+      start_battle("defense",g.defense_wins*2+g.player_level,{});
+      return respond(true,fmt::format("Vague de défense : tes murs, tours et héros (puissance {}) protègent le royaume",kingdom_power()),now).dump();
+    }
+    if(op=="raid_scout"||op=="raid_attack"){
+      const BotInfo* bot=find_bot(cmd.value("bot_id",std::string("lina")));
+      if(!bot) return respond(false,"Royaume rival simulé introuvable",now).dump();
+      if(op=="raid_scout"){ g.scouted_kingdom=bot->id; gain_player_xp(10);
+        return respond(true,fmt::format("Reconnaissance : royaume de {} niveau {}, défense estimée {}, butin visible, aucun vrai joueur attaqué",bot->name,bot_level(*bot,now),180+bot_level(*bot,now)*55),now).dump(); }
+      size_t bot_index=0; for(size_t i=0;i<bot_catalog().size();++i) if(bot_catalog()[i].id==bot->id) bot_index=i;
+      if(((now/3600+bot_index)%17)==0)
+        return respond(false,fmt::format("Le royaume simulé de {} a un bouclier de paix actif : reconnais un autre royaume ou reviens plus tard",bot->name),now).dump();
+      g.scouted_kingdom=bot->id;
+      start_battle("raid",bot_level(*bot,now),{}); g_battle.bot_id=bot->id;
+      return respond(true,fmt::format("Visite-raid du royaume simulé de {} : déploie tes dragons, vise l'hôtel de ville et les entrepôts",bot->name),now).dump();
+    }
+    if(op=="dungeon_route"){
+      g.dungeon_route=std::clamp(cmd.value("route",0),0,2);
+      static const char* routes[]={"Trésors","Fragments","Artefacts"};
+      return respond(true,fmt::format("Route de donjon choisie : {}",routes[g.dungeon_route]),now).dump();
+    }
+    if(op=="dungeon_sweep"){
+      int idx=0; std::string did=cmd.value("dungeon_id",std::string("donjon0"));
+      try{idx=std::stoi(did.size()>6?did.substr(6):did);}catch(...){idx=0;}
+      idx=std::clamp(idx,0,15); did=fmt::format("donjon{}",idx);
+      if(!g.era_unlocked[idx/2]) return respond(false,fmt::format("Débloque d'abord l'ère {}",era_names()[idx/2]),now).dump();
+      int best=g.dungeon_best.count(did)?g.dungeon_best.at(did):0;
+      if(best<1) return respond(false,"Termine d'abord ce donjon une fois pour débloquer le balayage",now).dump();
+      int64_t food_cost=80+best*20;
+      if(g.food<food_cost) return respond(false,fmt::format("Il faut {} nourriture pour balayer ce donjon",food_cost),now).dump();
+      g.food-=food_cost; g.dungeon_sweeps++;
+      int gold=250+best*90+(g.dungeon_route==0?250:0);
+      g.gold+=gold; g.universal_fragments+=2+(g.dungeon_route==1?6:0);
+      if(g.dungeon_route==2||g.dungeon_sweeps%3==0){ std::string art=fmt::format("artefact_{}",era_names()[idx/2]); g.artifacts[art]++; }
+      gain_player_xp(30); event_bump("dungeon",now);
+      return respond(true,fmt::format("Balayage du donjon terminé : +{} or, fragments{}, aucun combat à refaire",gold,g.dungeon_route==2?", artefact d'ère":""),now).dump();
     }
     if(op=="set_notifications"){ g.notifications=!g.notifications; return respond(true,g.notifications?"Rappels d'événements dans le jeu activés":"Rappels désactivés",now).dump(); }
     if(op=="set_quality"){ g.quality_mode=(g.quality_mode+1)%3; return respond(true,fmt::format("Qualité graphique : {}",g.quality_mode==0?"calme":g.quality_mode==1?"équilibrée":"riche"),now).dump(); }

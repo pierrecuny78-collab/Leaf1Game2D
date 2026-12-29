@@ -1,3 +1,42 @@
+# LeafDragons 7.0.0 — âges, royaumes, 1 000 archétypes (C++ natif, sans Godot)
+
+## Nouveautés 7.0.0 (versionCode 70, sauvegarde schéma 9)
+- **Paysage dimensionné** : zone sûre, échelle selon ratio téléphone/tablette,
+  textes ajustés à la largeur, HUD compact, mode calme et chargements
+  rapides/normaux/réduits réglables (Monde → Réglages).
+- **Chargements thématiques** : démarrage, donjons, bâtiments/habitats,
+  zones, îles, ères, raids/défense et écrans principaux, avec île originale,
+  dragons de la collection, barre et astuce ; transitions courtes, jamais
+  bloquantes en mode réduit/calme.
+- **Toutes les îles visibles** : panorama de l'archipel (îles possédées,
+  prochaines îles en gemmes et 8 îles thématiques), ponts/nuages, animaux
+  visibles sur chaque île possédée, zoom/pan, voyage au toucher.
+- **1 000 archétypes distincts** : 50 types (dragon, licorne, insecte,
+  phénix, griffon, kraken, cerbère, sphinx, pégase, hydre, chimère,
+  tortue-monde, renard esprit, loup lunaire, ours cristal, serpent, crabe,
+  scorpion, araignée, chauve-souris, hippocampe, golem, fée, lutin, robot,
+  dinosaure, mammouth, requin volant…) x 20 lignées. Chaque archétype a
+  nom, talent, signature, rôle, habitat, accessoire, silhouette, ère,
+  élément et plat préféré uniques ; 2 espèces existantes par archétype,
+  aucun identifiant d'espèce changé. Index filtrable par type.
+- **8 ères d'histoire** : Préhistoire, Antiquité, Médiéval, Renaissance,
+  Industriel, Moderne, Futur, Cosmique. Frise, déblocage séquentiel,
+  style visuel affiché sur l'île, musée et artefacts d'ère.
+- **Royaume défensif** (mécanique générique) : hôtel de ville, murs, portes,
+  tours, caserne, autel des héros, entrepôts, laboratoire, musée ;
+  amélioration sans plafond pratique à coûts bornés, héros
+  niveau/talent/équipement/rune, vagues de défense, 24 royaumes rivaux
+  simulés à reconnaître/visiter/raider, boucliers de paix, trophées,
+  historique. Aucun vrai joueur attaqué, aucun achat réel.
+- **16 donjons des ères** (2 par ère) : routes Trésors/Fragments/Artefacts,
+  verrou d'ère explicite, balayage après première victoire, artefacts de
+  musée. Correction : chaque bouton donjon ouvre bien son donjon.
+- **Sauvegarde schéma 9** : migration depuis les schémas précédents testée
+  sans perte (dragons, gemmes, ères, royaume, héros, musée, historique).
+  LeafStudio2D intact. Canvas 2D procédural original, monde simulé hors
+  ligne : pas de 3D ni de multijoueur réel. Installer par-dessus, sans
+  désinstaller ; le Samsung de Pierre reste le juge final.
+
 # LeafDragons 6.0.0 — paysage, monde immersif, maîtres des dragons (C++ natif, sans Godot)
 
 ## Nouveautés 6.0.0 (versionCode 60, sauvegarde schéma 8)
