@@ -422,14 +422,16 @@ struct Dragon {
   int evolution_pity=0, evolution_attempts=0;
   std::vector<std::string> evolution_history;
   std::string evolution_branch="Sûre";
+  // LeafDragons 8.0 : pet deck / inventaire cartes.
+  int size_tier=0; bool locked=false; int deck_slot=-1;
 };
-struct Egg { int id; std::string species; int64_t ready_at = 0, total = 60; bool shiny=false; int form=0; int xp_reward=0; };
+struct Egg { int id; std::string species; int64_t ready_at = 0, total = 60; bool shiny=false; int form=0; int xp_reward=0; int size_tier=0; bool secret=false; };
 struct Placement { int uid=0; std::string kind,item,label; int x=0,y=0,rot=0; };
 struct Island { int id=0, theme=2, level=1; std::string name; std::vector<Placement> placements; };
 struct Expedition { int dragon_id = -1; int64_t ends_at = 0; int kind = 0; };
 
 struct Game {
-  int schema = 9;
+  int schema = 10;
   std::string profile = "Royaume";
   int64_t gold = 1500, food = 300, gems = 25;
   int player_level = 1, player_xp = 0;
@@ -452,7 +454,7 @@ struct Game {
   bool tutorial_done = false, migrated_old = false;
   uint64_t rng_state = 88172645463325252ULL;
   int next_id = 1;
-  int schema_v2 = 9;
+  int schema_v2 = 10;
   int64_t orbs = 5;
   int universal_fragments = 0;
   std::array<int,10> element_fragments{};
@@ -509,6 +511,10 @@ struct Game {
   int trophies=0, raid_wins=0, raid_losses=0, defense_wins=0, defense_losses=0;
   int64_t shield_until=0; std::string scouted_kingdom; std::vector<std::string> raid_history;
   int dungeon_route=0; int64_t dungeon_sweeps=0;
+  // LeafDragons 8.0 (schéma 10) : boutique d'œufs, deck, index.
+  std::map<std::string,int> egg_pity;
+  std::vector<std::string> egg_history, egg_last_results, index_rewards_claimed;
+  int64_t eggs_opened=0; int egg_luck_charges=3; bool egg_auto_hatch=true;
 };
 
 Game g;
@@ -611,6 +617,7 @@ int tower_defense_for_dragon(int dragon_id){ if(dragon_id<0) return 0;
 int tower_event_pct(){ int n=0; for(int e=0;e<10;++e) if(g.tower_dragon[e]>=0&&find_dragon(g.tower_dragon[e])) n+=tower_event_pct_value(g.tower_level[e]);
   return std::min(50,n); }
 void clear_tower_assignment(int dragon_id){ for(int e=0;e<10;++e) if(g.tower_dragon[e]==dragon_id) g.tower_dragon[e]=-1; }
+void award_title(Dragon& d,const std::string& label){ auto* t=find_title(label); std::string id=t?t->id:label; if(std::find(d.earned_titles.begin(),d.earned_titles.end(),id)==d.earned_titles.end()) d.earned_titles.push_back(id); }
 std::vector<const TitleInfo*> titles_for_dragon(const Dragon& d,const Species* sp);
 int island_gem_cost(int id){ return 10+std::max(0,id)*5; }
 int structure_cost(const std::string& kind,const std::string& item){
@@ -628,7 +635,7 @@ std::string structure_label(const std::string& kind,const std::string& item){
   return item;
 }
 int dragon_trade_value(const Dragon& d){ const Species* sp=find_species(d.species); if(!sp) return 0;
-  return 100+sp->rarity*180+d.level*18+d.stage*90+(d.shiny?450:0)+d.form*220+d.stars*140+d.rank*45+d.grade*55+
+  return 100+sp->rarity*180+d.level*18+d.stage*90+(d.shiny?450:0)+std::clamp(d.size_tier,0,2)*650+d.form*220+d.stars*140+d.rank*45+d.grade*55+
          titles_trade_bonus(titles_for_dragon(d,sp))*3; }
 int species_trade_value(const Species* sp){ if(!sp) return 0;
   return 100+sp->rarity*180+18+90+titles_trade_bonus(titles_for_species(*sp))*3; }
@@ -647,11 +654,47 @@ int egg_seconds(const Species* s);
 json breed_preview_json(int a_id,int b_id);
 const char* anim_name(int a){ static const char* n[]={"Repos","Marche","Course","Souffle","Pose","Sommeil","Heureux"}; return n[std::clamp(a,0,6)]; }
 std::string day_string(int64_t now);
+// ---- LeafDragons 8.0 : pets deck, multiplicateurs réels et bornés ----
+int pet_multiplier_x100(const Dragon& d){
+  const Species* sp=find_species(d.species); if(!sp) return 100;
+  int m=100+sp->rarity*38+d.stage*18+std::min(50,d.level)*2+d.stars*24+d.rank*9+d.grade*7
+        +(d.shiny?55:0)+std::clamp(d.size_tier,0,2)*70+d.form*28+std::min(40,d.bond/2);
+  return std::clamp(m,100,650);
+}
+const char* pet_size_name(int tier){ return tier>=2?"Méga-géant":tier==1?"Géant":"Normal"; }
+std::vector<const Dragon*> deck_dragons(){
+  std::vector<const Dragon*> out;
+  for(auto& d:g.dragons) if(d.deck_slot>=0&&d.deck_slot<6) out.push_back(&d);
+  std::sort(out.begin(),out.end(),[](const Dragon* a,const Dragon* b){return a->deck_slot<b->deck_slot;});
+  return out;
+}
+int deck_multiplier_x100(const std::string& kind="gold"){
+  int bonus=0; for(auto* d:deck_dragons()) bonus+=pet_multiplier_x100(*d)-100;
+  double factor=kind=="gems"?0.22:kind=="xp"?0.38:kind=="combat"?0.30:0.50;
+  return std::clamp(100+int(bonus*factor),100,kind=="gems"?260:kind=="xp"?420:kind=="combat"?380:650);
+}
+int deck_power_total(){ int p=0; for(auto* d:deck_dragons()) p+=pet_multiplier_x100(*d); return p; }
+void sanitize_deck(){
+  std::array<bool,6> used{}; used.fill(false);
+  for(auto& d:g.dragons){
+    if(d.deck_slot<0||d.deck_slot>=6||used[d.deck_slot]) d.deck_slot=-1;
+    else used[d.deck_slot]=true;
+  }
+}
+void auto_deck(){
+  for(auto& d:g.dragons) d.deck_slot=-1;
+  std::vector<Dragon*> sorted; for(auto& d:g.dragons) sorted.push_back(&d);
+  std::sort(sorted.begin(),sorted.end(),[](Dragon* a,Dragon* b){
+    int ma=pet_multiplier_x100(*a),mb=pet_multiplier_x100(*b);
+    return ma!=mb?ma>mb:a->level>b->level; });
+  for(size_t i=0;i<std::min<size_t>(6,sorted.size());++i) sorted[i]->deck_slot=int(i);
+}
 int dragon_power(const Dragon& d) {
   const Species* s = find_species(d.species);
   if (!s) return 0;
   return int(s->total() * (1.0 + (d.level - 1) * 0.12) * (1.0 + d.stage * 0.35) *
-             (1.0 + d.stars*0.18 + d.rank*0.10 + d.grade*0.07 + (d.shiny?0.12:0) + d.form*0.16))
+             (1.0 + d.stars*0.18 + d.rank*0.10 + d.grade*0.07 + (d.shiny?0.12:0) + d.form*0.16
+              + std::clamp(d.size_tier,0,2)*0.22 + (d.deck_slot>=0?0.10:0)))
          + tower_defense_for_dragon(d.id)*2;
 }
 std::vector<const TitleInfo*> titles_for_dragon(const Dragon& d,const Species* sp){
@@ -845,6 +888,7 @@ json market_offers(int64_t now){
 int xp_for_level(int level) { return 40 + level * 35; }
 void gain_player_xp(int xp) {
   xp = effective_player_xp(xp);  // bonus XP de l'île thématique courante (5.0)
+  xp = int((int64_t(xp)*deck_multiplier_x100("xp")+99)/100); // deck pets 8.0
   g.player_xp += xp;
   while (g.player_xp >= xp_for_level(g.player_level)) {
     g.player_xp -= xp_for_level(g.player_level);
@@ -869,7 +913,7 @@ void new_game(int64_t now) {
   add("feu_0", "Braiselet", 0);
   add("nature_0", "Poussil", 2);
   add("eau_0", "Gouttelin", -1);
-  g.dragons[0].companion=true;
+  g.dragons[0].companion=true; auto_deck();
   for(auto& d:g.dragons) discover_species(d.species);
   ensure_islands();
   g.decor_inventory["arbre"]=2; g.decor_inventory["rocher"]=2; g.decor_inventory["fontaine"]=1;
@@ -889,6 +933,7 @@ void tick(int64_t now) {
       if (d.habitat >= 0 && d.habitat < 10) {
         int64_t gain = minutes * dragon_income_base_min(d) *
                        (100 + current_themed_income_pct() + tower_income_pct(d.habitat)) / 100;
+        gain = gain * deck_multiplier_x100("gold") / 100; // deck pets 8.0
         int64_t room = std::max<int64_t>(0, habitat_bank_cap(d.habitat) - g.habitat_bank[d.habitat]);
         int64_t stored = std::min(gain, room);
         g.habitat_bank[d.habitat] += stored; gold_gain += stored;
@@ -901,6 +946,175 @@ void tick(int64_t now) {
       logger()->info("Production habitats : {} or en bulles à collecter, +{} nourriture", gold_gain, food_gain);
     g.last_seen = now - (elapsed % 60);
   }
+}
+
+
+// ---- LeafDragons 8.0 : boutique d'œufs (mécanique générique, chances exactes) ----
+struct EggShopInfo{
+  std::string id,name,desc,kind; int era=0,element=0,themed=-1,quality=0;
+  int64_t cost_gold=0,cost_gems=0; int required_deck_power=0; bool limited=false;
+};
+std::vector<EggShopInfo> egg_shop_catalog(int64_t now){
+  std::vector<EggShopInfo> out;
+  for(int era=0;era<8;++era){
+    EggShopInfo e; e.id=fmt::format("oeuf_era_{}",era);
+    e.name=fmt::format("Œuf {}",era_names()[era]); e.kind="era"; e.era=era; e.element=(era*3)%10;
+    e.quality=era*2; e.cost_gold=250+era*era*180+era*250;
+    e.required_deck_power=era==0?0:450+era*420;
+    e.desc=fmt::format("Pets de l'ère {} : index, shiny, géants et secret possibles.",era_names()[era]);
+    out.push_back(e);
+  }
+  static const int themed_element[8]={2,5,0,3,7,8,2,6};
+  for(int i=0;i<8;++i){
+    EggShopInfo e; e.id=fmt::format("oeuf_ile_{}",i);
+    e.name=fmt::format("Œuf {}",kThemedIslands[i].theme_name); e.kind="ile"; e.themed=i;
+    e.element=themed_element[i]; e.era=i; e.quality=2+i*2; e.cost_gold=450+i*i*220+i*350;
+    e.required_deck_power=i==0?300:600+i*380;
+    e.desc=fmt::format("Pets {} de l'île {}, multiplicateurs de deck à collectionner.",kElements[e.element].name,kThemedIslands[i].name);
+    out.push_back(e);
+  }
+  int64_t week=now/(86400*7);
+  EggShopInfo ev; ev.id="oeuf_evenement"; ev.name="Œuf Mystère de la semaine"; ev.kind="evenement";
+  ev.era=int(week%8); ev.element=int((week*3)%10); ev.quality=16; ev.cost_gems=5;
+  ev.required_deck_power=1600; ev.limited=true;
+  ev.desc=fmt::format("Édition limitée {} • {} : variante limitée, shiny et secret renforcés.",era_names()[ev.era],kElements[ev.element].name);
+  out.push_back(ev);
+  return out;
+}
+const EggShopInfo* find_egg_shop(const std::string& id,int64_t now,EggShopInfo& storage){
+  for(auto& e:egg_shop_catalog(now)) if(e.id==id){ storage=e; return &storage; }
+  return nullptr;
+}
+bool egg_shop_unlocked(const EggShopInfo& e){
+  if(e.kind=="era") return e.era>=0&&e.era<8&&g.era_unlocked[e.era];
+  if(e.kind=="ile") return e.themed>=0&&e.themed<8&&g.themed_unlocked[e.themed];
+  return true;
+}
+std::vector<const Species*> egg_pool(const EggShopInfo& e,int rarity=-1){
+  std::vector<const Species*> out;
+  for(auto& sp:catalog()){
+    bool match=e.kind=="era"?sp.era==e.era:e.kind=="ile"?(sp.element==e.element||sp.element2==e.element):(sp.era==e.era||sp.element==e.element);
+    if(match&&(rarity<0||sp.rarity==rarity)) out.push_back(&sp);
+  }
+  if(out.empty()&&rarity>=0) return egg_pool(e,-1);
+  if(out.empty()) for(auto& sp:catalog()) if(rarity<0||sp.rarity==rarity) out.push_back(&sp);
+  return out;
+}
+// Chances en pour-mille (somme exacte 1000), pitié et chance incluses.
+std::array<int,6> egg_outcome_chances(const EggShopInfo& e,bool use_luck){
+  int q=std::clamp(e.quality,0,16);
+  std::array<double,6> w={560.0-380.0*q/16,260.0+40.0*q/16,120.0+160.0*q/16,
+                          45.0+115.0*q/16,14.0+51.0*q/16,1.0+14.0*q/16};
+  if(use_luck){ w[2]*=1.35; w[3]*=1.55; w[4]*=1.8; w[5]*=2.2; }
+  int pity=g.egg_pity.count(e.id)?g.egg_pity.at(e.id):0;
+  int legend_pity=g.egg_pity.count(e.id+":legende")?g.egg_pity.at(e.id+":legende"):0;
+  if(legend_pity>=99){ w={0,0,0,0,w[4],w[5]}; }
+  else if(pity>=29){ w={0,0,0,w[3],w[4],w[5]}; }
+  double total=0; for(double x:w) total+=x;
+  std::array<int,6> out{}; int assigned=0;
+  std::vector<std::pair<double,int>> remainders;
+  for(int i=0;i<6;++i){ double exact=w[i]*1000.0/total; out[i]=int(exact); assigned+=out[i]; remainders.push_back({exact-out[i],i}); }
+  std::sort(remainders.begin(),remainders.end(),[](auto& a,auto& b){return a.first>b.first;});
+  for(int i=0;assigned<1000&&i<6;++i){ out[remainders[i].second]++; assigned++; }
+  return out;
+}
+std::string egg_result_encode(const std::string& egg_id,const Species* sp,bool shiny,int size_tier,bool secret,int64_t now,int dragon_id){
+  return fmt::format("{}|{}|{}|{}|{}|{}|{}",egg_id,sp?sp->id:"",shiny?1:0,size_tier,secret?1:0,now,dragon_id);
+}
+json egg_result_json(const std::string& encoded){
+  std::vector<std::string> parts; std::string cur;
+  for(char c:encoded){ if(c=='|'){parts.push_back(cur);cur.clear();} else cur+=c; } parts.push_back(cur);
+  while(parts.size()<7) parts.push_back("");
+  const Species* sp=find_species(parts[1]);
+  return {{"egg_id",parts[0]},{"species",parts[1]},{"species_name",sp?sp->name:"Pet"},
+          {"element",sp?sp->element:0},{"rarity",sp?sp->rarity:0},{"rarity_name",sp?rarity_name(sp->rarity):""},
+          {"shiny",parts[2]=="1"},{"size_tier",std::atoi(parts[3].c_str())},
+          {"size_name",pet_size_name(std::atoi(parts[3].c_str()))},{"secret",parts[4]=="1"},
+          {"at",std::atoll(parts[5].c_str())},{"dragon_id",std::atoi(parts[6].c_str())}};
+}
+json egg_shop_json(int64_t now){
+  json eggs=json::array();
+  static const char* outcome_names[]={"Commun","Rare","Épique","Mythique","Légendaire","Secret"};
+  for(auto& e:egg_shop_catalog(now)){
+    bool use_luck=g.egg_luck_charges>0;
+    auto chances=egg_outcome_chances(e,use_luck);
+    json outcomes=json::array();
+    for(int i=0;i<6;++i) outcomes.push_back({{"name",outcome_names[i]},{"rarity",std::min(i,4)},
+      {"secret",i==5},{"chance_per_mille",chances[i]},{"chance_pct",chances[i]/10.0}});
+    auto pool=egg_pool(e);
+    json sample=json::array(); std::unordered_set<std::string> seen;
+    // Échantillon lisible : meilleurs représentants de chaque rareté + rotation.
+    for(int rarity=4;rarity>=0&&int(sample.size())<12;--rarity){
+      auto rp=egg_pool(e,rarity);
+      for(size_t k=0;k<rp.size()&&int(sample.size())<12;k+=std::max<size_t>(1,rp.size()/3)){
+        const Species* sp=rp[(k+size_t(now/86400))%rp.size()];
+        if(seen.insert(sp->id).second)
+          sample.push_back({{"species",sp->id},{"name",sp->name},{"element",sp->element},
+            {"rarity",sp->rarity},{"rarity_name",rarity_name(sp->rarity)},
+            {"archetype_name",sp->archetype_name},{"era_name",era_names()[sp->era]},
+            {"discovered",std::find(g.discovered.begin(),g.discovered.end(),sp->id)!=g.discovered.end()}});
+        if(int(sample.size())>=12) break;
+      }
+    }
+    eggs.push_back({{"id",e.id},{"name",e.name},{"desc",e.desc},{"kind",e.kind},{"era",e.era},
+      {"era_name",era_names()[e.era]},{"element",e.element},{"element_name",kElements[e.element].name},
+      {"themed",e.themed},{"quality",e.quality},{"cost_gold",e.cost_gold},{"cost_gems",e.cost_gems},
+      {"required_deck_power",e.required_deck_power},{"unlocked",egg_shop_unlocked(e)},
+      {"limited",e.limited},{"pool_count",int(pool.size())},{"sample",sample},{"outcomes",outcomes},
+      {"pity_epic",g.egg_pity.count(e.id)?g.egg_pity.at(e.id):0},{"pity_epic_at",30},
+      {"pity_legend",g.egg_pity.count(e.id+":legende")?g.egg_pity.at(e.id+":legende"):0},{"pity_legend_at",100},
+      {"shiny_chance_per_mille",10+e.quality+(use_luck?10:0)},
+      {"giant_chance_per_mille",25},{"mega_chance_per_mille",2}});
+  }
+  json history=json::array(),last=json::array();
+  for(auto& h:g.egg_history) history.push_back(egg_result_json(h));
+  for(auto& h:g.egg_last_results) last.push_back(egg_result_json(h));
+  return {{"eggs",eggs},{"luck_charges",g.egg_luck_charges},{"auto_hatch",g.egg_auto_hatch},
+          {"opened",g.eggs_opened},{"history",history},{"last_results",last},
+          {"event_ends_in",86400*7-(now%(86400*7))}};
+}
+json index_progress_json(){
+  std::unordered_set<std::string> discovered(g.discovered.begin(),g.discovered.end());
+  std::unordered_set<std::string> owned; for(auto& d:g.dragons) owned.insert(d.species);
+  std::array<int,8> era_disc{},era_total{}; std::array<int,10> el_disc{},el_total{};
+  std::array<int,5> rar_disc{},rar_total{}; std::array<int,50> kind_disc{},kind_total{};
+  std::unordered_set<int> archetypes;
+  for(auto& sp:catalog()){
+    bool disc=discovered.count(sp.id)>0;
+    era_total[sp.era]++; el_total[sp.element]++; rar_total[std::clamp(sp.rarity,0,4)]++; kind_total[sp.creature_kind]++;
+    if(disc){ era_disc[sp.era]++; el_disc[sp.element]++; rar_disc[std::clamp(sp.rarity,0,4)]++;
+      kind_disc[sp.creature_kind]++; archetypes.insert(sp.archetype_id); }
+  }
+  auto groups=[&](auto& disc,auto& total,auto names){
+    json out=json::array();
+    for(size_t i=0;i<disc.size();++i) out.push_back({{"id",int(i)},{"name",names(i)},
+      {"discovered",disc[i]},{"total",total[i]},{"pct",total[i]?disc[i]*100/total[i]:0}});
+    return out;
+  };
+  json rewards=json::array();
+  static const int thresholds[]={10,50,100,250,500,1000,1500,2000};
+  for(int t:thresholds){
+    std::string id=fmt::format("index_{}",t);
+    bool claimed=std::find(g.index_rewards_claimed.begin(),g.index_rewards_claimed.end(),id)!=g.index_rewards_claimed.end();
+    rewards.push_back({{"id",id},{"threshold",t},{"claimed",claimed},
+      {"available",int(discovered.size())>=t&&!claimed},
+      {"reward_gold",t*8},{"reward_gems",std::max(2,t/100)},{"reward_luck",std::max(1,t/250)}});
+  }
+  return {{"discovered",int(discovered.size())},{"owned_species",int(owned.size())},
+    {"total_species",int(catalog().size())},{"archetypes_discovered",int(archetypes.size())},
+    {"total_archetypes",1000},
+    {"by_era",groups(era_disc,era_total,[](int i){return std::string(era_names()[i]);})},
+    {"by_element",groups(el_disc,el_total,[](int i){return std::string(kElements[i].name);})},
+    {"by_rarity",groups(rar_disc,rar_total,[](int i){return std::string(rarity_name(i));})},
+    {"by_kind",groups(kind_disc,kind_total,[](int i){return creature_kinds()[i];})},
+    {"rewards",rewards}};
+}
+json deck_json(){
+  json slots=json::array({-1,-1,-1,-1,-1,-1});
+  for(auto* d:deck_dragons()) slots[d->deck_slot]=d->id;
+  return {{"slots",slots},{"max_slots",6},{"power",deck_power_total()},
+    {"multipliers",{{"gold",deck_multiplier_x100("gold")},{"gems",deck_multiplier_x100("gems")},
+                    {"xp",deck_multiplier_x100("xp")},{"combat",deck_multiplier_x100("combat")}}}};
 }
 
 // ---------------------------------------------------------------- save
@@ -922,12 +1136,13 @@ json save_json() {
                             {"rune",d.rune},{"talent_level",d.talent_level},{"endurance_training",d.endurance_training},
                             {"bond",d.bond},{"formation",d.formation},{"earned_titles",d.earned_titles},
                             {"evolution_pity",d.evolution_pity},{"evolution_attempts",d.evolution_attempts},
-                            {"evolution_history",d.evolution_history},{"evolution_branch",d.evolution_branch}});
+                            {"evolution_history",d.evolution_history},{"evolution_branch",d.evolution_branch},
+                            {"size_tier",d.size_tier},{"locked",d.locked},{"deck_slot",d.deck_slot}});
   j["eggs"] = json::array();
   for (auto& e : g.eggs) { const Species* esp=find_species(e.species);
     j["eggs"].push_back({{"id", e.id}, {"species", e.species},
                          {"ready_at", e.ready_at}, {"total", e.total},{"shiny",e.shiny},{"form",e.form},
-                         {"egg_pattern",esp?esp->egg_pattern:0},{"xp_reward",e.xp_reward>0?e.xp_reward:egg_xp_reward_for(esp)}}); }
+                         {"egg_pattern",esp?esp->egg_pattern:0},{"xp_reward",e.xp_reward>0?e.xp_reward:egg_xp_reward_for(esp)},{"size_tier",e.size_tier},{"secret",e.secret}}); }
   j["breed"] = {{"a", g.breed_a}, {"b", g.breed_b}, {"ready_at", g.breed_ready_at},
                 {"species",g.breed_species},{"xp_reward",g.breed_xp_reward},
                 {"preview_a",g.breed_preview_a},{"preview_b",g.breed_preview_b}};
@@ -950,7 +1165,7 @@ json save_json() {
   j["migrated_old"] = g.migrated_old;
   j["rng_state"] = g.rng_state;
   j["next_id"] = g.next_id;
-  j["schema"]=9; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
+  j["schema"]=10; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
   j["element_fragments"]=g.element_fragments; j["species_fragments"]=g.species_fragments;
   j["decor_inventory"]=g.decor_inventory; j["current_island"]=g.current_island;
   j["avatar"]={{"x",g.avatar_x},{"y",g.avatar_y},{"steps",g.explore_steps}};
@@ -997,6 +1212,9 @@ json save_json() {
     {"defense_wins",g.defense_wins},{"defense_losses",g.defense_losses},{"shield_until",g.shield_until},
     {"scouted",g.scouted_kingdom},{"history",g.raid_history}};
   j["dungeon_route"]=g.dungeon_route; j["dungeon_sweeps"]=g.dungeon_sweeps;
+  j["egg_shop_state"]={{"pity",g.egg_pity},{"history",g.egg_history},{"last_results",g.egg_last_results},
+    {"opened",g.eggs_opened},{"luck_charges",g.egg_luck_charges},{"auto_hatch",g.egg_auto_hatch}};
+  j["index_rewards_claimed"]=g.index_rewards_claimed;
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -1040,6 +1258,8 @@ bool load_json(const json& j) {
       d.evolution_attempts=std::max(0,dj.value("evolution_attempts",0));
       d.evolution_history=dj.value("evolution_history",std::vector<std::string>{});
       d.evolution_branch=dj.value("evolution_branch",std::string("Sûre"));
+      d.size_tier=std::clamp(dj.value("size_tier",0),0,2); d.locked=dj.value("locked",false);
+      d.deck_slot=std::clamp(dj.value("deck_slot",-1),-1,5);
       ng.dragons.push_back(d);
     }
     for (auto& ej : j.value("eggs", json::array())) {
@@ -1050,6 +1270,7 @@ bool load_json(const json& j) {
       e.total = ej.value("total", int64_t(60));
       e.shiny=ej.value("shiny",false); e.form=std::clamp(ej.value("form",0),0,3);
       e.xp_reward=std::max(0,ej.value("xp_reward",0));
+      e.size_tier=std::clamp(ej.value("size_tier",0),0,2); e.secret=ej.value("secret",false);
       ng.eggs.push_back(e);
     }
     auto breed = j.value("breed", json::object());
@@ -1092,7 +1313,7 @@ bool load_json(const json& j) {
     ng.rng_state = j.value("rng_state", uint64_t(88172645463325252ULL));
     if (ng.rng_state == 0) ng.rng_state = 88172645463325252ULL;
     ng.next_id = j.value("next_id", 1);
-    ng.schema=9; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
+    ng.schema=10; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
     auto ef=j.value("element_fragments",json::array()); for(size_t i=0;i<std::min<size_t>(ef.size(),10);++i) ng.element_fragments[i]=ef[i].get<int>();
     ng.species_fragments=j.value("species_fragments",std::map<std::string,int>{});
     ng.decor_inventory=j.value("decor_inventory",std::map<std::string,int>{});
@@ -1190,6 +1411,17 @@ bool load_json(const json& j) {
       if(ng.raid_history.size()>30) ng.raid_history.erase(ng.raid_history.begin(),ng.raid_history.end()-30); }
     ng.dungeon_route=std::clamp(j.value("dungeon_route",0),0,2);
     ng.dungeon_sweeps=std::max<int64_t>(0,j.value("dungeon_sweeps",int64_t(0)));
+    { auto es=j.value("egg_shop_state",json::object());
+      ng.egg_pity=es.value("pity",std::map<std::string,int>{});
+      for(auto& kv:ng.egg_pity) kv.second=std::clamp(kv.second,0,10000);
+      ng.egg_history=es.value("history",std::vector<std::string>{});
+      if(ng.egg_history.size()>60) ng.egg_history.erase(ng.egg_history.begin(),ng.egg_history.end()-60);
+      ng.egg_last_results=es.value("last_results",std::vector<std::string>{});
+      if(ng.egg_last_results.size()>10) ng.egg_last_results.erase(ng.egg_last_results.begin(),ng.egg_last_results.end()-10);
+      ng.eggs_opened=std::max<int64_t>(0,es.value("opened",int64_t(0)));
+      ng.egg_luck_charges=std::clamp(es.value("luck_charges",3),0,999);
+      ng.egg_auto_hatch=es.value("auto_hatch",true); }
+    ng.index_rewards_claimed=j.value("index_rewards_claimed",std::vector<std::string>{});
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
     if(ng.visited_nodes.empty()) ng.visited_nodes.push_back("0,0");
@@ -1197,6 +1429,8 @@ bool load_json(const json& j) {
     for (auto& e : ng.eggs) ng.next_id = std::max(ng.next_id, e.id + 1);
     if (ng.dragons.empty() && ng.eggs.empty()) return false;
     g = ng;
+    sanitize_deck();
+    if(deck_dragons().empty()&&!g.dragons.empty()) auto_deck(); // migration 9 -> 10 : deck initial sans perte
     ensure_islands();
     for(auto& d:g.dragons) discover_species(d.species);
     if(!find_island(g.current_island)) g.current_island=0;
@@ -1440,6 +1674,9 @@ json snapshot(int64_t now, bool full=false) {
                             {"title_trade_bonus",titles_trade_bonus(titles_for_dragon(d,sp))},{"title_power_bonus",titles_power_bonus(titles_for_dragon(d,sp))},
                             {"evolution_tree",evolution_tree_json(d,sp,now)},
                             {"fragments_species", g.species_fragments.count(d.species)?g.species_fragments.at(d.species):0},
+                            {"size_tier",d.size_tier},{"size_name",pet_size_name(d.size_tier)},
+                            {"locked",d.locked},{"deck_slot",d.deck_slot},{"equipped",d.deck_slot>=0},
+                            {"multiplier_x100",pet_multiplier_x100(d)},{"trade_value",dragon_trade_value(d)},
                             {"feed_cost", 10 + d.level * 8},
                             {"evolve_cost", d.stage >= 2 ? 0 : (d.stage == 0 ? 500 : 1500) - building_level("temple") * 60}});
   }
@@ -1454,6 +1691,7 @@ json snapshot(int64_t now, bool full=false) {
                          {"variant",sp?sp->variant:0},{"variant_name",sp?variant_name(sp->variant):""},
                          {"body_plan_name",sp?body_plan_name(sp->body_plan):""},
                          {"xp_reward",e.xp_reward>0?e.xp_reward:egg_xp_reward_for(sp)},
+                         {"size_tier",e.size_tier},{"size_name",pet_size_name(e.size_tier)},{"secret",e.secret},
                          {"habitat_compatible",sp?(sp->element2>=0?json::array({sp->element,sp->element2}):json::array({sp->element})):json::array()}});
   }
   s["breed"] = {{"a", g.breed_a}, {"b", g.breed_b},
@@ -1514,7 +1752,7 @@ json snapshot(int64_t now, bool full=false) {
                    {"dungeons",16},{"archetypes",1000},{"creature_kinds",50},{"eras",8},
                    {"kingdom_buildings",10},{"rival_kingdoms",int(bot_catalog().size())},{"decor_types",int(decor_catalog().size())},{"events",int(event_catalog().size())},
                    {"bots",int(bot_catalog().size())},{"interiors",int(decor_catalog().size())+16},
-                   {"archipelago_nodes",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","7.0.0"},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
+                   {"archipelago_nodes",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","8.0.0"},{"egg_types",17},{"deck_slots",6},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
                    {"body_plans",16},{"families",500},{"variants",4},{"themed_islands",8},{"guardian_towers",10},
                    {"world_zones",12},{"structure_types",52},{"orientation","landscape"}};
   s["orbs"]=g.orbs;
@@ -1839,6 +2077,7 @@ json snapshot(int64_t now, bool full=false) {
         {"silhouette",a.silhouette},{"signature",a.signature},{"favorite",a.favorite},
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
+  s["deck"]=deck_json(); s["egg_shop"]=egg_shop_json(now); s["index_progress"]=index_progress_json();
   s["breed_preview"]=breed_preview_json(g.breed_preview_a,g.breed_preview_b);
   // Last journal lines for the in-game journal screen.
   std::string log_text = g_log_stream.str();
@@ -2090,6 +2329,8 @@ void finish_battle_if_done(int64_t now) {
       gold += 650; xp += 85; g.guild_war_points+=120; g.guild_war_wins++; g.guild_xp+=90; event_bump("guild",now); add_item("rune_endurance"); award_title_to_team("Guilde");
     }
     event_bump("battle",now);
+    gold=int(int64_t(gold)*deck_multiplier_x100("gold")/100);
+    if(deck_multiplier_x100("gems")>=180&&rng_chance(35)) g.gems+=1; // bonus gemmes du deck, borné
     g.gold += gold; g.food += food;
     gain_player_xp(xp);
     for (auto& f : g_battle.player)
@@ -2269,6 +2510,7 @@ std::string handle_command(const std::string& command_json) {
       Dragon* d = find_dragon(id);
       if (!d) return respond(false, "Dragon introuvable", now).dump();
       if (g.dragons.size() <= 3) return respond(false, "Garde au moins 3 dragons", now).dump();
+      if(d->locked||d->deck_slot>=0) return respond(false,"Pet verrouille ou equipe dans le deck",now).dump();
       int gain = 50 + dragon_power(*d);
       std::string name = d->name;
       clear_tower_assignment(id);
@@ -2357,7 +2599,9 @@ std::string handle_command(const std::string& command_json) {
           return respond(false, fmt::format("Habitat {} plein ({}/{}) : améliore-le avant l'éclosion", kElements[want_habitat].name, housed_count(want_habitat), habitat_capacity(g.habitats[want_habitat])), now).dump();
       }
       int hatch_xp = 20 + (it->xp_reward > 0 ? it->xp_reward : egg_xp_reward_for(sp));
-      Dragon d; d.id = g.next_id++; d.species = it->species; d.name = sp->name; d.shiny=it->shiny; d.form=it->form; discover_species(d.species); event_bump("hatch",now);
+      Dragon d; d.id = g.next_id++; d.species = it->species; d.name = sp->name; d.shiny=it->shiny; d.form=it->form;
+      d.size_tier=it->size_tier; if(it->secret) award_title(d,"Secret");
+      discover_species(d.species); event_bump("hatch",now);
       if (want_habitat >= 0) { d.habitat = want_habitat; d.habitat_slot = housed_count(want_habitat); }
       else if (want_habitat == -2 && g.habitats[sp->element] > 0 && housed_count(sp->element) < habitat_capacity(g.habitats[sp->element]))
         d.habitat = sp->element;
@@ -2825,7 +3069,7 @@ std::string handle_command(const std::string& command_json) {
     if(op=="fusion"){
       Dragon* d=find_dragon(cmd.value("dragon_id",-1)); if(!d) return respond(false,"Dragon introuvable",now).dump(); if(d->stars>=5) return respond(false,"Déjà 5 étoiles",now).dump();
       int need=8+d->stars*8; int have=g.species_fragments.count(d->species)?g.species_fragments[d->species]:0;
-      Dragon* dup=nullptr; for(auto& x:g.dragons) if(x.id!=d->id&&x.species==d->species&&!x.fav&&!x.companion) dup=&x;
+      Dragon* dup=nullptr; for(auto& x:g.dragons) if(x.id!=d->id&&x.species==d->species&&!x.fav&&!x.companion&&!x.locked&&x.deck_slot<0) dup=&x;
       if(dup){ int dup_id=dup->id; clear_tower_assignment(dup_id); g.dragons.erase(std::remove_if(g.dragons.begin(),g.dragons.end(),[&](const Dragon& x){return x.id==dup_id;}),g.dragons.end()); }
       else if(have+g.universal_fragments>=need){ int use=std::min(have,need); g.species_fragments[d->species]-=use; g.universal_fragments-=need-use; }
       else return respond(false,fmt::format("Fusion : il faut un doublon ou {} fragments",need),now).dump();
@@ -2879,7 +3123,7 @@ std::string handle_command(const std::string& command_json) {
     if(op=="sell_dragon"){
       int id=cmd.value("dragon_id",-1); Dragon* d=find_dragon(id);
       if(!d) return respond(false,"Dragon introuvable",now).dump();
-      if(d->fav||d->companion) return respond(false,"Protection : favori/compagnon non vendable. Retire d'abord le favori/suivi.",now).dump();
+      if(d->fav||d->companion||d->locked||d->deck_slot>=0) return respond(false,"Protection : favori/compagnon/verrouille/equipe non vendable. Retire d'abord le favori/suivi.",now).dump();
       if(g.dragons.size()<=3) return respond(false,"Garde au moins 3 dragons",now).dump();
       if(!cmd.value("confirm",false)) return respond(false,"Vente à confirmer dans la fiche du dragon",now).dump();
       const Species* sp=find_species(d->species);
@@ -3229,7 +3473,7 @@ std::string handle_command(const std::string& command_json) {
         auto it=std::find(g.trade_my_dragons.begin(),g.trade_my_dragons.end(),d->id);
         if(it!=g.trade_my_dragons.end()){ g.trade_my_dragons.erase(it); reset_accept();
           return respond(true,fmt::format("{} retiré de l'échange, acceptations annulées",d->name),now).dump(); }
-        if(d->fav||d->companion) return respond(false,"Favori/compagnon protégé : retire cette protection avant de l'échanger",now).dump();
+        if(d->fav||d->companion||d->locked||d->deck_slot>=0) return respond(false,"Pet protege : favori/compagnon/verrouille/equipe protégé : retire cette protection avant de l'échanger",now).dump();
         for(int e=0;e<10;++e) if(g.tower_dragon[e]==d->id) return respond(false,"Gardien de tour protégé",now).dump();
         if(d->id==g.breed_a||d->id==g.breed_b) return respond(false,"Dragon en reproduction protégé",now).dump();
         g.trade_my_dragons.push_back(d->id); reset_accept();
@@ -3416,6 +3660,135 @@ std::string handle_command(const std::string& command_json) {
       if(d->evolution_history.size()>20) d->evolution_history.erase(d->evolution_history.begin());
       event_bump("breed",now); gain_player_xp(30);
       return respond(true,result,now).dump();
+    }
+
+    // ---- LeafDragons 8.0 : deck, inventaire, index, boutique d'œufs ----
+    if(op=="deck_toggle"||op=="pet_lock"||op=="deck_auto"||op=="deck_clear"||
+       op=="inventory_fuse_duplicates"||op=="index_reward_claim"||
+       op=="egg_shop_buy"||op=="egg_luck_buy"||op=="egg_auto_hatch_toggle"){
+      if(op=="deck_auto"){ auto_deck(); return respond(true,fmt::format("Meilleur deck équipé : puissance {}, or x{}%",deck_power_total(),deck_multiplier_x100("gold")),now).dump(); }
+      if(op=="deck_clear"){ for(auto& d:g.dragons) d.deck_slot=-1; return respond(true,"Deck vidé (aucun pet perdu)",now).dump(); }
+      if(op=="deck_toggle"){
+        Dragon* d=find_dragon(cmd.value("dragon_id",-1)); if(!d) return respond(false,"Pet introuvable",now).dump();
+        if(d->deck_slot>=0){ d->deck_slot=-1; return respond(true,fmt::format("{} retiré du deck",d->name),now).dump(); }
+        sanitize_deck(); std::array<bool,6> used{}; used.fill(false);
+        for(auto& x:g.dragons) if(x.deck_slot>=0) used[x.deck_slot]=true;
+        int slot=cmd.value("slot",-1);
+        if(slot<0||slot>=6||used[slot]){ slot=-1; for(int i=0;i<6;++i) if(!used[i]){slot=i;break;} }
+        if(slot<0) return respond(false,"Deck plein (6 pets) : retire un pet ou lance Meilleur deck",now).dump();
+        d->deck_slot=slot;
+        return respond(true,fmt::format("{} équipé dans le deck, slot {} • multiplicateur x{}%",d->name,slot+1,pet_multiplier_x100(*d)),now).dump();
+      }
+      if(op=="pet_lock"){
+        Dragon* d=find_dragon(cmd.value("dragon_id",-1)); if(!d) return respond(false,"Pet introuvable",now).dump();
+        d->locked=!d->locked;
+        return respond(true,fmt::format("{} {}",d->name,d->locked?"verrouillé 🔒":"déverrouillé"),now).dump();
+      }
+      if(op=="inventory_fuse_duplicates"){
+        // Fusionne les doublons non protégés dans le meilleur exemplaire de chaque espèce.
+        std::map<std::string,std::vector<Dragon*>> by_species;
+        for(auto& d:g.dragons) by_species[d.species].push_back(&d);
+        std::unordered_set<int> remove_ids; int fused=0,gained_stars=0;
+        for(auto& kv:by_species){
+          auto& list=kv.second; if(list.size()<2) continue;
+          std::sort(list.begin(),list.end(),[](Dragon* a,Dragon* b){
+            int score_a=pet_multiplier_x100(*a)+(a->locked?10000:0)+(a->deck_slot>=0?5000:0)+(a->fav?3000:0);
+            int score_b=pet_multiplier_x100(*b)+(b->locked?10000:0)+(b->deck_slot>=0?5000:0)+(b->fav?3000:0);
+            return score_a>score_b; });
+          Dragon* keep=list[0];
+          for(size_t i=1;i<list.size();++i){
+            Dragon* d=list[i];
+            if(d->locked||d->fav||d->companion||d->deck_slot>=0) continue;
+            remove_ids.insert(d->id); fused++;
+            keep->bond=std::min(100,keep->bond+4); keep->xp+=30;
+            if(keep->stars<5&&(fused%2==0)){ keep->stars++; gained_stars++; }
+            add_fragments(find_species(d->species),2);
+          }
+        }
+        if(fused==0) return respond(false,"Aucun doublon fusionnable (les pets verrouillés/favoris/équipés sont protégés)",now).dump();
+        g.dragons.erase(std::remove_if(g.dragons.begin(),g.dragons.end(),
+          [&](const Dragon& d){return remove_ids.count(d.id)>0;}),g.dragons.end());
+        sanitize_deck(); gain_player_xp(20+fused*3);
+        return respond(true,fmt::format("{} doublons fusionnés, +{} étoiles, fragments récupérés (protégés intacts)",fused,gained_stars),now).dump();
+      }
+      if(op=="index_reward_claim"){
+        std::string id=cmd.value("reward_id",std::string(""));
+        for(auto& r:index_progress_json()["rewards"]) if(r.value("id","")==id){
+          if(r.value("claimed",false)) return respond(false,"Récompense d'index déjà récupérée",now).dump();
+          if(!r.value("available",false)) return respond(false,fmt::format("Index : découvre {} espèces pour cette récompense",r.value("threshold",0)),now).dump();
+          g.index_rewards_claimed.push_back(id);
+          g.gold+=r.value("reward_gold",0); g.gems+=r.value("reward_gems",0);
+          g.egg_luck_charges+=r.value("reward_luck",0);
+          return respond(true,fmt::format("Index {} espèces : +{} or, +{} gemmes, +{} chance d'œuf",r.value("threshold",0),r.value("reward_gold",0),r.value("reward_gems",0),r.value("reward_luck",0)),now).dump();
+        }
+        return respond(false,"Récompense d'index inconnue",now).dump();
+      }
+      if(op=="egg_luck_buy"){
+        int packs=std::clamp(cmd.value("packs",1),1,5); int cost=3*packs;
+        if(g.gems<cost) return respond(false,fmt::format("Il faut {} gemmes gagnables (quêtes, donjons, index)",cost),now).dump();
+        g.gems-=cost; g.egg_luck_charges+=10*packs;
+        return respond(true,fmt::format("+{} charges de chance d'œuf (total {})",10*packs,g.egg_luck_charges),now).dump();
+      }
+      if(op=="egg_auto_hatch_toggle"){
+        g.egg_auto_hatch=!g.egg_auto_hatch;
+        return respond(true,g.egg_auto_hatch?"Auto-éclosion activée : les œufs achetés révèlent leurs pets tout de suite":"Auto-éclosion désactivée : l'œuf x1 part en nurserie",now).dump();
+      }
+      // egg_shop_buy
+      EggShopInfo storage; const EggShopInfo* shop=find_egg_shop(cmd.value("egg_id",std::string("")),now,storage);
+      if(!shop) return respond(false,"Œuf inconnu dans la boutique",now).dump();
+      EggShopInfo e=*shop;
+      int count=cmd.value("count",1);
+      if(count!=1&&count!=3&&count!=10) return respond(false,"Choisis x1, x3 ou x10",now).dump();
+      if(!egg_shop_unlocked(e)) return respond(false,fmt::format("{} verrouillé : débloque d'abord son ère ou son île",e.name),now).dump();
+      if(deck_power_total()<e.required_deck_power)
+        return respond(false,fmt::format("Monde verrouillé : puissance de deck {}/{} requise (équipe de meilleurs pets)",deck_power_total(),e.required_deck_power),now).dump();
+      int discount_pct=count==10?10:count==3?5:0;
+      int64_t total_gold=e.cost_gold*count*(100-discount_pct)/100;
+      int64_t total_gems=e.cost_gems*count*(100-discount_pct)/100;
+      if((total_gold>=5000||total_gems>0)&&!cmd.value("confirm",false))
+        return respond(false,fmt::format("Confirmation requise : {} x{} = {} or / {} gemmes",e.name,count,total_gold,total_gems),now).dump();
+      if(g.gold<total_gold) return respond(false,fmt::format("Il faut {} or (solde {}). Gagne de l'or avec habitats, combats et quêtes",total_gold,g.gold),now).dump();
+      if(g.gems<total_gems) return respond(false,fmt::format("Il faut {} gemmes gagnables (solde {})",total_gems,g.gems),now).dump();
+      g.gold-=total_gold; g.gems-=total_gems;
+      g.egg_last_results.clear();
+      std::string best_name; int best_rarity=-1;
+      for(int n=0;n<count;++n){
+        bool use_luck=g.egg_luck_charges>0;
+        if(use_luck) g.egg_luck_charges--;
+        auto chances=egg_outcome_chances(e,use_luck);
+        int roll=rng_int(1000),outcome=0,acc=0;
+        for(int i=0;i<6;++i){ acc+=chances[i]; if(roll<acc){outcome=i;break;} outcome=i; }
+        int rarity=std::min(outcome,4); bool secret=outcome==5;
+        auto pool=egg_pool(e,rarity);
+        const Species* sp=pool[size_t(rng_int(int(pool.size())))];
+        bool shiny=rng_int(1000)<10+e.quality+(use_luck?10:0);
+        int size_roll=rng_int(1000); int size_tier=size_roll<2?2:size_roll<27?1:0;
+        int form=(e.limited&&rng_chance(12))?1+rng_int(3):(sp->exclusive&&rng_chance(18)?1+rng_int(3):0);
+        // Pitié : épique+ garanti au 30e, légendaire/secret au 100e sans résultat.
+        if(rarity>=3) g.egg_pity[e.id]=0; else g.egg_pity[e.id]++;
+        if(rarity>=4) g.egg_pity[e.id+":legende"]=0; else g.egg_pity[e.id+":legende"]++;
+        g.eggs_opened++; quest_bump("hatch"); event_bump("hatch",now);
+        int dragon_id=-1;
+        bool instant=g.egg_auto_hatch||count>1;
+        if(instant){
+          Dragon d; d.id=g.next_id++; dragon_id=d.id; d.species=sp->id; d.name=sp->name;
+          d.shiny=shiny; d.size_tier=size_tier; d.form=form; d.island=g.current_island;
+          if(secret) award_title(d,"Secret");
+          if(e.limited&&form>0) award_title(d,"Édition limitée");
+          if(g.habitats[sp->element]>0&&housed_count(sp->element)<habitat_capacity(g.habitats[sp->element])) d.habitat=sp->element;
+          discover_species(sp->id); g.dragons.push_back(d);
+        }else{
+          Egg egg; egg.id=g.next_id++; egg.species=sp->id; egg.shiny=shiny; egg.form=form;
+          egg.size_tier=size_tier; egg.secret=secret; egg.total=egg_seconds(sp); egg.ready_at=now+egg.total;
+          egg.xp_reward=egg_xp_reward_for(sp); g.eggs.push_back(egg);
+        }
+        std::string encoded=egg_result_encode(e.id,sp,shiny,size_tier,secret,now,dragon_id);
+        g.egg_last_results.push_back(encoded); g.egg_history.push_back(encoded);
+        if(rarity>best_rarity){best_rarity=rarity;best_name=sp->name;}
+      }
+      if(g.egg_history.size()>60) g.egg_history.erase(g.egg_history.begin(),g.egg_history.end()-60);
+      gain_player_xp(10*count);
+      return respond(true,fmt::format("{} x{} ouvert{} ! Meilleur pet : {} ({}) — voir l'inventaire deck et l'index",e.name,count,count>1?"s":"",best_name,rarity_name(best_rarity)),now).dump();
     }
     if (op == "import_save") {
       std::string save = cmd.value("save", std::string(""));

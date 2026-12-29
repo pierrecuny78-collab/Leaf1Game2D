@@ -16,11 +16,12 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 if [ "$VARIANT" = release ]; then OPT="-O2"; else OPT="-O0 -g"; fi
 
-# 1. Java -> dex (framework only: Android Canvas + org.json, no AndroidX)
+# 1. Java -> dex (framework only: Android Canvas + OpenGL ES + org.json, no AndroidX)
 mkdir -p "$WORK/classes" "$WORK/dex"
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 -cp "$SDK/platforms/android-35/android.jar" \
   -d "$WORK/classes" \
-  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/MainActivity.java"
+  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/MainActivity.java" \
+  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/LeafGLView.java"
 "$BT/d8" --lib "$SDK/platforms/android-35/android.jar" --min-api 23 --output "$WORK/dex" $(find "$WORK/classes" -name '*.class')
 
 # 2. Resources + binary manifest
@@ -29,7 +30,7 @@ mkdir -p "$WORK/res"
 "$BT/aapt2" link -o "$WORK/base.apk" -I "$SDK/platforms/android-35/android.jar" \
   --manifest "$ROOT/app/src/main/AndroidManifest.xml" \
   --min-sdk-version 23 --target-sdk-version 34 \
-  --version-code 70 --version-name 7.0.0 "$WORK/res.zip"
+  --version-code 80 --version-name 8.0.0 "$WORK/res.zip"
 
 # 3. Native C++ engine (arm64 + armv7, static libc++)
 for ABI in arm64-v8a armeabi-v7a; do

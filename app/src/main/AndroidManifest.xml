@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.leafvibe.leaf1game2d">
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-feature android:glEsVersion="0x00020000" android:required="false" />
     <application
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:label="LeafDragons"

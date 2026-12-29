@@ -1,3 +1,49 @@
+# LeafDragons 8.0.0 — OpenGL, inventaire deck, index, boutique d'œufs (C++ natif, sans Godot)
+
+## Nouveautés 8.0.0 (versionCode 80, sauvegarde schéma 10)
+- **Vrai rendu OpenGL ES 2.0** intégré à l'APK actuelle : `LeafGLView`
+  (`GLSurfaceView`, EGL RGBA8888 translucide, `RENDERMODE_WHEN_DIRTY`),
+  shaders GLSL ES 1.00 procéduraux sans texture ni asset. Créatures SDF
+  2.5D (16 plans corporels, lumière, contour, ombre, aura, particules
+  élémentaires, holo rareté/shiny, silhouette d'index), œufs, portails,
+  fond île parallaxe ciel/eau/nuages, fond boutique d'œufs et animation
+  d'éclosion (tremblement, fissures lumineuses, burst, révélation).
+  Qualités Calme/Équilibré/Élevé bornées (~10/30/60 fps, sprites plafonnés),
+  repli Canvas automatique si OpenGL ou un shader échoue, contexte GL
+  recréé sans crash. Ce n'est pas de la vraie 3D à modèles 3D.
+- **Paysage décompacté** : navigation permanente Royaume / Inventaire /
+  Index / Œufs / Équipe / Îles / Combat / Monde, rail latéral sur les
+  écrans clés, gros boutons tactiles et panneaux larges.
+- **Grand inventaire deck plein écran** : cartes pets animées OpenGL,
+  bordure de rareté, niveau, shiny/géant, type/archétype, élément, ère,
+  multiplicateur, valeur de trade, doublons, équipé/favori/verrouillé ;
+  recherche, filtres, tris, sélection multiple, fiche détail à droite,
+  équiper/déséquiper 6 slots, meilleur deck automatique, fusion des
+  doublons protégée, accès échanges.
+- **Index visible séparé** : bouton permanent, 2 000 espèces et
+  1 000 archétypes, découvert/silhouette, progression par ère (et moteur :
+  élément/type/rareté), récompenses de complétion récupérables, fiche avec
+  source œuf/habitat/évolution.
+- **Boutique d'œufs** (mécanique générique de collection, aucun nom/asset
+  copié) : 17 œufs (8 ères, 8 îles thématiques, 1 événement limité
+  hebdomadaire), prix en or/gemmes gagnables, pets possibles en cartes,
+  chances exactes en pour-mille sommant à 100 % (commun → secret),
+  shiny/géant/méga-géant/variantes limitées, charges de chance gagnables,
+  pitié épique+ au 30e et légendaire/secret au 100e, achats x1/x3/x10
+  remisés, auto-éclosion ou nurserie, animation d'éclosion OpenGL,
+  historique, index mis à jour, mondes verrouillés par puissance de deck,
+  confirmation des gros achats, solde jamais négatif. Aucun argent réel,
+  aucune publicité, aucune loot box payante.
+- **Multiplicateurs de deck réels** : les 6 pets équipés augmentent
+  l'or (habitats et combats), les gemmes, l'XP joueur et la puissance de
+  combat, bornés ; rareté, niveau, étoiles, rang, grade, shiny, taille,
+  forme et lien comptent.
+- **Sauvegarde schéma 10** : migration 9 -> 10 sans perte testée ; les
+  anciens dragons deviennent les pets de l'inventaire, un deck initial est
+  équipé automatiquement si aucun deck n'existait. LeafStudio2D intact.
+  Installer par-dessus la 7.0.0, sans désinstaller ; le Samsung de Pierre
+  reste le juge final, notamment pour la compilation des shaders GL.
+
 # LeafDragons 7.0.0 — âges, royaumes, 1 000 archétypes (C++ natif, sans Godot)
 
 ## Nouveautés 7.0.0 (versionCode 70, sauvegarde schéma 9)
