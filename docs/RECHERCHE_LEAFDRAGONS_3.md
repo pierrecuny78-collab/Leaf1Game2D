@@ -1,4 +1,4 @@
-# LeafDragons 3.0 — recherche et principes appliqués
+# LeafDragons 5.0 — recherche et principes appliqués (fichier historique 3.0, contenu renommé 5.0)
 
 Recherche du 29 décembre 2026. Mécaniques génériques seulement : aucun nom,
 personnage, texte, image, son ou interface copié depuis les jeux cités.
@@ -65,7 +65,7 @@ exportable et progression jamais retirée pour absence.
 ## Titres attrayants
 
 Précision de Pierre : « exclusif » signifie pour lui un titre attrayant, et il
-faut tous les mots de ce type, pas uniquement « exclusif ». La 3.0 contient
+faut tous les mots de ce type, pas uniquement « exclusif ». La 3.0 (toujours présente en 5.0) contient
 donc un catalogue de titres cumulables en 5 familles (Prestige, Source,
 Forme, Rôle, Personnalité), visibles dans l'index, les cartes, la fiche, les
 combats, les échanges et les îles, avec source, disponibilité, effet chiffré,
@@ -93,3 +93,38 @@ probabilités décomposées base + bonus = chance finale plafonnée, résultats
 succès/partiel/instable/reste sommant à 100 %, shiny/forme X-Y-Z, objets pour
 sécuriser ou muter, pitié +8 % par échec et garantie après 5 échecs, échec
 sans perte du dragon ni des titres, historique des tentatives.
+
+## LeafDragons 5.0 — plans corporels, îles thématiques, tours, reproduction transparente
+
+Demandes de Pierre (29 décembre 2026, images d'inspiration) : plans
+corporels variés (wyverne bipède, quadrupède à crocs, carapacé crabe,
+scorpion, serpent, tortue, oiseau, insecte, léviathan, golem, félin ailé),
+bestiaire par familles et variantes avec œufs à motifs, îles flottantes
+thématiques multiples, tours gardiennes par élément, et reproduction avec
+aperçu des résultats possibles avant de lancer.
+
+Principes appliqués, mécaniques génériques seulement (aucun nom, dessin,
+asset ou interface copié des jeux cités plus haut) :
+
+- **Transparence des probabilités** : l'aperçu de reproduction affiche
+  chaque résultat et son pourcentage, total exactement 100 %, et le tirage
+  réel utilise ces mêmes pourcentages. Même règle que l'arbre
+  d'évolutions 3.0 : pas de probabilité cachée.
+- **Familles honnêtes** : 250 familles de 4 variantes (Base, Élémentaire,
+  Rare, Secrète) déterministes ; le compteur dit ce qui existe vraiment,
+  sans gonfler (1 000 espèces = 250 x 4, 12 plans, 12 motifs d'œuf).
+- **Bonus lisibles et réels** : île thématique courante = revenus habitats
+  et XP joueur chiffrés ; tour gardienne = revenus de l'élément, défense
+  du gardien, récompenses d'événements. Chaque bonus affiché est appliqué
+  dans le moteur et couvert par un test.
+- **Aucune perte** : migration schéma 6 -> 7 sans perte, fonds insuffisants
+  refusés sans rien prélever, aperçu de reproduction sans consommation,
+  un dragon ne garde qu'une tour (déplacement explicite, pas de doublon).
+- **Anti-dark-patterns** : déblocages en or du jeu seulement, aucun achat
+  réel, aucun compte à rebours payant, personnages toujours simulés et
+  annoncés comme tels.
+
+Sources complémentaires vérifiées le 29 décembre 2026 pour la 5.0 :
+- Dragon City, îles flottantes, habitats, tours gardiennes et reproduction : https://play.google.com/store/apps/details?id=es.socialpoint.DragonCity ; https://dragoncity.fandom.com/wiki/Towers ; https://dragoncity.fandom.com/wiki/Breeding/Facts
+- Monster Hunter Stories, œufs à motifs/couleurs par créature, fragments et genres : https://game.capcom.com/manual/MHST_Multi/en/switch/page/8/1 ; https://www.thegamer.com/monster-hunter-stories-monstie-egg-all-eggs-nest-locations/
+- My Digital World, description publique limitée à croissance/évolution libre et liens ; aucun principe précis ni asset repris : https://www.similarweb.com/fr/app/google/com.mdw.hkgame/

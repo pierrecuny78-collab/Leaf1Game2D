@@ -1,3 +1,52 @@
+# LeafDragons 5.0.0 — plans corporels, familles, îles thématiques, tours gardiennes (C++ natif, sans Godot)
+
+## Nouveautés 5.0.0 (versionCode 50, sauvegarde schéma 7)
+- **12 plans corporels** dans le catalogue (`body_plan`, `body_plan_name`) :
+  Dragon classique, Wyverne bipède, Quadrupède à crocs, Carapacé crabe,
+  Scorpion, Serpent, Tortue, Oiseau, Insecte, Léviathan, Golem, Félin ailé.
+  Le plan reprend la morphologie `body` existante : aucun id, nom ni stat
+  d'espèce ne change, les sauvegardes restent compatibles.
+- **250 familles x 4 variantes** (`family_id`, `family_name`, `variant`,
+  `variant_name` : Base, Élémentaire, Rare, Secrète), déterministes selon
+  l'index du catalogue (famille = index/4, variante = index%4). Chaque
+  espèce a aussi un **motif d'œuf** (`egg_pattern` 0–11, `egg_motif` :
+  Taches, Rayures, Écailles, Flammes, Vagues, Feuilles, Étoiles, Cristaux,
+  Spirales, Lunaires, Runes, Arc-en-ciel). Compteurs honnêtes :
+  `body_plans=12`, `families=250`, `variants=4`.
+- **8 îles thématiques flottantes** (`themed_islands`) : Prairie
+  arc-en-ciel (débloquée), Glace, Lave, Désert, Ombre, Cristal, Forêt
+  rivière, Centrale. Commandes `island_unlock`, `island_travel`,
+  `island_upgrade` (niveau max 10, fonds insuffisants refusés sans perte).
+  Bonus réel de l'île courante : +5 % à +25 % de revenus des habitats et
+  0 % à +20 % d'XP joueur selon le thème, +2 % revenus / +1 % XP par
+  niveau d'île. `cost` = prix de déblocage si verrouillée, sinon prix
+  d'amélioration (`unlock_cost`/`upgrade_cost` aussi fournis).
+- **10 tours gardiennes** (`guardian_towers`, une par élément) :
+  `tower_assign` (dragon compatible élément principal ou secondaire, un
+  dragon = une seule tour, l'ancien occupant est libéré), `tower_unassign`,
+  `tower_upgrade` (niveau max 10). Bonus réels avec un gardien assigné :
+  +5 % à +23 % de revenus de l'habitat de l'élément, +5 à +32 de défense
+  du gardien en bataille (et puissance), +1 % à +10 % de récompenses
+  d'événements par tour (plafond total 50 %).
+- **Reproduction transparente** : `breed_preview {a,b}` ne consomme rien et
+  ne lance rien ; `state.breed_preview` liste les résultats possibles
+  (espèces des parents, hybride des éléments, variante de famille, variante
+  rare, variante secrète) avec rareté, éléments, plan corporel, variante,
+  motif d'œuf, incubation et **pourcentages sommant exactement à 100**,
+  plus incubation et XP moyennes pondérées. `breed_start` tire l'espèce
+  selon ces mêmes pourcentages ; l'œuf (`egg_pattern`, `variant_name`,
+  `xp_reward`) donne à l'éclosion 20 XP + `xp_reward` XP joueur, affichés
+  dans le message d'éclosion. `breed_claim`/`egg_hatch`/`hatch_place`
+  inchangés dans leur usage.
+- Sauvegarde **schéma 7** : migration 1.0 (schéma 3) à 4.0 (schéma 6)
+  testée sans perte ; champs absents = prairie débloquée, tours vides
+  niveau 1, assignations invalides ignorées sans rien perdre d'autre.
+  Déblocages/niveaux/île courante et tours/gardiens persistés.
+- Inspirations mécaniques seulement (plans corporels, îles thématiques,
+  tours, aperçu de reproduction) : aucun nom, dessin ou asset copié.
+  Hors ligne, aucun achat réel, aucun faux multijoueur. Le test sur le
+  Samsung de Pierre reste le juge final.
+
 # LeafDragons 4.0.0 — dragons esthétiques, île-habitats, personnages vivants (C++ natif, sans Godot)
 
 ## Nouveautés 4.0.0 (versionCode 40, sauvegarde schéma 6)

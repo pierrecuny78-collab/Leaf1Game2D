@@ -164,7 +164,7 @@ TEST_CASE("catalogue 1000 espèces distinctes et migration 1.0") {
   REQUIRE(st["dragons"][0]["stars"]==0);
   REQUIRE(st["islands"][0]["owned"]==true);
   REQUIRE(st["counters"]["species"]==1000);
-  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":6")!=std::string::npos);
+  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":7")!=std::string::npos);
   reset_game(); REQUIRE(import_save(exported));
   REQUIRE(cmd("state",1500)["state"]["dragons"][0]["name"]=="Mon Solefyr");
 }
@@ -225,7 +225,7 @@ TEST_CASE("donjon tournoi guilde événement bots") {
 TEST_CASE("LeafDragons 3.0 donjon bug UI nombre et texte, archipel intérieurs événements") {
   reset_game(); cmd("new_game",300000); cmd("tick",300000+8*3600);
   auto st=cmd("state",330000)["state"];
-  REQUIRE(st["counters"]["version"]=="4.0.0");
+  REQUIRE(st["counters"]["version"]=="5.0.0");
   REQUIRE(st["events"].size()==3);
   REQUIRE(st["archipelago"]["nodes"].size()==25);
   REQUIRE(st["decor_catalog"].size()>=26);
@@ -308,7 +308,7 @@ TEST_CASE("LeafDragons 3.0 bots marché échanges stratégie titres attrayants")
   bool shinyTitle=false,formTitle=false;
   for(auto& t:migrated["dragons"][0]["titles"]){ if(t["label"]=="Shiny")shinyTitle=true; if(t["label"]=="Forme X")formTitle=true; }
   REQUIRE(shinyTitle); REQUIRE(formTitle);
-  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":6")!=std::string::npos);
+  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":7")!=std::string::npos);
   reset_game(); REQUIRE(import_save(exported));
   REQUIRE(cmd("state",446001)["state"]["dragons"][0]["titles"].size()==migrated["dragons"][0]["titles"].size());
 }
@@ -352,7 +352,7 @@ TEST_CASE("LeafDragons 3.0 arbre évolutions chances pitié garantie sans perte"
 TEST_CASE("LeafDragons 4.0 île habitats boutique personnalisation personnages") {
   reset_game(); cmd("new_game",600000);
   auto st=cmd("state",600000)["state"];
-  REQUIRE(st["counters"]["version"]=="4.0.0");
+  REQUIRE(st["counters"]["version"]=="5.0.0");
   REQUIRE(st["shop"].size()>=30);
   std::set<std::string> cats; for(auto& it:st["shop"]) cats.insert(it["category"]);
   REQUIRE(cats.size()==6);
@@ -389,7 +389,7 @@ TEST_CASE("LeafDragons 4.0 île habitats boutique personnalisation personnages")
   std::string rich=R"({"schema":5,"profile":"Pierre","gold":99999,"food":99999,"gems":99,"player_level":20,"dragons":[{"id":3,"species":"feu_5","name":"Braise","level":20,"stage":2,"habitat":0,"custom3":4,"material1":8,"anim_pose":3},{"id":4,"species":"eau_2","name":"Onde","level":5,"stage":1,"habitat":-1},{"id":5,"species":"nature_0","name":"Pousse","level":5,"stage":1,"habitat":2},{"id":6,"species":"feu_0","name":"Flammèche","level":2,"stage":0,"habitat":-1}],"eggs":[{"id":8,"species":"eau_2","ready_at":1000,"total":60}],"habitats":[2,1,1,0,0,0,0,0,0,0],"next_id":9,"tutorial_done":true})";
   REQUIRE(import_save(rich));
   st=cmd("state",700000)["state"];
-  REQUIRE(st["dragons"][0]["custom3"]==4); // schema5 -> 6 defaults + kept fields
+  REQUIRE(st["dragons"][0]["custom3"]==4); // schema5 -> 7 defaults + kept fields
   REQUIRE(cmd("house",700001,{{"dragon_id",3},{"element",1}})["ok"]==false); // feu in eau incompatible
   REQUIRE(cmd("house",700002,{{"dragon_id",4},{"element",1}})["ok"]==true);
   // Hatch -> choose habitat atomically; incompatible refused without losing egg
@@ -450,11 +450,156 @@ TEST_CASE("LeafDragons 4.0 île habitats boutique personnalisation personnages")
   // Sell unprotected dragon with confirm
   auto sold=cmd("sell_dragon",701070,{{"dragon_id",6},{"confirm",true}});
   REQUIRE(sold["ok"]==true);
-  // Schema 6 export/import round trip keeps customization + wishlist
+  // Schema 7 export/import round trip keeps customization + wishlist
   std::string exported=export_save();
-  REQUIRE(exported.find("\"schema\":6")!=std::string::npos);
+  REQUIRE(exported.find("\"schema\":7")!=std::string::npos);
   reset_game(); REQUIRE(import_save(exported));
   st=cmd("state",701080)["state"];
   REQUIRE(st["dragons"][0]["custom3"]==4);
-  REQUIRE(st["counters"]["version"]=="4.0.0");
+  REQUIRE(st["counters"]["version"]=="5.0.0");
+}
+
+TEST_CASE("LeafDragons 5.0 plans corporels familles variantes motifs d'œuf") {
+  reset_game(); auto r=cmd("new_game",800000); auto cat=r["state"]["catalog"];
+  REQUIRE(r["state"]["counters"]["version"]=="5.0.0");
+  REQUIRE(r["state"]["counters"]["body_plans"]==12);
+  REQUIRE(r["state"]["counters"]["families"]==250);
+  REQUIRE(r["state"]["counters"]["variants"]==4);
+  std::set<int> plans, families, variants, patterns;
+  std::set<std::string> plan_names, family_names, variant_names, motifs;
+  std::map<int,std::set<int>> family_variants;
+  for(auto& sp:cat){
+    plans.insert(sp["body_plan"].get<int>()); plan_names.insert(sp["body_plan_name"]);
+    families.insert(sp["family_id"].get<int>()); family_names.insert(sp["family_name"]);
+    variants.insert(sp["variant"].get<int>()); variant_names.insert(sp["variant_name"]);
+    patterns.insert(sp["egg_pattern"].get<int>()); motifs.insert(sp["egg_motif"]);
+    family_variants[sp["family_id"].get<int>()].insert(sp["variant"].get<int>());
+    REQUIRE(sp["body_plan"]==sp["body"]);  // plan = morphologie existante, rien renommé
+  }
+  REQUIRE(plans.size()==12); REQUIRE(plan_names.size()==12);
+  REQUIRE(plan_names.count("Wyverne bipède")); REQUIRE(plan_names.count("Carapacé crabe"));
+  REQUIRE(plan_names.count("Scorpion")); REQUIRE(plan_names.count("Félin ailé"));
+  REQUIRE(families.size()==250); REQUIRE(family_names.size()==250);
+  REQUIRE(variants.size()==4); REQUIRE(variant_names.size()==4);
+  REQUIRE(variant_names.count("Base")); REQUIRE(variant_names.count("Secrète"));
+  REQUIRE(patterns.size()==12); REQUIRE(motifs.size()==12);
+  for(auto& kv:family_variants) REQUIRE(kv.second.size()==4);  // 250 familles x 4 variantes
+}
+
+TEST_CASE("LeafDragons 5.0 breed_preview somme 100 sans mutation, œuf et XP éclosion") {
+  reset_game(); cmd("new_game",810000);
+  auto before=cmd("state",810000)["state"];
+  int a=before["dragons"][0]["id"], b=before["dragons"][1]["id"];
+  auto preview=cmd("breed_preview",810000,{{"a",a},{"b",b}});
+  REQUIRE(preview["ok"]==true);
+  auto bp=preview["state"]["breed_preview"];
+  REQUIRE(bp["a"]==a); REQUIRE(bp["b"]==b);
+  REQUIRE(bp["outcomes"].size()>=5);
+  int sum=0;
+  for(auto& o:bp["outcomes"]){
+    sum+=o["percent"].get<int>();
+    REQUIRE(o["percent"].get<int>()>=1);
+    REQUIRE(o["species"].is_string()); REQUIRE(o["name"].is_string());
+    REQUIRE(o["rarity_name"].is_string()); REQUIRE(o["body_plan_name"].is_string());
+    REQUIRE(o["variant_name"].is_string()); REQUIRE(o["egg_seconds"].get<int>()>0);
+    REQUIRE(o["egg_pattern"].get<int>()>=0); REQUIRE(o["egg_pattern"].get<int>()<=11);
+  }
+  REQUIRE(sum==100); REQUIRE(bp["total_percent"]==100);
+  REQUIRE(bp["incubation_seconds"].get<int>()>0); REQUIRE(bp["xp_reward"].get<int>()>0);
+  // Aucune mutation : ressources, dragons, œufs, reproduction non lancée.
+  auto after=preview["state"];
+  REQUIRE(after["gold"]==before["gold"]); REQUIRE(after["food"]==before["food"]);
+  REQUIRE(after["gems"]==before["gems"]); REQUIRE(after["dragons"].size()==before["dragons"].size());
+  REQUIRE(after["eggs"].size()==before["eggs"].size()); REQUIRE(after["breed"]["a"]==-1);
+  REQUIRE(cmd("breed_preview",810000,{{"a",a},{"b",a}})["ok"]==false);
+  // Vrai cycle avec les mêmes chances : adultes importés (schéma 6), œuf + XP.
+  std::string adults=R"({"schema":6,"profile":"Pierre","gold":9999,"food":9999,"gems":9,"player_level":10,"player_xp":0,"dragons":[{"id":3,"species":"feu_5","name":"Braise","level":20,"stage":2,"habitat":0},{"id":4,"species":"eau_2","name":"Onde","level":18,"stage":2,"habitat":1}],"eggs":[{"id":8,"species":"feu_5","ready_at":1000,"total":60}],"habitats":[2,1,0,0,0,0,0,0,0,0],"next_id":9,"tutorial_done":true})";
+  REQUIRE(import_save(adults));
+  auto egg_state=cmd("state",820000)["state"];
+  REQUIRE(egg_state["eggs"][0]["egg_pattern"].get<int>()>=0);
+  REQUIRE(egg_state["eggs"][0]["variant_name"].is_string());
+  REQUIRE(egg_state["eggs"][0]["xp_reward"].get<int>()>0);
+  int xp_before=egg_state["player_xp"].get<int>(), lvl_before=egg_state["player_level"].get<int>();
+  auto hatched=cmd("egg_hatch",820001,{{"egg_id",8}});
+  REQUIRE(hatched["ok"]==true);
+  REQUIRE(hatched["msg"].get<std::string>().find("XP joueur")!=std::string::npos);
+  REQUIRE((hatched["state"]["player_level"].get<int>()>lvl_before ||
+           hatched["state"]["player_xp"].get<int>()>xp_before));
+  REQUIRE(cmd("breed_preview",820002,{{"a",3},{"b",4}})["state"]["breed_preview"]["total_percent"]==100);
+  REQUIRE(cmd("breed_start",820003,{{"a",3},{"b",4}})["ok"]==true);
+  auto claimed=cmd("breed_claim",820003+91);
+  REQUIRE(claimed["ok"]==true);
+  REQUIRE(claimed["state"]["eggs"].size()==1);
+  REQUIRE(claimed["state"]["eggs"][0]["xp_reward"].get<int>()>0);
+  REQUIRE(claimed["state"]["eggs"][0]["egg_motif"].is_string());
+}
+
+TEST_CASE("LeafDragons 5.0 îles thématiques tours gardiennes migration schéma 6 vers 7") {
+  // Fixture schéma 6 exacte (4.0) : aucun champ 5.0, rien ne doit être perdu.
+  std::string save6=R"({"schema":6,"profile":"Pierre","gold":99999,"food":9999,"gems":42,"player_level":15,"dragons":[{"id":3,"species":"feu_5","name":"Braise","level":20,"stage":2,"habitat":0,"custom3":4},{"id":4,"species":"eau_2","name":"Onde","level":18,"stage":2,"habitat":1},{"id":5,"species":"nature_0","name":"Pousse","level":10,"stage":1,"habitat":2}],"eggs":[{"id":8,"species":"eau_2","ready_at":900000,"total":60}],"habitats":[2,1,1,0,0,0,0,0,0,0],"next_id":9,"tutorial_done":true})";
+  reset_game(); REQUIRE(import_save(save6));
+  auto st=cmd("state",830000)["state"];
+  REQUIRE(st["gold"]==99999); REQUIRE(st["gems"]==42);
+  REQUIRE(st["dragons"][0]["name"]=="Braise"); REQUIRE(st["dragons"][0]["custom3"]==4);
+  REQUIRE(st["themed_islands"].size()==8); REQUIRE(st["guardian_towers"].size()==10);
+  REQUIRE(st["counters"]["themed_islands"]==8); REQUIRE(st["counters"]["guardian_towers"]==10);
+  REQUIRE(st["themed_islands"][0]["unlocked"]==true); REQUIRE(st["themed_islands"][0]["current"]==true);
+  REQUIRE(st["themed_islands"][1]["unlocked"]==false); REQUIRE(st["themed_islands"][7]["theme_name"]=="Centrale");
+  int income_before=st["habitats"][0]["income_per_min"].get<int>();
+  int power_before=st["dragons"][0]["power"].get<int>();
+  // Voyage verrouillé refusé, déblocage + voyage + amélioration réels.
+  REQUIRE(cmd("island_travel",830001,{{"island_id",1}})["ok"]==false);
+  REQUIRE(cmd("island_upgrade",830001,{{"island_id",1}})["ok"]==false);
+  REQUIRE(cmd("island_unlock",830002,{{"island_id",1}})["ok"]==true);
+  REQUIRE(cmd("island_unlock",830003,{{"island_id",1}})["ok"]==false);
+  REQUIRE(cmd("island_travel",830004,{{"island_id",1}})["ok"]==true);
+  REQUIRE(cmd("island_upgrade",830005,{{"island_id",1}})["ok"]==true);
+  st=cmd("state",830006)["state"];
+  REQUIRE(st["current_themed_island"]==1);
+  REQUIRE(st["themed_islands"][1]["level"]==2);
+  REQUIRE(st["themed_islands"][1]["bonus_income_pct"].get<int>()>st["themed_islands"][0]["bonus_income_pct"].get<int>());
+  // Tour : incompatible refusée, compatible assignée, bonus revenus + puissance.
+  REQUIRE(cmd("tower_assign",830010,{{"element",0},{"dragon_id",4}})["ok"]==false);  // eau en tour feu
+  REQUIRE(cmd("tower_assign",830011,{{"element",0},{"dragon_id",3}})["ok"]==true);
+  st=cmd("state",830012)["state"];
+  REQUIRE(st["guardian_towers"][0]["dragon_id"]==3);
+  REQUIRE(st["guardian_towers"][0]["bonus_income_pct"].get<int>()>0);
+  REQUIRE(st["guardian_towers"][0]["bonus_defense"].get<int>()>0);
+  REQUIRE(st["guardian_towers"][0]["bonus_event_pct"].get<int>()>0);
+  REQUIRE(st["habitats"][0]["income_per_min"].get<int>()>income_before);
+  REQUIRE(st["dragons"][0]["power"].get<int>()>power_before);
+  REQUIRE(st["dragons"][0]["tower_element"]==0);
+  // Unicité : feu_5 est aussi compatible ombre (élément2=7), il change de tour.
+  REQUIRE(cmd("tower_assign",830013,{{"element",7},{"dragon_id",3}})["ok"]==true);
+  st=cmd("state",830014)["state"];
+  REQUIRE(st["guardian_towers"][0]["dragon_id"]==-1);
+  REQUIRE(st["guardian_towers"][7]["dragon_id"]==3);
+  int bonus_before=st["guardian_towers"][7]["bonus_income_pct"].get<int>();
+  REQUIRE(cmd("tower_upgrade",830015,{{"element",7}})["ok"]==true);
+  st=cmd("state",830016)["state"];
+  REQUIRE(st["guardian_towers"][7]["level"]==2);
+  REQUIRE(st["guardian_towers"][7]["bonus_income_pct"].get<int>()>bonus_before);
+  REQUIRE(cmd("tower_unassign",830017,{{"element",7}})["ok"]==true);
+  REQUIRE(cmd("tower_unassign",830018,{{"element",7}})["ok"]==false);
+  REQUIRE(cmd("tower_assign",830019,{{"element",0},{"dragon_id",3}})["ok"]==true);
+  // Fonds insuffisants : déblocage, amélioration île et tour refusés sans perte.
+  std::string poor=R"({"schema":6,"profile":"Pierre","gold":10,"food":10,"gems":0,"player_level":5,"dragons":[{"id":3,"species":"feu_5","name":"Braise","level":20,"stage":2,"habitat":0}],"habitats":[1,0,0,0,0,0,0,0,0,0],"next_id":4,"tutorial_done":true})";
+  REQUIRE(import_save(poor));
+  REQUIRE(cmd("island_unlock",840000,{{"island_id",1}})["ok"]==false);
+  REQUIRE(cmd("island_upgrade",840000,{{"island_id",0}})["ok"]==false);
+  REQUIRE(cmd("tower_upgrade",840000,{{"element",0}})["ok"]==false);
+  REQUIRE(cmd("state",840000)["state"]["gold"]==10);
+  // Export schéma 7 + réimport : îles/tours persistées.
+  REQUIRE(import_save(save6));
+  cmd("island_unlock",850000,{{"island_id",2}}); cmd("island_travel",850001,{{"island_id",2}});
+  cmd("island_upgrade",850002,{{"island_id",2}});
+  cmd("tower_assign",850003,{{"element",1},{"dragon_id",4}}); cmd("tower_upgrade",850004,{{"element",1}});
+  std::string exported=export_save();
+  REQUIRE(exported.find("\"schema\":7")!=std::string::npos);
+  reset_game(); REQUIRE(import_save(exported));
+  st=cmd("state",850010)["state"];
+  REQUIRE(st["current_themed_island"]==2);
+  REQUIRE(st["themed_islands"][2]["unlocked"]==true); REQUIRE(st["themed_islands"][2]["level"]==2);
+  REQUIRE(st["guardian_towers"][1]["dragon_id"]==4); REQUIRE(st["guardian_towers"][1]["level"]==2);
+  REQUIRE(st["dragons"][0]["name"]=="Braise");
 }
