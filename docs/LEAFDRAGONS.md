@@ -1,4 +1,4 @@
-# LeafDragons 2.0.0 — royaume de dragons mastoc (C++ natif, sans Godot)
+# LeafDragons 3.0.0 — monde vivant stratégique (C++ natif, sans Godot)
 
 Jeu original inspiré des mécaniques générales des jeux de dragons
 (collection, reproduction, habitats, îles, combats). Aucun nom, dessin,
@@ -71,3 +71,43 @@ autre jeu.
 Installer l'APK **par-dessus** la 1.0.0, sans désinstaller, pour garder
 la progression et la sauvegarde exportée. Si Android refuse pour la
 signature, s'arrêter et envoyer une capture.
+
+## LeafDragons 3.0.0 — monde vivant stratégique
+
+- **Donjon corrigé** : la 2.0 envoyait `dungeon_id` en nombre alors que le
+  moteur exigeait un texte ; les deux formes sont acceptées, alias
+  `dungeon_enter`, entrée visible Royaume/Combat/Îles/Monde, 8 donjons,
+  étage suivant après victoire, aucun verrou opaque.
+- **Vue archipel/île** : balayage au doigt, pincement/zoom, mini-carte,
+  recentrer, grille de placement, retour joystick. Archipel procédural par
+  coordonnées sans fin pratique : voyage, découverte, îles sauvages,
+  dresseurs simulés, donjons, événements, marchés, guildes, ressources.
+- **Intérieurs partout** : 26 décors/bâtiments fonctionnels enterables,
+  pièces, PNJ simulé, hasard seedé, coffres, mini-jeux/ateliers, secrets.
+- **Événements** : 16 types, toujours 3 actifs (quotidien, hebdomadaire,
+  saison), étapes, récompenses et œufs à titres, prochain événement affiché,
+  rappels dans le jeu optionnels, aucun contenu définitivement perdu.
+- **Dresseurs simulés honnêtes** : 24 bots + toi au classement, personnalités,
+  niveaux/progression, îles, équipes, collections, guildes, visibles sur les
+  îles, discussion, visite, cadeau, défi, rivalités.
+- **Marché/échanges** : 12 offres fluctuantes, achat, contre-offre, enchères,
+  vente d'inventaire, échange de dragons titrés protégé (favori/compagnon
+  refusés, valeur déséquilibrée refusée), historique, anti-duplication.
+- **Titres attrayants** : catalogue cumulable en 5 familles (Prestige, Source,
+  Forme, Rôle, Personnalité), guide 👑, filtres index, badges cartes/fiche/
+  combat/échanges/îles, source/disponibilité/effet chiffré, valeur d'échange
+  et désir des bots. « Exclusif » n'est qu'un titre parmi les autres.
+- **Stratégie/stats** : niveau/XP, force, endurance, défense, vitesse, spécial,
+  précision, esquive, critique, chance, charme, élément, terrain, météo,
+  rôles, formation/positions, cartes tactiques, énergie, combos, statuts,
+  analyse d'équipe, entraînement, équipements, runes, talents, évolution,
+  fusion, rang, grade, shiny, formes X/Y/Z.
+- **Graphismes** : ombres, contours, dégradés, écailles, ailes, respiration,
+  particules, météo/jour-nuit/saison, biomes, eau, végétation, bâtiments et
+  monstres distincts, mode qualité/calme.
+- **Sauvegarde schéma 5** : migration 1.0 (schéma 3) et 2.0 (schéma 4)
+  testée sans perte, export/import, profils, import invalide sans écrasement.
+- Recherche sourcée : `docs/RECHERCHE_LEAFDRAGONS_3.md`.
+- Limites honnêtes : bots/marché/guilde simulés hors ligne (aucun vrai
+  multijoueur), archipel procédural régénéré par coordonnées (pas un monde
+  infini stocké), espèces/titres générés déterministes.
