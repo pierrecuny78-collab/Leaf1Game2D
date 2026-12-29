@@ -11,6 +11,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -38,7 +39,10 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Deque;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -78,16 +82,20 @@ public class MainActivity extends Activity {
             SCR_INTERIOR = 11, SCR_TITLES = 12, SCR_EVOLUTION = 13,
             SCR_SHOP = 14, SCR_CUSTOMIZE = 15, SCR_THEMED = 16, SCR_TOWERS = 17,
             SCR_STRUCTURES = 18, SCR_TRADE = 19, SCR_EVO_INDEX = 20, SCR_AGES = 21,
-            SCR_INVENTORY = 22, SCR_EGGS = 23, SCR_TEAM = 24; // 8.0 inventaire/index/œufs/équipe
-    private static final String[] NAV = {"🏰 Royaume", "🎒 Inventaire", "📖 Index",
+            SCR_INVENTORY = 22, SCR_EGGS = 23, SCR_TEAM = 24, SCR_MENU = 25; // 9.0 main menu
+    private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🎒 Inventaire", "📖 Index",
             "🥚 Œufs", "🃏 Équipe", "🏝️ Îles", "⚔️ Combat", "🌍 Monde"};
-    private static final int[] NAV_SCREENS = {SCR_KINGDOM, SCR_INVENTORY, SCR_INDEX,
+    private static final int[] NAV_SCREENS = {SCR_MENU, SCR_KINGDOM, SCR_INVENTORY, SCR_INDEX,
             SCR_EGGS, SCR_TEAM, SCR_ISLANDS, SCR_BATTLE, SCR_WORLD};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
             "tour", "nid", "portail_decor", "cristal", "ruine", "phare"};
 
     private JSONObject state;
-    private int screen = SCR_KINGDOM;
+    private int screen = SCR_MENU;
+    private final Deque<Integer> navHistory = new ArrayDeque<>();
+    private final Deque<Integer> navForward = new ArrayDeque<>();
+    private int lastScreen = SCR_MENU;
+    private boolean suppressHistory = false;
     private float scroll = 0;
     private int selectedDragon = -1;
     private int breedA = -1, breedB = -1;
@@ -168,11 +176,13 @@ public class MainActivity extends Activity {
         loadProfile();
         view = new GameView(this);
         FrameLayout root = new FrameLayout(this);
-        root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        // 9.0 couches strictes : OpenGL DERRIÈRE (fond seulement), Canvas devant
+        // (île, structures, créatures, effets, UI). Jamais d'overlay GL sur l'UI.
         try {
             glView = new LeafGLView(this);
             root.addView(glView, new FrameLayout.LayoutParams(-1, -1));
         } catch (Throwable ignored) { glView = null; } // repli Canvas si OpenGL indisponible
+        root.addView(view, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         handler.postDelayed(new Runnable() {
             @Override public void run() {
@@ -292,11 +302,47 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    private String screenName(int scr) {
+        switch (scr) {
+            case SCR_MENU: return "Menu"; case SCR_KINGDOM: return "Royaume";
+            case SCR_DRAGONS: return "Dragons"; case SCR_INDEX: return "Index";
+            case SCR_ISLANDS: return "Îles"; case SCR_EXPLORE: return "Explorer";
+            case SCR_BATTLE: return "Combat"; case SCR_ADVENTURE: return "Aventure";
+            case SCR_MORE: return "Réglages"; case SCR_BREED: return "Élevage";
+            case SCR_ARCHIPEL: return "Archipel"; case SCR_WORLD: return "Monde";
+            case SCR_INTERIOR: return "Intérieur"; case SCR_TITLES: return "Titres";
+            case SCR_EVOLUTION: return "Évolution"; case SCR_SHOP: return "Boutique";
+            case SCR_CUSTOMIZE: return "Personnaliser"; case SCR_THEMED: return "Îles thématiques";
+            case SCR_TOWERS: return "Tours"; case SCR_STRUCTURES: return "Structures";
+            case SCR_TRADE: return "Trade"; case SCR_EVO_INDEX: return "Évolutions";
+            case SCR_AGES: return "Âges"; case SCR_INVENTORY: return "Inventaire";
+            case SCR_EGGS: return "Œufs"; case SCR_TEAM: return "Équipe";
+            default: return "LeafDragons";
+        }
+    }
+    private boolean navigateBack() {
+        if (navHistory.isEmpty()) return false;
+        suppressHistory = true;
+        navForward.push(screen);
+        screen = navHistory.pop(); scroll = 0;
+        if (view != null) view.invalidate();
+        return true;
+    }
+    private boolean navigateForward() {
+        if (navForward.isEmpty()) return false;
+        suppressHistory = true;
+        navHistory.push(screen);
+        screen = navForward.pop(); scroll = 0;
+        if (view != null) view.invalidate();
+        return true;
+    }
     @Override public void onBackPressed() {
-        // Retour 7.0 : revenir au royaume au lieu de quitter depuis un écran interne.
+        // 9.0 : chemin revenir/repasser. Retour = écran précédent, puis menu, puis quitter.
         if (System.currentTimeMillis() < transitionUntil) return;
-        if (screen != SCR_KINGDOM) {
-            goScreen(SCR_KINGDOM, "Retour au royaume", "Ton île et tes dragons t'attendent…", "🏰");
+        if (navigateBack()) return;
+        if (screen != SCR_MENU) {
+            screen = SCR_MENU; scroll = 0;
+            if (view != null) view.invalidate();
         } else super.onBackPressed();
     }
 
@@ -556,55 +602,37 @@ public class MainActivity extends Activity {
         private float contentHeight = 0;
         private float buttonScrollOffset = 0;
         private final List<LeafGLView.Sprite> glSprites = new ArrayList<>();
-        private void registerGLCreature(float cx, float cy, float size, JSONObject species, int stage, JSONObject dragon) {
-            if (!glEnabled() || glView == null || species == null || size < 3.2f) return;
-            if (glSprites.size() >= 160) return;
-            boolean silhouette = dragon == null && species.has("discovered") && !species.optBoolean("discovered");
-            LeafGLView.Sprite sp = new LeafGLView.Sprite(
-                    ox() + cx * u(), (cy - buttonScrollOffset) * u(), size * 2.15f * u(),
-                    0, species.optInt("seed", 1), species.optInt("element"), species.optInt("rarity"),
-                    bodyPlanOf(species), stage,
-                    dragon != null && dragon.optBoolean("shiny"),
-                    dragon != null && dragon.optInt("size_tier") > 0, silhouette);
-            glSprites.add(sp);
-        }
-        private void registerGLEgg(float cx, float cy, float size, int element, int rarity, int seed) {
-            if (!glEnabled() || glView == null || glSprites.size() >= 160) return;
-            glSprites.add(new LeafGLView.Sprite(ox() + cx * u(), (cy - buttonScrollOffset) * u(),
-                    size * 2.1f * u(), 1, seed, element, rarity, 0, 0, false, false, false));
-        }
+        // 9.0 : une seule source visible par créature/œuf = Canvas haute qualité.
+        // L'ancien sprite GL géant posé sur la carte est supprimé (carrés de couleur).
+        private void registerGLCreature(float cx, float cy, float size, JSONObject species, int stage, JSONObject dragon) { }
+        private void registerGLEgg(float cx, float cy, float size, int element, int rarity, int seed) { }
         private void flushGL(boolean loading) {
             if (glView == null) return;
             try {
                 if (!glEnabled()) { glView.setScene(new ArrayList<>(), 0, 0, true); glView.setHatch(-1, null, null); return; }
                 int mode = loading ? 4
-                        : (screen == SCR_KINGDOM || screen == SCR_ARCHIPEL || screen == SCR_ISLANDS || screen == SCR_THEMED) ? 1
-                        : (screen == SCR_EGGS || screen == SCR_SHOP || screen == SCR_BREED) ? 3 : 0;
-                glView.setScene(glSprites, mode, glQuality(), calmMode());
-                long elapsed = System.currentTimeMillis() - hatchAnimStart;
-                if (hatchAnimStart > 0 && elapsed < 2600 && state != null) {
-                    JSONObject shop = state.optJSONObject("egg_shop");
-                    JSONArray last = shop == null ? null : shop.optJSONArray("last_results");
-                    JSONObject res = last == null || last.length() == 0 ? null : last.optJSONObject(last.length() - 1);
-                    JSONObject sp = res == null ? new JSONObject() : speciesOf(res.optString("species"));
-                    LeafGLView.Sprite egg = new LeafGLView.Sprite(0, 0, 300, 1, sp.optInt("seed", 7),
-                            sp.optInt("element"), sp.optInt("rarity"), 0, 0, false, false, false);
-                    LeafGLView.Sprite creature = new LeafGLView.Sprite(0, 0, 340, 0, sp.optInt("seed", 7),
-                            sp.optInt("element"), sp.optInt("rarity"), bodyPlanOf(sp), 0,
-                            res != null && res.optBoolean("shiny"), res != null && res.optInt("size_tier") > 0, false);
-                    glView.setHatch(elapsed / 2600f, egg, creature);
-                } else glView.setHatch(-1, null, null);
+                        : (screen == SCR_MENU || screen == SCR_KINGDOM || screen == SCR_ARCHIPEL
+                           || screen == SCR_ISLANDS || screen == SCR_THEMED || screen == SCR_EXPLORE
+                           || screen == SCR_WORLD || screen == SCR_AGES) ? 1
+                        : (screen == SCR_EGGS || screen == SCR_SHOP || screen == SCR_BREED) ? 3 : 2;
+                // Fond GL seulement, derrière le Canvas : aucun sprite, aucun voile sur l'UI.
+                glView.setScene(new ArrayList<>(), mode, glQuality(), calmMode());
+                glView.setHatch(-1, null, null); // éclosion dessinée en Canvas, devant le fond
             } catch (Throwable ignored) { /* Canvas reste le repli */ }
         }
 
-        GameView(Context c) { super(c); }
+        GameView(Context c) { super(c); setBackgroundColor(Color.TRANSPARENT); }
 
         private float u() {
             // Paysage 7.0 : zone sûre, ratios téléphone/tablette, aucun bouton coupé.
             float safeW = Math.max(320f, getWidth() - Math.max(24f, getWidth() * 0.035f));
             float safeH = Math.max(220f, getHeight() - Math.max(14f, getHeight() * 0.025f));
             float ratio = getWidth() / Math.max(1f, getHeight());
-            float designH = ratio > 2.15f ? 58f : ratio < 1.55f ? 72f : 65f;
+            // 9.0 échelle paysage : hauteur de design 76-88 unités (avant 58-72).
+            // Tout devient ~25-33 % plus petit, plus de lignes/cartes visibles,
+            // texte et boutons plafonnés, aucune superposition.
+            float designH = ratio > 2.15f ? 88f : ratio > 1.95f ? 84f
+                    : ratio > 1.7f ? 80f : ratio < 1.55f ? 76f : 78f;
             return Math.min(safeW / 104f, safeH / designH);
         }
         private float ox() { return Math.max(0, (getWidth() - 100f * u()) / 2f); }
@@ -620,14 +648,14 @@ public class MainActivity extends Activity {
         }
         private void text(Canvas c, String s, float x, float y, float size, int color, boolean bold) {
             paint.setColor(color);
-            paint.setTextSize(size * u() * textScale());
+            paint.setTextSize(Math.min(size, 6.2f) * u() * Math.min(textScale(), 1.15f));
             paint.setFakeBoldText(bold);
             paint.setTextAlign(Paint.Align.LEFT);
             c.drawText(fit(s, Math.max(8f, 99f - x), size), x * u(), y * u(), paint);
         }
         private void textCenter(Canvas c, String s, float cx, float y, float size, int color, boolean bold) {
             paint.setColor(color);
-            paint.setTextSize(size * u() * textScale());
+            paint.setTextSize(Math.min(size, 7.5f) * u() * Math.min(textScale(), 1.15f));
             paint.setFakeBoldText(bold);
             paint.setTextAlign(Paint.Align.CENTER);
             c.drawText(s, cx * u(), y * u(), paint);
@@ -643,7 +671,7 @@ public class MainActivity extends Activity {
             paint.setColor(0x55000000);
             c.drawRoundRect(new RectF(x * u(), (y + h - 1.2f) * u(), (x + w) * u(), (y + h) * u()),
                     3 * u(), 3 * u(), paint);
-            float size = Math.min(4.2f, h * 0.42f);
+            float size = Math.min(3.7f, h * 0.42f);
             if (label.length() > 0) size = Math.min(size, w / (label.length() * 0.58f));
             textCenter(c, label, x + w / 2f, y + h / 2f + size * 0.36f, size, Color.WHITE, true);
             buttons.add(new Btn(ox() + x * u(), (y - buttonScrollOffset) * u(), w * u(), h * u(), label, color, action));
@@ -1957,6 +1985,423 @@ public class MainActivity extends Activity {
             sy = sceneY + (sy - sceneY) * 0.52f;
             touch(sx - w * camZoom / 2, sy - h * camZoom * 0.26f, w * camZoom, h * camZoom * 0.52f, action);
         }
+        // ---------------------------------------------------------- 9.0 Main menu
+        private void drawMainMenu(Canvas c) {
+            float left = -ox() / u(), right = left + getWidth() / u(), hU = viewH();
+            float t = calmMode() ? 0 : (System.currentTimeMillis() % 20000) / 20000f;
+            int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+            boolean night = hour < 6 || hour >= 20;
+            // Ciel Canvas devant le fond GL (dégradé semi-transparent : profondeur, pas de voile sur l'UI)
+            Paint sky = new Paint();
+            sky.setShader(new LinearGradient(0, 0, 0, getHeight(),
+                    night ? 0xCC101A3A : 0xB37EC8E3, night ? 0xCC1B4D3E : 0xB31B4D3E, Shader.TileMode.CLAMP));
+            c.drawRect(left * u(), 0, right * u(), getHeight(), sky);
+            paint.setColor(night ? 0xFFF5F3CE : 0xFFFFD54F);
+            c.drawCircle((left + 14) * u(), 10 * u(), 4.2f * u(), paint);
+            if (night) for (int i = 0; i < 40; i++) {
+                paint.setColor(0xCCFFFFFF);
+                c.drawCircle((left + (i * 37 % 180)) * u(), (3 + (i * 23 % 30)) * u(), 0.22f * u(), paint);
+            }
+            paint.setColor(0xD9FFFFFF);
+            for (int i = 0; i < 6; i++) {
+                float nx = left + 10 + ((i * 31 + t * 22) % Math.max(60, right - left - 16));
+                float ny = 6 + (i % 3) * 6;
+                c.drawOval(new RectF((nx - 7) * u(), ny * u(), (nx + 7) * u(), (ny + 4.2f) * u()), paint);
+                c.drawOval(new RectF((nx - 4) * u(), (ny - 2.2f) * u(), (nx + 4) * u(), (ny + 2.4f) * u()), paint);
+            }
+            // Île isométrique animée à gauche
+            float islCx = left + (right - left) * 0.27f, islCy = hU * 0.58f;
+            paint.setColor(0xFF6D4C41);
+            Path cliff = new Path();
+            cliff.moveTo((islCx - 34) * u(), islCy * u()); cliff.lineTo((islCx + 34) * u(), islCy * u());
+            cliff.lineTo((islCx + 18) * u(), (islCy + 17) * u()); cliff.lineTo(islCx * u(), (islCy + 21) * u());
+            cliff.lineTo((islCx - 18) * u(), (islCy + 17) * u()); cliff.close(); c.drawPath(cliff, paint);
+            paint.setColor(0xFF66BB6A);
+            Path top = new Path();
+            top.moveTo(islCx * u(), (islCy - 15) * u()); top.lineTo((islCx + 36) * u(), islCy * u());
+            top.lineTo(islCx * u(), (islCy + 15) * u()); top.lineTo((islCx - 36) * u(), islCy * u());
+            top.close(); c.drawPath(top, paint);
+            paint.setColor(0xFF81C784);
+            for (int i = -3; i <= 3; i++) {
+                Path stripe = new Path();
+                stripe.moveTo((islCx + i * 9) * u(), (islCy - 15 + Math.abs(i) * 3.6f) * u());
+                stripe.lineTo((islCx + i * 9 + 4.5f) * u(), (islCy - 13.2f + Math.abs(i) * 3.6f) * u());
+                stripe.lineTo((islCx + i * 9 - 27) * u(), (islCy + 10) * u());
+                stripe.lineTo((islCx + i * 9 - 31.5f) * u(), (islCy + 8.2f) * u());
+                stripe.close(); c.drawPath(stripe, paint);
+            }
+            drawIsoBuilding(c, islCx - 13, islCy - 3, 15, 11, 0xFFFFF3E0, 0xFFAD1457, "🏰");
+            drawIsoBuilding(c, islCx + 13, islCy - 1, 12, 8, 0xFFE3F2FD, 0xFF3949AB, "🗼");
+            drawTree(c, islCx - 25, islCy + 4, 5, 0xFF2E7D32);
+            drawTree(c, islCx + 25, islCy + 5, 4.4f, 0xFF66BB6A);
+            JSONArray dragons = arr("dragons");
+            for (int i = 0; i < Math.min(5, Math.max(1, dragons.length())); i++) {
+                JSONObject d = dragons.optJSONObject(i);
+                JSONObject sp = d == null ? arr("catalog").optJSONObject(i * 37 + 3) : speciesOf(d.optString("species"));
+                float bob = calmMode() ? 0 : (float) Math.sin(System.currentTimeMillis() / 430.0 + i * 1.4) * 1.5f;
+                float dx = islCx - 26 + i * 13, dy = islCy - 20 + bob + (i % 2) * 5;
+                if (i >= 3) { dx = islCx - 12 + (i - 3) * 24; dy = islCy + 6 + bob * 0.5f; }
+                drawDragonEx(c, dx, dy, i < 3 ? 8.5f : 6.5f, sp, d == null ? 2 : d.optInt("stage"), i % 2 == 1, d);
+            }
+            // Titre + profil/ressources
+            textCenter(c, "🐉 LeafDragons", 50, 10.5f, 7.5f, Color.WHITE, true);
+            textCenter(c, "Royaume de dragons • 9.0 • menu, île isométrique, collection vivante",
+                    50, 16, 3.4f, 0xFFFFE58A, true);
+            card(c, left + 3, 19, 34, 12, 0xE6123B2A);
+            text(c, "👤 " + state.optString("profile", "Royaume") + "  Niv." + state.optInt("player_level"),
+                    left + 5, 24, 3.6f, Color.WHITE, true);
+            text(c, "🪙" + state.optLong("gold") + "  🍖" + state.optLong("food")
+                            + "  💎" + state.optLong("gems") + "  🔮" + state.optLong("orbs"),
+                    left + 5, 28.6f, 3.4f, 0xFFFFE58A, true);
+            JSONObject daily = state.optJSONObject("daily");
+            if (daily != null) {
+                card(c, left + 3, 32.5f, 34, 13, 0xE64A148C);
+                text(c, "🎉 " + trunc(daily.optString("surprise"), 22), left + 5, 37.5f, 3.3f, Color.WHITE, true);
+                button(c, left + 5, 39, 30, 5.5f,
+                        daily.optBoolean("claimed") ? "✓ Cadeau du jour pris" : "🎁 Ouvrir le cadeau du jour",
+                        0xFFAD1457, () -> command("daily_claim", null, true));
+            }
+            // Panneau de navigation à droite : tout le jeu, sans doublon
+            float panelX = Math.max(54, right - 86), panelW = right - panelX - 3;
+            float py = 20;
+            card(c, panelX - 2, py - 2, panelW + 4, hU - py - 9, 0xD9123B2A);
+            button(c, panelX, py, panelW, 9, "▶  Continuer — entrer dans mon royaume", 0xFF43A047,
+                    () -> goScreen(SCR_KINGDOM, "Ton royaume", "Île isométrique, habitats et dragons…", "🏰"));
+            py += 11;
+            String[][] items = {
+                    {"🏰 Royaume", "0"}, {"🎒 Inventaire", "22"}, {"📖 Index 2000", "2"}, {"🥚 Œufs", "23"},
+                    {"🃏 Équipe", "24"}, {"🌍 Monde", "10"}, {"⚔️ Combat / Donjons", "5"}, {"🏝️ Îles", "3"},
+                    {"🥚 Élevage", "8"}, {"🧭 Explorer / Capturer", "4"}, {"🔁 Trade pets", "19"},
+                    {"🌿 Évolutions", "20"}, {"🏗️ Construire", "18"}, {"🛍️ Boutique", "14"},
+                    {"🏰 Âges & raids", "21"}, {"⚙️ Réglages", "7"}};
+            float colW = (panelW - 2) / 2f;
+            for (int i = 0; i < items.length; i++) {
+                final int target = Integer.parseInt(items[i][1]);
+                float bx = panelX + (i % 2) * (colW + 2), by = py + (i / 2) * 7.6f;
+                if (by + 6.8f > hU - 10) break;
+                button(c, bx, by, colW, 6.8f, items[i][0], i % 3 == 0 ? 0xFF2E7D32 : i % 3 == 1 ? 0xFF3949AB : 0xFF6A1B9A,
+                        () -> goScreen(target, screenName(target), "Ouverture…", "🐉"));
+            }
+            textCenter(c, "Retour = écran précédent • Menu = ici • Repasser = écran suivant",
+                    50, hU - 10.5f, 3.1f, 0xFFE8F5E9, false);
+        }
+
+        private void drawIsoBuilding(Canvas c, float cx, float cy, float w, float hgt,
+                                     int wall, int roof, String emoji) {
+            float hw = w / 2f, hh = w / 4f;
+            paint.setColor(0x44000000);
+            c.drawOval(new RectF((cx - hw) * u(), (cy + hh * 0.4f) * u(), (cx + hw) * u(), (cy + hh * 1.15f) * u()), paint);
+            // Face gauche (ombre) + face droite (lumière) + toit losange : volume 2.5D
+            paint.setColor(shiftHue(wall, 0, 1f, 0.72f));
+            Path leftFace = new Path();
+            leftFace.moveTo((cx - hw) * u(), cy * u()); leftFace.lineTo(cx * u(), (cy + hh) * u());
+            leftFace.lineTo(cx * u(), (cy + hh - hgt) * u()); leftFace.lineTo((cx - hw) * u(), (cy - hgt) * u());
+            leftFace.close(); c.drawPath(leftFace, paint);
+            paint.setColor(wall);
+            Path rightFace = new Path();
+            rightFace.moveTo(cx * u(), (cy + hh) * u()); rightFace.lineTo((cx + hw) * u(), cy * u());
+            rightFace.lineTo((cx + hw) * u(), (cy - hgt) * u()); rightFace.lineTo(cx * u(), (cy + hh - hgt) * u());
+            rightFace.close(); c.drawPath(rightFace, paint);
+            paint.setColor(roof);
+            Path roofP = new Path();
+            roofP.moveTo(cx * u(), (cy - hh - hgt) * u()); roofP.lineTo((cx + hw * 1.12f) * u(), (cy - hgt) * u());
+            roofP.lineTo(cx * u(), (cy + hh - hgt) * u()); roofP.lineTo((cx - hw * 1.12f) * u(), (cy - hgt) * u());
+            roofP.close(); c.drawPath(roofP, paint);
+            paint.setColor(0x55FFFFFF);
+            Path shine = new Path();
+            shine.moveTo(cx * u(), (cy - hh - hgt) * u()); shine.lineTo((cx + hw * 1.12f) * u(), (cy - hgt) * u());
+            shine.lineTo(cx * u(), (cy + hh - hgt) * u()); shine.close(); c.drawPath(shine, paint);
+            paint.setColor(0xFFFFE58A);
+            c.drawRect((cx - w * 0.09f) * u(), (cy + hh * 0.25f - hgt * 0.55f) * u(),
+                    (cx + w * 0.09f) * u(), (cy + hh * 0.25f - hgt * 0.2f) * u(), paint);
+            if (emoji != null && !emoji.isEmpty())
+                textCenter(c, emoji, cx, cy - hgt - hh * 0.4f, Math.min(4.6f, w * 0.34f), Color.WHITE, true);
+        }
+
+        // ---------------------------------------------------------- 9.0 Royaume isométrique presque 3D
+        private float drawIsoKingdom(Canvas c, float y) {
+            float sceneH = 54;
+            islandSceneTop = y; islandSceneBottom = y + sceneH;
+            float left = -ox() / u(), right = left + getWidth() / u();
+            JSONObject isl = currentIsland();
+            final int islandId = isl == null ? 0 : isl.optInt("id");
+            JSONObject world = state.optJSONObject("world");
+            String weather = world == null ? "Clair" : world.optString("weather", "Clair");
+            int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+            boolean night = hour < 6 || hour >= 20, dusk = hour >= 17 && hour < 20;
+            c.save();
+            c.clipRect(left * u(), y * u(), right * u(), (y + sceneH) * u());
+            Paint sky = new Paint();
+            sky.setShader(new LinearGradient(0, y * u(), 0, (y + sceneH) * u(),
+                    night ? 0xFF101A3A : dusk ? 0xFFFFAB91 : 0xFF81D4FA,
+                    night ? 0xFF123B2A : 0xFF0277BD, Shader.TileMode.CLAMP));
+            c.drawRect(left * u(), y * u(), right * u(), (y + sceneH) * u(), sky);
+            float t = calmMode() ? 0 : (System.currentTimeMillis() % 20000) / 20000f;
+            paint.setColor(night ? 0xFFF5F3CE : 0xFFFFD54F);
+            c.drawCircle((right - 16 + camX * 0.15f) * u(), (y + 7) * u(), 3.6f * u(), paint);
+            paint.setColor(0xD9FFFFFF);
+            for (int i = 0; i < 7; i++) {
+                float nx = left + 8 + ((i * 29 + t * 26 + camX * 0.35f) % Math.max(70, right - left - 12));
+                float ny = y + 3.5f + (i % 3) * 4.5f;
+                c.drawOval(new RectF((nx - 6.5f) * u(), ny * u(), (nx + 6.5f) * u(), (ny + 3.8f) * u()), paint);
+                c.drawOval(new RectF((nx - 3.6f) * u(), (ny - 2) * u(), (nx + 3.6f) * u(), (ny + 2.2f) * u()), paint);
+            }
+            // Mer + vagues parallaxe
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1.2f, 0.3f * u()));
+            paint.setColor(0x88FFFFFF);
+            for (int i = 0; i < 6; i++) {
+                float wy = y + sceneH - 8 + i * 1.5f;
+                Path wave = new Path(); wave.moveTo(left * u(), wy * u());
+                for (float x = left; x <= right; x += 10)
+                    wave.quadTo((x + 5 + camX * 0.2f) * u(),
+                            (wy - 1 + (float) Math.sin(t * 6 + x * 0.2f) * 0.45f) * u(), (x + 10) * u(), wy * u());
+                c.drawPath(wave, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            // Grille isométrique 12x8 (même grille que les placements sauvegardés)
+            float tileW = Math.min(11.5f, (right - left - 16) / 10.5f) * camZoom;
+            float tileH = tileW * 0.5f;
+            float originX = 50 + camX, originY = y + 5 + camY;
+            // Falaise sous l'île
+            float[][] corners = isoCorners(originX, originY, tileW, tileH);
+            paint.setColor(0xFF5D4037);
+            Path cliff = new Path();
+            cliff.moveTo(corners[3][0] * u(), corners[3][1] * u());
+            cliff.lineTo(corners[2][0] * u(), corners[2][1] * u());
+            cliff.lineTo(corners[1][0] * u(), corners[1][1] * u());
+            cliff.lineTo((corners[1][0] - tileW * 1.2f) * u(), (corners[1][1] + 7) * u());
+            cliff.lineTo(corners[2][0] * u(), (corners[2][1] + 9) * u());
+            cliff.lineTo((corners[3][0] + tileW * 1.2f) * u(), (corners[3][1] + 7) * u());
+            cliff.close(); c.drawPath(cliff, paint);
+            paint.setColor(0xFF8D6E63);
+            for (int i = 0; i < 7; i++) {
+                float fx = corners[3][0] + i * tileW * 1.35f;
+                Path strata = new Path();
+                strata.moveTo(fx * u(), (corners[2][1] - 4 + (i % 2) * 2) * u());
+                strata.lineTo((fx + tileW * 0.5f) * u(), (corners[2][1] + 6) * u());
+                strata.lineTo((fx + tileW) * u(), (corners[2][1] - 3) * u());
+                strata.close(); c.drawPath(strata, paint);
+            }
+            JSONArray placements = isl == null ? null : isl.optJSONArray("placements");
+            java.util.Set<String> occupied = new HashSet<>();
+            if (placements != null) for (int i = 0; i < placements.length(); i++) {
+                JSONObject pl = placements.optJSONObject(i);
+                if (pl != null) occupied.add(pl.optInt("x") + "," + pl.optInt("y"));
+            }
+            // Tuiles losange : herbe, chemins, rivière + pont
+            for (int gy = 0; gy < 8; gy++) for (int gx = 0; gx < 12; gx++) {
+                float cx = originX + (gx - gy) * tileW / 2f;
+                float cy = originY + (gx + gy) * tileH / 2f + tileH / 2f;
+                boolean pathTile = gy == 4 || gx == 5;
+                boolean river = gx + gy == 9 && !(gx == 5 && gy == 4);
+                boolean bridge = gx == 5 && gy == 4;
+                int col = river ? 0xFF29B6F6 : bridge ? 0xFFA1887F : pathTile ? 0xFFE8DCC3
+                        : ((gx + gy) % 2 == 0 ? 0xFF7CB342 : 0xFF689F38);
+                if (night) col = shiftHue(col, 0, 0.8f, 0.62f);
+                drawIsoTile(c, cx, cy, tileW, tileH, col);
+                if (bridge) {
+                    paint.setColor(0xFF6D4C41);
+                    for (int r = -1; r <= 1; r++)
+                        c.drawRect((cx - tileW * 0.42f) * u(), (cy + r * tileH * 0.22f - 0.35f) * u(),
+                                (cx + tileW * 0.42f) * u(), (cy + r * tileH * 0.22f + 0.35f) * u(), paint);
+                }
+                if (!river && !pathTile && (gx * 7 + gy * 13) % 5 == 0) {
+                    paint.setColor((gx + gy) % 3 == 0 ? 0xFFFFF59D : 0xFFF8BBD0);
+                    c.drawCircle((cx - tileW * 0.18f) * u(), cy * u(), 0.32f * u(), paint);
+                    c.drawCircle((cx + tileW * 0.2f) * u(), (cy + tileH * 0.16f) * u(), 0.26f * u(), paint);
+                }
+                final int fx = gx, fy = gy;
+                if (!occupied.contains(gx + "," + gy)) {
+                    touch(cx - tileW / 2f, cy - tileH / 2f, tileW, tileH, () -> {
+                        if (selectedPlacementUid > 0)
+                            command("move_structure", extra("island_id", islandId,
+                                    "uid", selectedPlacementUid, "x", fx, "y", fy), true);
+                    });
+                }
+            }
+            // Objets triés par profondeur (gx+gy croissant) : habitats, nurserie, placements
+            float[][] habPos = {{1,1},{3,0},{6,0},{9,1},{0,3},{10,3},{2,6},{8,6},{4,7},{7,7}};
+            JSONArray habitats = arr("habitats");
+            JSONObject selectedPl = null;
+            for (int depth = 0; depth <= 18; depth++) {
+                for (int i = 0; i < habitats.length() && i < habPos.length; i++) {
+                    if ((int) (habPos[i][0] + habPos[i][1]) != depth) continue;
+                    JSONObject hab = habitats.optJSONObject(i);
+                    if (hab == null) continue;
+                    float cx = originX + (habPos[i][0] - habPos[i][1]) * tileW / 2f;
+                    float cy = originY + (habPos[i][0] + habPos[i][1]) * tileH / 2f + tileH / 2f;
+                    drawHabitatParcel(c, cx, cy, tileW * 1.55f, hab);
+                    final int el = i;
+                    touch(cx - tileW * 0.8f, cy - tileW * 0.75f, tileW * 1.6f, tileW * 1.1f, () -> {
+                        if (hab.optInt("level") <= 0) { shopCategory = "Habitats"; screen = SCR_SHOP; scroll = 0; invalidate(); }
+                        else if (hab.optLong("bank") > 0) command("collect_habitat", extra("element", el), true);
+                        else { screen = SCR_DRAGONS; scroll = 0; invalidate(); }
+                    });
+                }
+                if (depth == 8) { // nurserie centrale (5,3)
+                    float cx = originX + (5 - 3) * tileW / 2f;
+                    float cy = originY + (5 + 3) * tileH / 2f + tileH / 2f;
+                    drawIsoBuilding(c, cx, cy, tileW * 1.5f, tileW * 0.62f, 0xFFFFF3E0, 0xFFEF6C00, "🪺");
+                    JSONArray eggs = arr("eggs");
+                    for (int i = 0; i < Math.min(3, eggs.length()); i++)
+                        drawEggObj(c, cx - tileW * 0.4f + i * tileW * 0.4f, cy + tileH * 0.55f, tileW * 0.34f, eggs.optJSONObject(i));
+                    touch(cx - tileW * 0.8f, cy - tileW * 0.9f, tileW * 1.6f, tileW * 1.3f,
+                            () -> { screen = SCR_BREED; scroll = 0; invalidate(); });
+                }
+                if (placements != null) for (int i = 0; i < placements.length(); i++) {
+                    JSONObject pl = placements.optJSONObject(i);
+                    if (pl == null || pl.optInt("x") + pl.optInt("y") != depth) continue;
+                    float cx = originX + (pl.optInt("x") - pl.optInt("y")) * tileW / 2f;
+                    float cy = originY + (pl.optInt("x") + pl.optInt("y")) * tileH / 2f + tileH / 2f;
+                    String kind = pl.optString("kind");
+                    boolean sel = pl.optInt("uid") == selectedPlacementUid;
+                    if (sel) {
+                        paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(2f, 0.45f * u()));
+                        paint.setColor(0xFFFFD54F);
+                        Path ring = new Path();
+                        ring.moveTo(cx * u(), (cy - tileH * 0.62f) * u());
+                        ring.lineTo((cx + tileW * 0.62f) * u(), cy * u());
+                        ring.lineTo(cx * u(), (cy + tileH * 0.62f) * u());
+                        ring.lineTo((cx - tileW * 0.62f) * u(), cy * u());
+                        ring.close(); c.drawPath(ring, paint); paint.setStyle(Paint.Style.FILL);
+                        selectedPl = pl;
+                    }
+                    if ("habitat".equals(kind)) {
+                        String item = pl.optString("item");
+                        int e = item.isEmpty() ? 2 : Math.max(0, Math.min(9, item.charAt(item.length() - 1) - '0'));
+                        JSONObject fake = new JSONObject();
+                        try { fake.put("element", e); fake.put("level", 1); fake.put("housed_ids", new JSONArray()); }
+                        catch (Exception ignored) {}
+                        drawHabitatParcel(c, cx, cy, tileW * 1.35f, fake);
+                    } else if ("building".equals(kind) || "batiment".equals(kind) || "tower".equals(kind)) {
+                        drawIsoBuilding(c, cx, cy, tileW * 1.25f,
+                                tileW * ("tower".equals(kind) ? 1.05f : 0.78f),
+                                0xFFFFF3E0, "tower".equals(kind) ? 0xFF6A1B9A : 0xFFAD1457,
+                                decorEmoji(pl.optString("item")));
+                    } else if ("arbre".equals(pl.optString("item"))) {
+                        drawTree(c, cx, cy + tileH * 0.3f, tileW * 0.62f, 0xFF2E7D32);
+                    } else {
+                        paint.setColor(0x44000000);
+                        c.drawOval(new RectF((cx - tileW * 0.32f) * u(), (cy + tileH * 0.1f) * u(),
+                                (cx + tileW * 0.32f) * u(), (cy + tileH * 0.5f) * u()), paint);
+                        textCenter(c, decorEmoji(pl.optString("item")), cx, cy + tileH * 0.25f,
+                                tileW * 0.52f, Color.WHITE, true);
+                    }
+                    final JSONObject fpl = pl;
+                    touch(cx - tileW * 0.62f, cy - tileW * 0.95f, tileW * 1.24f, tileW * 1.25f, () -> {
+                        selectedPlacementUid = fpl.optInt("uid"); invalidate();
+                    });
+                }
+            }
+            // Créatures qui marchent sur les chemins + habitants simulés
+            JSONArray dragons = arr("dragons");
+            for (int i = 0; i < Math.min(6, dragons.length()); i++) {
+                JSONObject d = dragons.optJSONObject(i);
+                if (d == null) continue;
+                float phase = calmMode() ? (i * 0.17f) : ((System.currentTimeMillis() / 14000f + i * 0.17f) % 1f);
+                float gx, gy; boolean flip;
+                if (i % 2 == 0) { gx = phase < 0.5f ? phase * 22 : 22 - phase * 22; gy = 4; flip = phase >= 0.5f; }
+                else { gx = 5; gy = phase < 0.5f ? phase * 14 : 14 - phase * 14; flip = phase >= 0.5f; }
+                float cx = originX + (gx - gy) * tileW / 2f;
+                float cy = originY + (gx + gy) * tileH / 2f + tileH * 0.7f;
+                int savedPose = poseOverride; poseOverride = 1;
+                drawDragonEx(c, cx, cy, tileW * 0.52f, speciesOf(d.optString("species")),
+                        d.optInt("stage"), flip, d);
+                poseOverride = savedPose;
+            }
+            JSONArray bots = arr("bots");
+            int people = 0;
+            for (int i = 0; i < bots.length() && people < 3; i++) {
+                JSONObject b = bots.optJSONObject(i);
+                if (b == null || !b.optBoolean("simulated")) continue;
+                float phase = calmMode() ? 0.3f : ((System.currentTimeMillis() / 18000f + i * 0.23f) % 1f);
+                float gx = 1 + phase * 9, gy = 4;
+                float cx = originX + (gx - gy) * tileW / 2f;
+                float cy = originY + (gx + gy) * tileH / 2f + tileH * 0.85f;
+                drawPerson(c, cx, cy, tileW * 0.42f, b, false);
+                textCenter(c, trunc(b.optString("name"), 10), cx, cy + tileW * 0.42f, 2.3f, Color.WHITE, true);
+                people++;
+            }
+            // Météo + nuit
+            if (weather.contains("Pluie") || weather.contains("Tempête")) {
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1f, 0.22f * u()));
+                paint.setColor(0xAAE1F5FE);
+                for (int i = 0; i < 46; i++) {
+                    float rx = left + ((i * 37 + (calmMode() ? 0 : System.currentTimeMillis() / 18)) % Math.max(60, (int) (right - left)));
+                    float ry = y + ((i * 29 + (calmMode() ? 0 : System.currentTimeMillis() / 11)) % (int) sceneH);
+                    c.drawLine(rx * u(), ry * u(), (rx - 0.7f) * u(), (ry + 2.2f) * u(), paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+            } else if (weather.contains("Neige")) {
+                paint.setColor(0xEEFFFFFF);
+                for (int i = 0; i < 40; i++) {
+                    float rx = left + ((i * 41 + (calmMode() ? 0 : System.currentTimeMillis() / 60)) % Math.max(60, (int) (right - left)));
+                    float ry = y + ((i * 31 + (calmMode() ? 0 : System.currentTimeMillis() / 45)) % (int) sceneH);
+                    c.drawCircle(rx * u(), ry * u(), 0.3f * u(), paint);
+                }
+            } else if (weather.contains("Brume")) {
+                paint.setColor(0x55FFFFFF);
+                for (int i = 0; i < 5; i++)
+                    c.drawOval(new RectF(left * u(), (y + 14 + i * 8) * u(), right * u(), (y + 20 + i * 8) * u()), paint);
+            }
+            if (night) { paint.setColor(0x33101A3A); c.drawRect(left * u(), y * u(), right * u(), (y + sceneH) * u(), paint); }
+            c.restore();
+            // Bandeau + fiche bâtiment sélectionné (devant la scène, sans la recouvrir entièrement)
+            card(c, left + 2, y + 2, Math.min(112, right - left - 42), 7.5f, 0xD9123B2A);
+            text(c, "🏝️ " + (isl == null ? "Ton île" : isl.optString("name")) + " • " + weather
+                            + (night ? " • nuit" : dusk ? " • crépuscule" : " • jour")
+                            + " • glisse, pince, touche un bâtiment, puis une case libre pour le déplacer",
+                    left + 4, y + 6.8f, 3.1f, Color.WHITE, true);
+            button(c, right - 38, y + 2, 17, 7.5f, "🎯 Recentrer", 0xFF3949AB,
+                    () -> { camX = 0; camY = 0; camZoom = 1f; invalidate(); });
+            button(c, right - 20, y + 2, 18, 7.5f, "🏗️ Construire", 0xFFEF6C00,
+                    () -> goScreen(SCR_STRUCTURES, "Structures", "Acheter, placer, tourner, ranger…", "🏗️"));
+            if (selectedPl != null) {
+                float px = left + 2, py = y + sceneH - 15;
+                card(c, px, py, 58, 13.5f, 0xF2123B2A);
+                text(c, decorEmoji(selectedPl.optString("item")) + " "
+                                + trunc(selectedPl.optString("label", selectedPl.optString("item")), 26)
+                                + " • case " + (selectedPl.optInt("x") + 1) + "," + (selectedPl.optInt("y") + 1),
+                        px + 2, py + 4.6f, 3.4f, Color.WHITE, true);
+                text(c, "Touche une case libre pour déplacer • Entrer = intérieur + hasard",
+                        px + 2, py + 8.2f, 2.8f, 0xFFC8E6C9, false);
+                final int uid = selectedPl.optInt("uid");
+                button(c, px + 38, py + 1.5f, 18, 5.2f, "🚪 Entrer", 0xFF43A047,
+                        () -> command("enter_place", extra("island_id", islandId, "uid", uid), true));
+                button(c, px + 38, py + 7.5f, 18, 5.2f, "↻ Tourner", 0xFF3949AB,
+                        () -> command("rotate_structure", extra("island_id", islandId, "uid", uid), true));
+            }
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1.5f, 0.35f * u()));
+            paint.setColor(0xFF0D47A1);
+            c.drawRoundRect(new RectF(left * u(), y * u(), right * u(), (y + sceneH) * u()), 3 * u(), 3 * u(), paint);
+            paint.setStyle(Paint.Style.FILL);
+            return y + sceneH + 3;
+        }
+        private float[][] isoCorners(float originX, float originY, float tileW, float tileH) {
+            // coins de la grille 12x8 : haut, droite, bas, gauche (centres de tuiles extrêmes + marge)
+            return new float[][]{
+                    {originX + (0 - 0) * tileW / 2f, originY - tileH * 0.2f},
+                    {originX + (11 - 0) * tileW / 2f + tileW / 2f, originY + 11 * tileH / 2f + tileH / 2f},
+                    {originX + (11 - 7) * tileW / 2f, originY + 18 * tileH / 2f + tileH},
+                    {originX + (0 - 7) * tileW / 2f - tileW / 2f, originY + 7 * tileH / 2f + tileH / 2f}};
+        }
+        private void drawIsoTile(Canvas c, float cx, float cy, float tileW, float tileH, int col) {
+            paint.setColor(col);
+            Path tile = new Path();
+            tile.moveTo(cx * u(), (cy - tileH / 2f) * u());
+            tile.lineTo((cx + tileW / 2f) * u(), cy * u());
+            tile.lineTo(cx * u(), (cy + tileH / 2f) * u());
+            tile.lineTo((cx - tileW / 2f) * u(), cy * u());
+            tile.close(); c.drawPath(tile, paint);
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(0.8f, 0.14f * u()));
+            paint.setColor(0x33000000); c.drawPath(tile, paint); paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x22FFFFFF);
+            Path shine = new Path();
+            shine.moveTo(cx * u(), (cy - tileH / 2f) * u());
+            shine.lineTo((cx + tileW / 2f) * u(), cy * u());
+            shine.lineTo(cx * u(), cy * u()); shine.close(); c.drawPath(shine, paint);
+        }
+
         private float drawIslandScene(Canvas c, float y) {
             float sceneH = 45; // paysage 6.0 : île plein écran compressée verticalement
             islandSceneTop = y; islandSceneBottom = y + sceneH;
@@ -2306,13 +2751,39 @@ public class MainActivity extends Activity {
             buttons.clear();
             glSprites.clear();
             float w = getWidth(), h = getHeight();
-            Paint bg = new Paint();
-            bg.setShader(new LinearGradient(0, 0, 0, h, 0xFF0D2B1F, 0xFF1B4D3E, Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, w, h, bg);
+            // Historique revenir/repasser : tout changement d'écran est enregistré.
+            if (screen != lastScreen) {
+                if (suppressHistory) suppressHistory = false;
+                else { navHistory.push(lastScreen); navForward.clear(); }
+                while (navHistory.size() > 40) navHistory.removeLast();
+                lastScreen = screen;
+            }
+            boolean glBackground = glEnabled() && glView != null && glView.isReady();
+            if (glBackground) {
+                c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR); // fond GL visible derrière
+            } else {
+                Paint bg = new Paint();
+                bg.setShader(new LinearGradient(0, 0, 0, h, 0xFF0D2B1F, 0xFF1B4D3E, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, bg);
+            }
             c.save(); c.translate(ox(), 0);
             if (state == null || System.currentTimeMillis() - loadingStart < (loadingMode() == 2 ? 250 : loadingMode() == 0 ? 900 : 1800)) {
                 drawLoading(c);
                 flushGL(true);
+                c.restore();
+                return;
+            }
+            if (screen == SCR_MENU) {
+                drawMainMenu(c);
+                float bottomM = h / u() - 9;
+                drawNav(c);
+                if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
+                    card(c, 4, bottomM - 11, 92, 9, 0xEE263238);
+                    textCenter(c, toastMsg, 50, bottomM - 5.2f, 3.6f, 0xFFFFE58A, true);
+                }
+                if (!state.optBoolean("tutorial_done", false)) drawTutorial(c);
+                if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
+                flushGL(System.currentTimeMillis() < transitionUntil);
                 c.restore();
                 return;
             }
@@ -2358,8 +2829,7 @@ public class MainActivity extends Activity {
             if (scroll > maxScroll) scroll = maxScroll;
             if (scroll < 0) scroll = 0;
             if (screen == SCR_EXPLORE) drawExploreOverlay(c);
-            drawSideHud(c);
-            drawNav(c);
+            drawNav(c); // 9.0 : plus de HUD superposé sur la scène
             if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
                 card(c, 4, bottom - 11, 92, 9, 0xEE263238);
                 textCenter(c, toastMsg, 50, bottom - 5.2f, 3.6f, 0xFFFFE58A, true);
@@ -2389,7 +2859,7 @@ public class MainActivity extends Activity {
                 drawDragonEx(c, 20+i*20, 24+bob+(i%2)*5, 11, sp, d==null?2:d.optInt("stage"), i%2==1, d);
             }
             textCenter(c, "🐉 LeafDragons", 50, 12, 7, Color.WHITE, true);
-            textCenter(c, "8.0 • OpenGL, inventaire deck, index et œufs", 50, 18, 3.8f, 0xFFFFE58A, true);
+            textCenter(c, "9.0 • Menu, royaume isométrique, affichage corrigé", 50, 18, 3.8f, 0xFFFFE58A, true);
             float p = Math.min(1f, (System.currentTimeMillis()-loadingStart)/(loadingMode() == 2 ? 250f : loadingMode() == 0 ? 900f : 1800f));
             bar(c, 24, hUnits-10, 52, 3.2f, p, 0xFFFFD166);
             String[] tips={"Astuce : touche les bulles d'or sur les habitats.",
@@ -2445,28 +2915,40 @@ public class MainActivity extends Activity {
         }
 
         private void drawHeader(Canvas c) {
-            card(c, 0, 0, 100, 9.5f, 0xCC123B2A);
-            text(c, "🐉 LeafDragons", 2, 6.2f, 4.6f, Color.WHITE, true);
+            float left = -ox() / u(), right = left + getWidth() / u();
+            card(c, left, 0, right - left, 9.5f, 0xE6123B2A);
+            button(c, left + 1, 1, 9, 7.5f, "◀ Retour", navHistory.isEmpty() ? 0xFF37474F : 0xFF2E7D32,
+                    () -> { if (!navigateBack()) { screen = SCR_MENU; scroll = 0; invalidate(); } });
+            button(c, left + 11, 1, 9, 7.5f, "☰ Menu", 0xFF1B4D3E,
+                    () -> { screen = SCR_MENU; scroll = 0; invalidate(); });
+            button(c, left + 21, 1, 9, 7.5f, "Repasser ▶", navForward.isEmpty() ? 0xFF37474F : 0xFF2E7D32,
+                    () -> navigateForward());
+            text(c, "🐉 LeafDragons", left + 32, 4.2f, 4.2f, Color.WHITE, true);
+            StringBuilder crumb = new StringBuilder("Menu");
+            if (!navHistory.isEmpty()) crumb.append(" › ").append(screenName(navHistory.peek()));
+            crumb.append(" › ").append(screenName(screen));
+            text(c, crumb.toString(), left + 32, 8.2f, 2.8f, 0xFFB9F6CA, false);
             text(c, state.optString("profile", "Royaume") + " Niv." + state.optInt("player_level"),
-                    27, 6.2f, 3.4f, 0xFFB9F6CA, true);
-            bar(c, 42, 4.2f, 16, 2.2f,
+                    38, 4.2f, 3.3f, 0xFFB9F6CA, true);
+            bar(c, 38, 5.6f, 18, 2.0f,
                     state.optInt("player_xp_next") == 0 ? 0
                             : state.optInt("player_xp") / (float) state.optInt("player_xp_next"),
                     0xFF69F0AE);
-            text(c, "🪙" + state.optLong("gold") + " 🍖" + state.optLong("food")
-                            + " 💎" + state.optLong("gems") + " 🔮" + state.optLong("orbs"),
-                    60, 6.2f, 3.7f, 0xFFFFE58A, true);
+            text(c, "🪙" + state.optLong("gold") + "  🍖" + state.optLong("food")
+                            + "  💎" + state.optLong("gems") + "  🔮" + state.optLong("orbs"),
+                    Math.max(60, right - 42), 5.8f, 3.6f, 0xFFFFE58A, true);
         }
 
         private void drawNav(Canvas c) {
             float hUnits = getHeight() / u();
-            card(c, 0, hUnits - 8.5f, 100, 8.5f, 0xEE0A241A);
-            float bw = 100f / NAV.length;
+            float left = -ox() / u(), widthU = getWidth() / u();
+            card(c, left, hUnits - 8.5f, widthU, 8.5f, 0xF20A241A);
+            float bw = widthU / NAV.length;
             for (int i = 0; i < NAV.length; i++) {
                 final int target = i;
                 int targetScreen = NAV_SCREENS[i];
                 int color = screen == targetScreen ? 0xFF2E7D32 : 0xFF1B4D3E;
-                button(c, i * bw + 0.5f, hUnits - 7.8f, bw - 1f, 7, NAV[i], color, () -> {
+                button(c, left + i * bw + 0.5f, hUnits - 7.8f, bw - 1f, 7, NAV[i], color, () -> {
                     beep(ToneGenerator.TONE_PROP_BEEP);
                     if (targetScreen == screen) { scroll = 0; invalidate(); }
                     else goScreen(targetScreen, NAV[target].substring(2), "Ouverture de la zone du royaume…", NAV[target].substring(0, 2));
@@ -2501,7 +2983,7 @@ public class MainActivity extends Activity {
 
         private float drawKingdom(Canvas c, float y) {
             // Île principale 4.0 : habitats vivants, dragons dedans, œufs, personnages.
-            y = drawIslandScene(c, y);
+            y = drawIsoKingdom(c, y);
             long bankTotal = 0;
             JSONArray habitatsBank = arr("habitats");
             for (int i = 0; i < habitatsBank.length(); i++) {
@@ -6006,7 +6488,7 @@ public class MainActivity extends Activity {
                 }
             }
             y += 4;
-            textCenter(c, "LeafDragons 8.0.0 — OpenGL ES, deck, index, œufs à chances exactes, aucun achat réel, aucune pub.",
+            textCenter(c, "LeafDragons 9.0.0 — menu, royaume isométrique 2.5D, fond OpenGL derrière, aucun achat réel, aucune pub.",
                     50, y + 4, 3.4f, 0xFF81C784, false);
             return y + 9;
         }
@@ -6018,7 +6500,7 @@ public class MainActivity extends Activity {
             if (encounter != null && !encounter.isNull("species")) return false;
             float hUnits = getHeight() / u();
             float jx = 18, jy = hUnits - 30;
-            float tx = event.getX() / u(), ty = event.getY() / u();
+            float tx = (event.getX() - ox()) / u(), ty = event.getY() / u();
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 double dist = Math.hypot(tx - jx, ty - jy);

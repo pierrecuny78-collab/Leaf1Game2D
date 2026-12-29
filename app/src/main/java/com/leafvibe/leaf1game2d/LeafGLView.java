@@ -18,7 +18,7 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * LeafDragons 8.0 — couche OpenGL ES 2.0 transparente posée au-dessus du Canvas.
+ * LeafDragons 9.0 — fond OpenGL ES 2.0 opaque DERRIÈRE le Canvas (jamais d'overlay sur l'UI).
  *
  * <p>Aucune texture, aucun asset : fond, créatures 2.5D en relief, œufs, auras
  * et portails sont entièrement procéduraux (SDF dans les fragment shaders).
@@ -193,9 +193,8 @@ public final class LeafGLView extends GLSurfaceView {
             + "    col += vec3(0.85, 0.90, 1.0) * spk;\n"
             + "    alpha = max(alpha, spk * 0.7);\n"
             + "  }\n"
-            + "  alpha *= mix(1.0, 0.88, uCalm);\n"
-            + "  alpha = clamp(alpha, 0.0, 0.92);\n"
-            + "  gl_FragColor = vec4(col * alpha, alpha);\n" // prémultiplié
+            + "  alpha = 1.0;\n" // fond opaque derrière le Canvas : aucun voile sur l'UI
+            + "  gl_FragColor = vec4(col, 1.0);\n"
             + "}\n";
 
     public static final String FRAGMENT_SHADER =
@@ -583,6 +582,7 @@ public final class LeafGLView extends GLSurfaceView {
             + "    outCol = over(outCol, mix(acc, vec3(1.0), 0.4), parts * 0.8);\n"
             + "  }\n"
             + "  float finalA = clamp(outCol.a, 0.0, 1.0) * clamp(uAlpha, 0.0, 1.0);\n"
+            + "  if (finalA < 0.01) discard;\n" // aucun carré de couleur résiduel
             + "  vec3 finalRgb = outCol.a > 0.001 ? outCol.rgb / outCol.a : vec3(0.0);\n"
             + "  gl_FragColor = vec4(finalRgb * finalA, finalA);\n" // prémultiplié
             + "}\n";
@@ -622,9 +622,9 @@ public final class LeafGLView extends GLSurfaceView {
         super(context);
         try {
             setEGLContextClientVersion(2);
-            setEGLConfigChooser(8, 8, 8, 8, 0, 0); // RGBA8888, pas de depth/stencil
-            getHolder().setFormat(PixelFormat.TRANSLUCENT);
-            setZOrderOnTop(true);
+            setEGLConfigChooser(8, 8, 8, 0, 0, 0); // RGB888 opaque, pas de depth/stencil
+            getHolder().setFormat(PixelFormat.OPAQUE);
+            setZOrderOnTop(false); // 9.0 : fond seulement, le Canvas dessine devant
             setClickable(false);
             setFocusable(false);
             setFocusableInTouchMode(false);
@@ -821,7 +821,7 @@ public final class LeafGLView extends GLSurfaceView {
                 GLES20.glEnable(GLES20.GL_BLEND);
                 // Sorties prémultipliées dans les shaders.
                 GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
-                GLES20.glClearColor(0f, 0f, 0f, 0f);
+                GLES20.glClearColor(0.05f, 0.17f, 0.12f, 1f);
 
                 float[] verts = {-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f};
                 ByteBuffer bb = ByteBuffer.allocateDirect(verts.length * 4);
@@ -886,7 +886,7 @@ public final class LeafGLView extends GLSurfaceView {
                 // Jamais de crash depuis le thread GL : on efface et on continue.
                 ready = false;
                 try {
-                    GLES20.glClearColor(0f, 0f, 0f, 0f);
+                    GLES20.glClearColor(0.05f, 0.17f, 0.12f, 1f);
                     GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
                 } catch (Throwable ignored) {
                     // contexte perdu : onSurfaceCreated reconstruira
@@ -953,7 +953,7 @@ public final class LeafGLView extends GLSurfaceView {
         private void drawSprite(State s, Sprite sp, float xPx, float yPx,
                                 float sizePx, float alpha, float hatch) {
             GlProgram p = spriteProgram;
-            float halfPx = clampFloat(sizePx, 8f, 1600f, 64f) * 0.72f;
+            float halfPx = clampFloat(sizePx, 8f, 1600f, 64f) * 0.5f; // quad = taille demandée, pas 1,44x
             float cx = xPx / surfaceW * 2f - 1f;
             float cy = 1f - yPx / surfaceH * 2f;
             float halfX = halfPx / surfaceW * 2f;

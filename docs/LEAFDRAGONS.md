@@ -1,4 +1,38 @@
-# LeafDragons 8.0.0 — OpenGL, inventaire deck, index, boutique d'œufs (C++ natif, sans Godot)
+# LeafDragons 9.0.0 — menu, royaume isométrique, affichage corrigé (C++ natif, sans Godot)
+
+## Nouveautés 9.0.0 (versionCode 90, sauvegarde schéma 10 inchangée)
+- **Correction affichage (retour Samsung 30 déc.)** : cause des superpositions
+  et carrés de couleur = fond OpenGL plein écran semi-transparent (alpha
+  0,34-0,92) posé AU-DESSUS de l'interface Canvas + chaque créature dessinée
+  deux fois (Canvas + sprite GL géant ~3,1x la taille demandée). Correction :
+  couches strictes fond GL opaque DERRIÈRE < île < structures < créatures
+  Canvas (une seule source visible) < effets < UI ; aucun sprite GL, aucun
+  voile sur l'interface, `discard` alpha faible, surface opaque, pas de
+  Z-order on top, HUD superposé sur la scène supprimé. Repli Canvas complet
+  si OpenGL échoue. Vérifié par `tools/verify_layout_9.py` (18/18).
+- **Échelle paysage** : hauteur de design 76-88 unités (avant 58-72), tout
+  ~20-34 % plus petit selon le ratio (16:9, 19.5:9, 21:9, tablette vérifiés),
+  texte/boutons plafonnés, en-tête et navigation pleine largeur.
+- **Vrai main menu** : titre, île isométrique et créatures animées, profil,
+  ressources, cadeau du jour, Continuer + accès direct Royaume / Inventaire /
+  Index / Œufs / Équipe / Monde / Combat / Îles / Élevage / Explorer / Trade /
+  Évolutions / Construire / Boutique / Âges / Réglages. Chemin clair partout :
+  boutons Retour / Menu / Repasser + fil d'Ariane, historique de navigation
+  (bouton retour Android = écran précédent, puis menu, puis quitter).
+- **Royaume presque 3D en 2D** : vue isométrique 2.5D, tuiles losange 12x8
+  (même grille que la sauvegarde), bâtiments en volume (faces, toit, ombre,
+  fenêtre), falaise, chemins, rivière et pont en bois, tri de profondeur,
+  pan/zoom, sélection d'un bâtiment avec fiche (Entrer / Tourner), déplacement
+  en touchant une case libre, habitats vivants, nurserie, créatures et
+  habitants qui marchent sur les chemins, parallaxe nuages/eau, météo
+  (pluie/neige/brume) et jour/crépuscule/nuit selon l'heure.
+- Mécaniques des jeux de collection conservées et accessibles depuis le menu
+  (habitats/reproduction, arène/donjons, routes/capture, médaillons/compagnons,
+  cartes deck, arbre d'évolutions, royaume/raids, trade sécurisé, œufs à
+  chances exactes, monde/pouvoirs) ; aucun asset/nom copié, aucun achat réel.
+- Sauvegarde schéma 10 inchangée : migration 1.0-8.0 sans perte, test
+  déplacement grille iso ajouté. LeafStudio2D intact. Test Samsung = juge final
+  (shaders non compilés sur vrai contexte GL dans la VM).
 
 ## Nouveautés 8.0.0 (versionCode 80, sauvegarde schéma 10)
 - **Vrai rendu OpenGL ES 2.0** intégré à l'APK actuelle : `LeafGLView`
