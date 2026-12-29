@@ -1,3 +1,55 @@
+# LeafDragons 4.0.0 — dragons esthétiques, île-habitats, personnages vivants (C++ natif, sans Godot)
+
+## Nouveautés 4.0.0 (versionCode 40, sauvegarde schéma 6)
+- **Dragons organiques** : silhouettes en courbes de Bézier (corps fuselé,
+  cou, tête/museau/mâchoire, cornes/oreilles/crête, yeux expressifs avec
+  paupières et clignement, ailes membraneuses avec doigts, pattes/griffes,
+  queue/nageoire, ventre en plaques, écailles, motifs), dégradés, reflets,
+  contour doux, ombre au sol. Variations par espèce/élément/rareté/titres/
+  âge bébé-jeune-adulte/morphologie. Animations repos/respiration, marche,
+  course, souffle élémentaire, pose, sommeil, heureux, attaque, blessé.
+- **Personnalisation visible** : couleurs primaire/secondaire/tertiaire,
+  12 matériaux par zone (Naturel, Cristal, Métal, Lave, Glace, Ombre, Or,
+  Pierre, Verre, Esprit, Néon, Bois vivant), aura, aperçu des 7 animations,
+  favori, photo PNG. Réglages persistés (schéma 6).
+- **Île principale style Dragon City / Monster Legends** (mécaniques et
+  lisibilité seulement, aucun asset copié) : vue 2.5D plein écran dès le
+  Royaume, ciel/mer/nuages/vagues, île flottante à falaise en couches,
+  rivière/cascade, 10 habitats-parcelles par élément avec dragons visibles
+  dedans qui bougent/dorment, nurserie avec œufs et minuteurs, bulles d'or
+  collectables par habitat, décors placés, personnages simulés qui se
+  déplacent avec bulles de dialogue. Balayer/pincer/zoomer, toucher
+  habitat/dragon/bâtiment/décor/personnage.
+- **Éclosion → placement** : œuf prêt, choisir un habitat compatible
+  (élément principal ou secondaire) avec capacité, bébé placé et visible
+  dedans, animation d'éclosion sur l'île. Placement incompatible ou plein
+  refusé sans perdre l'œuf. Revenus par habitat/dragon en bulles
+  collectables (plafond par niveau d'habitat).
+- **Boutique visuelle** : Dragons, Habitats, Bâtiments, Décor, Agrandir,
+  Packs ; cartes illustrées procédurales, verrou de niveau requis, prix
+  or/gemmes du jeu, filtres élément et offres. Aucun achat réel.
+- **Fiche dragon** : portrait animé, revenus/min et /heure, habitats
+  compatibles, chances de reproduction, incubation, traits, stats,
+  nourrir, déplacer d'habitat, vendre avec confirmation (favori/compagnon
+  protégés), liste de souhaits, arbre d'évolutions, personnalisation.
+- **Combat/tournoi/événement visuels** : plateformes d'arène, dragons face
+  à face, PV/tour, attaques déverrouillées/verrouillées (niveau requis),
+  tournoi avec récompense et manches, île événement avec 5 boss verrouillés
+  et tâches collecter/nourrir/quêtes/ligue/éclore.
+- **Personnages d'échange vivants** (honnêtement simulés hors ligne) :
+  avatar procédural distinct, nom, niveau, guilde, personnalité, humeur,
+  présence/activité, collection, liste de souhaits, réputation, historique,
+  dialogues contextuels, visites/cadeaux/défis, progression dans le temps.
+  Négociation multi-tours avec contre-offres motivées et patience, enchères
+  vivantes avec surenchères de rivaux pour les titres rares, valeur comparée
+  anti-arnaque, favori/compagnon protégés, anti-duplication.
+- Sauvegarde **schéma 6**, migration 1.0/2.0/3.0 testée sans perte
+  (dragons, placements, personnalisation, titres, pitié, échanges,
+  personnages), export/import. **LeafStudio2D intact, diff vide.**
+- Limite honnête : rendu Canvas 2D procédural, pas de 3D ni de dessins
+  main séparés par espèce ; aucun vrai multijoueur, aucun achat réel,
+  aucune publicité. Le test sur le Samsung de Pierre reste le juge final.
+
 # LeafDragons 3.0.0 — monde vivant stratégique (C++ natif, sans Godot)
 
 Jeu original inspiré des mécaniques générales des jeux de dragons
@@ -111,3 +163,9 @@ signature, s'arrêter et envoyer une capture.
 - Limites honnêtes : bots/marché/guilde simulés hors ligne (aucun vrai
   multijoueur), archipel procédural régénéré par coordonnées (pas un monde
   infini stocké), espèces/titres générés déterministes.
+
+- **Arbre d'évolutions à chances** : bouton 🌿 sur la fiche dragon, 6 branches
+  visibles (sûre/élémentaire/rare/épique/mutation/secrète), cible, rareté,
+  rôle, stats, titres, conditions, calcul base + bonus = chance plafonnée,
+  résultats sommant à 100 %, shiny/forme X/Y/Z, sécuriser/muter avec objets,
+  pitié et garantie après 5 échecs, échec sans perte, historique.

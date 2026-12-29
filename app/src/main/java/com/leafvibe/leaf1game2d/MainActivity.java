@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -72,7 +74,8 @@ public class MainActivity extends Activity {
     private static final int SCR_KINGDOM = 0, SCR_DRAGONS = 1, SCR_INDEX = 2,
             SCR_ISLANDS = 3, SCR_EXPLORE = 4, SCR_BATTLE = 5, SCR_ADVENTURE = 6,
             SCR_MORE = 7, SCR_BREED = 8, SCR_ARCHIPEL = 9, SCR_WORLD = 10,
-            SCR_INTERIOR = 11, SCR_TITLES = 12; // écrans internes 3.0
+            SCR_INTERIOR = 11, SCR_TITLES = 12, SCR_EVOLUTION = 13,
+            SCR_SHOP = 14, SCR_CUSTOMIZE = 15; // écrans internes 4.0
     private static final String[] NAV = {"🏰 Royaume", "🐉 Dragons", "📖 Index",
             "🏝️ Îles", "🧭 Explorer", "⚔️ Combat", "🗺️ Aventure", "🌍 Monde"};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -95,7 +98,15 @@ public class MainActivity extends Activity {
     private float camX = 0, camY = 0, camZoom = 1f;
     private int archipelMode = 0, worldTab = 0, titleFamily = 0, titlePage = 0;
     private String titleQuery = "", indexTitle = "";
+    private int evolutionMode = 0;
     private String decorSelected = "";
+    private String shopCategory = "Dragons";
+    private int shopElementFilter = -1;
+    private boolean shopOffersOnly = false;
+    private long hatchAnimUntil = 0;
+    private int hatchDragonId = -1;
+    private float islandSceneTop = 19, islandSceneBottom = 105;
+    private boolean islandPan = false;
     private float avatarLocalX = 50f, avatarLocalY = 50f;
     private boolean avatarInit = false;
     private String searchQuery = "";
@@ -387,6 +398,11 @@ public class MainActivity extends Activity {
                 .setPositiveButton("OK", (d, w) -> done.accept(input.getText().toString().trim()))
                 .setNegativeButton("Annuler", null).show();
     }
+    private void toast(String msg) {
+        toastMsg = msg;
+        toastUntil = System.currentTimeMillis() + 3800;
+        if (view != null) view.invalidate();
+    }
     private void confirmDialog(String title, String message, Runnable done) {
         new AlertDialog.Builder(this).setTitle(title).setMessage(message)
                 .setPositiveButton("Oui", (d, w) -> done.run())
@@ -511,10 +527,117 @@ public class MainActivity extends Activity {
             drawDragonEx(c, cx, cy, size, species, stage, flip, null);
         }
 
+        private int poseOverride = -1;
+        private int applyMaterial(int color, int material) {
+            switch (material) {
+                case 1: return shiftHue(color, 25, 0.55f, 1.28f); // cristal
+                case 2: return shiftHue(color, 0, 0.35f, 1.18f);  // métal
+                case 3: return shiftHue(color, -8, 1.2f, 0.78f);  // lave
+                case 4: return shiftHue(color, 12, 0.4f, 1.32f);  // glace
+                case 5: return shiftHue(color, 40, 0.7f, 0.48f);  // ombre
+                case 6: return 0xFFFFC107;                        // or
+                case 7: return shiftHue(color, 0, 0.45f, 0.82f);  // pierre
+                case 8: return shiftHue(color, 18, 0.5f, 1.35f);  // verre
+                case 9: return shiftHue(color, 55, 0.75f, 0.95f); // esprit
+                case 10: return shiftHue(color, 35, 1.45f, 1.25f);// néon
+                case 11: return shiftHue(color, -18, 0.8f, 0.72f);// bois vivant
+                default: return color;
+            }
+        }
+        private Path bezier(float[][] pts) {
+            // pts in design units, already scaled by caller via u() in coordinates
+            Path p = new Path();
+            p.moveTo(pts[0][0] * u(), pts[0][1] * u());
+            for (int i = 1; i + 2 < pts.length; i += 3)
+                p.cubicTo(pts[i][0] * u(), pts[i][1] * u(), pts[i + 1][0] * u(), pts[i + 1][1] * u(),
+                        pts[i + 2][0] * u(), pts[i + 2][1] * u());
+            return p;
+        }
+        private void strokeCurve(Canvas c, float x1, float y1, float cx1, float cy1,
+                                 float cx2, float cy2, float x2, float y2, float width, int color) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeWidth(Math.max(1.5f, width * u()));
+            paint.setColor(color);
+            Path p = new Path();
+            p.moveTo(x1 * u(), y1 * u());
+            p.cubicTo(cx1 * u(), cy1 * u(), cx2 * u(), cy2 * u(), x2 * u(), y2 * u());
+            c.drawPath(p, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+        private void drawWingOrganic(Canvas c, float ox, float oy, float s, int wingKind,
+                                     float flap, int membrane, int bone, boolean far) {
+            float a = far ? 0.62f : 1f;
+            float tipX = ox - s * (far ? 1.05f : 1.25f);
+            float tipY = oy - s * (far ? 0.95f : 1.12f) - flap;
+            Path w = new Path();
+            w.moveTo(ox * u(), oy * u());
+            if (wingKind == 2) { // plume : lobes doux
+                w.cubicTo((ox - s * 0.45f) * u(), (oy - s * 1.05f - flap) * u(),
+                        (tipX + s * 0.25f) * u(), (tipY + s * 0.15f) * u(), tipX * u(), (tipY + s * 0.45f) * u());
+                w.cubicTo((tipX + s * 0.38f) * u(), (oy - s * 0.28f) * u(),
+                        (ox - s * 0.42f) * u(), (oy + s * 0.18f) * u(), ox * u(), (oy + s * 0.28f) * u());
+            } else if (wingKind == 3) { // feuille
+                w.cubicTo((ox - s * 0.75f) * u(), (oy - s * 1.05f - flap) * u(),
+                        (tipX - s * 0.1f) * u(), (tipY + s * 0.55f) * u(), (ox - s * 0.28f) * u(), (oy + s * 0.42f) * u());
+                w.cubicTo((ox - s * 0.62f) * u(), (oy - s * 0.05f) * u(), (ox - s * 0.25f) * u(), (oy - s * 0.28f) * u(), ox * u(), oy * u());
+            } else if (wingKind == 4) { // libellule / cristal : deux membranes fines
+                w.moveTo(ox * u(), oy * u());
+                w.cubicTo((ox - s * 0.7f) * u(), (oy - s * 0.95f - flap) * u(), (tipX - s * 0.25f) * u(), (tipY + s * 0.3f) * u(), (ox - s * 0.35f) * u(), (oy - s * 0.12f) * u());
+                w.cubicTo((ox - s * 0.85f) * u(), (oy - s * 0.25f) * u(), (tipX - s * 0.05f) * u(), (oy + s * 0.22f) * u(), (ox - s * 0.2f) * u(), (oy + s * 0.3f) * u());
+                w.close();
+            } else { // membrane festonnée
+                w.cubicTo((ox - s * 0.38f) * u(), (oy - s * 0.92f - flap) * u(),
+                        (tipX + s * 0.28f) * u(), (tipY - s * 0.08f) * u(), tipX * u(), tipY * u());
+                w.cubicTo((tipX + s * 0.34f) * u(), (tipY + s * 0.42f) * u(),
+                        (ox - s * 0.78f) * u(), (oy - s * 0.28f) * u(), (ox - s * 0.62f) * u(), (oy + s * 0.08f) * u());
+                w.cubicTo((ox - s * 0.42f) * u(), (oy - s * 0.1f) * u(),
+                        (ox - s * 0.3f) * u(), (oy + s * 0.3f) * u(), ox * u(), (oy + s * 0.34f) * u());
+            }
+            w.close();
+            paint.setColor(membrane);
+            paint.setAlpha((int) (225 * a));
+            c.drawPath(w, paint);
+            paint.setAlpha(255);
+            // Doigts de l'aile
+            for (int i = 0; i < 3; i++) {
+                float fx = tipX + s * (0.08f + i * 0.3f);
+                float fy = tipY + s * (0.05f + i * 0.3f);
+                strokeCurve(c, ox, oy, (ox + fx) / 2, oy - s * 0.62f - flap * 0.7f,
+                        (ox + fx) / 2, (oy + fy) / 2, fx, fy, s * 0.045f, bone);
+            }
+            strokeCurve(c, ox, oy, ox - s * 0.42f, oy - s * 0.9f - flap,
+                    tipX + s * 0.3f, tipY - s * 0.05f, tipX, tipY, s * 0.07f, bone);
+        }
+        private void drawLegOrganic(Canvas c, float hipX, float hipY, float s, float swing,
+                                    int color, int clawColor, boolean far) {
+            float kneeX = hipX + s * 0.16f + swing;
+            float kneeY = hipY + s * 0.42f;
+            float footX = hipX + s * 0.3f + swing * 1.5f;
+            float footY = hipY + s * 0.82f;
+            int col = far ? shiftHue(color, 0, 1f, 0.72f) : color;
+            strokeCurve(c, hipX, hipY, hipX - s * 0.08f, hipY + s * 0.28f, kneeX - s * 0.1f, kneeY - s * 0.12f, kneeX, kneeY, s * 0.3f, col);
+            strokeCurve(c, kneeX, kneeY, kneeX + s * 0.02f, kneeY + s * 0.24f, footX - s * 0.12f, footY - s * 0.08f, footX, footY, s * 0.2f, col);
+            paint.setColor(col);
+            Path foot = bezier(new float[][]{{footX - s * 0.14f, footY - s * 0.06f},
+                    {footX + s * 0.18f, footY - s * 0.14f}, {footX + s * 0.34f, footY + s * 0.02f}, {footX + s * 0.3f, footY + s * 0.1f},
+                    {footX + s * 0.05f, footY + s * 0.14f}, {footX - s * 0.16f, footY + s * 0.1f}, {footX - s * 0.14f, footY - s * 0.06f}});
+            foot.close(); c.drawPath(foot, paint);
+            paint.setColor(clawColor);
+            for (int i = 0; i < 3; i++) {
+                float cxp = footX + s * (0.2f + i * 0.09f);
+                Path claw = new Path();
+                claw.moveTo(cxp * u(), (footY + s * 0.05f) * u());
+                claw.quadTo((cxp + s * 0.14f) * u(), (footY + s * 0.08f) * u(), (cxp + s * 0.05f) * u(), (footY + s * 0.16f) * u());
+                claw.close(); c.drawPath(claw, paint);
+            }
+        }
+
         /**
-         * Dragon procédural original: silhouette (body), cornes (horn), ailes (wing),
-         * queue (tail), motifs (pattern), matériau et teinte (material/color_shift)
-         * viennent de l'espèce; shiny/forme X-Y-Z/personnalisation/aura du dragon.
+         * Dragon organique original 4.0 : silhouettes Bézier, cou/tête/museau,
+         * ailes membraneuses, pattes/griffes, queue, ventre/écailles, motifs,
+         * matériaux par zone, aura et animations. Aucun asset copié.
          */
         private void drawDragonEx(Canvas c, float cx, float cy, float size, JSONObject species,
                                   int stage, boolean flip, JSONObject dragon) {
@@ -526,359 +649,786 @@ public class MainActivity extends Activity {
             int wingKind = Math.abs(species.optInt("wing", seed / 5)) % 5;
             int tailKind = Math.abs(species.optInt("tail", seed / 7)) % 6;
             int pattern = Math.abs(species.optInt("pattern", seed / 11)) % 6;
-            int material = Math.abs(species.optInt("material", 0)) % 7;
+            int rarity = species.optInt("rarity");
             float colorShift = (float) species.optDouble("color_shift", 0);
             boolean shiny = dragon != null && dragon.optBoolean("shiny");
             int form = dragon == null ? 0 : dragon.optInt("form");
             int aura = dragon == null ? 0 : dragon.optInt("aura");
-            if (dragon != null) {
-                if (dragon.optInt("custom_material") > 0)
-                    material = dragon.optInt("custom_material") % 7;
-            }
+            int pose = poseOverride >= 0 ? poseOverride : (dragon == null ? 0 : dragon.optInt("anim_pose"));
+            int mat1 = dragon != null && dragon.optInt("material1", -1) >= 0 ? dragon.optInt("material1")
+                    : dragon != null && dragon.optInt("custom_material", -1) >= 0 ? dragon.optInt("custom_material")
+                    : Math.abs(species.optInt("material", 0)) % 7;
+            int mat2 = dragon == null ? 0 : Math.max(0, dragon.optInt("material2", 0));
+            int mat3 = dragon == null ? 0 : Math.max(0, dragon.optInt("material3", 0));
             int main = shiftHue(elementColor(element), colorShift, 1f, 1f);
             int accent = shiftHue(elementColor2(element), colorShift * 0.7f, 1f, 1f);
+            int third = shiftHue(accent, 55, 1.05f, 1.05f);
             if (dragon != null) {
                 main = paletteColor(dragon.optInt("custom1"), main);
                 accent = paletteColor(dragon.optInt("custom2"), accent);
+                third = paletteColor(dragon.optInt("custom3"), third);
             }
-            // Matériaux: cristal, métal, lave, glace, ombre, or.
-            switch (material) {
-                case 1: main = shiftHue(main, 25, 0.55f, 1.25f); accent = 0xFFE1F5FE; break;
-                case 2: main = shiftHue(main, 0, 0.35f, 1.15f); accent = 0xFFCFD8DC; break;
-                case 3: main = shiftHue(main, -8, 1.2f, 0.75f); accent = 0xFFFF9800; break;
-                case 4: main = shiftHue(main, 12, 0.4f, 1.3f); accent = Color.WHITE; break;
-                case 5: main = shiftHue(main, 40, 0.7f, 0.45f); accent = 0xFF7E57C2; break;
-                case 6: main = 0xFFFFC107; accent = 0xFFFFECB3; break;
-                default: break;
+            main = applyMaterial(main, mat1);
+            accent = applyMaterial(accent, mat2);
+            third = applyMaterial(third, mat3);
+            if (shiny) { main = shiftHue(main, 140, 1.1f, 1.12f); accent = shiftHue(accent, 140, 1f, 1.1f); third = 0xFFFFD54F; }
+            int formColor = form == 1 ? 0xFF29B6F6 : form == 2 ? 0xFFAB47BC : form == 3 ? 0xFFFF7043 : 0;
+            if (form > 0) third = formColor;
+            int outline = shiftHue(main, 0, 1.05f, 0.42f);
+            long nowMs = System.currentTimeMillis();
+            float t = calmMode() ? 0.22f : (nowMs % 2400) / 2400f;
+            double ph = t * Math.PI * 2 + seed * 0.37;
+            float s = size * (stage == 0 ? 0.66f : stage == 1 ? 0.85f : 1f) * (form > 0 ? 1.07f : 1f);
+            float bob = 0, lean = 0, headLift = 0, wingSpread = 0;
+            if (!calmMode()) {
+                if (pose == 1) bob = (float) Math.abs(Math.sin(ph * 2)) * s * 0.07f;          // marche
+                else if (pose == 2) { bob = (float) Math.abs(Math.sin(ph * 3.2)) * s * 0.12f; lean = s * 0.1f; } // course
+                else if (pose == 3) { headLift = -s * 0.08f; lean = s * 0.06f; }              // souffle
+                else if (pose == 4) { wingSpread = s * 0.22f; bob = s * 0.05f; }              // pose
+                else if (pose == 6) bob = (float) Math.abs(Math.sin(ph * 2.4)) * s * 0.16f;   // heureux
+                else if (pose == 7) { lean = s * 0.22f; wingSpread = s * 0.18f; }             // attaque
+                else if (pose == 8) { lean = -s * 0.14f; bob = -s * 0.05f; }                  // blessé
+                else bob = (float) Math.sin(ph) * s * 0.045f;                                 // repos
             }
-            if (shiny) { main = shiftHue(main, 140, 1.1f, 1.12f); accent = shiftHue(accent, 140, 1f, 1.1f); }
-            int formColor = form == 1 ? 0xFF29B6F6 : form == 2 ? 0xFFAB47BC
-                    : form == 3 ? 0xFFFF7043 : 0;
-            float t = calmMode() ? 0 : (System.currentTimeMillis() % 2000) / 2000f;
-            float bob = (float) Math.sin(t * Math.PI * 2 + seed) * size * 0.04f;
-            float s = size * (stage == 0 ? 0.62f : stage == 1 ? 0.82f : 1f);
-            if (form > 0) s *= 1.08f;
+            float breath = calmMode() ? 1f : 1f + (float) Math.sin(ph) * 0.018f;
+            // Proportions selon morphologie et âge
+            float bw = s * (body == 1 ? 0.86f : body == 3 ? 0.52f : body == 5 ? 0.95f : body == 4 ? 0.72f : 0.66f);
+            float bh = s * (body == 2 ? 0.62f : body == 3 ? 0.66f : body == 5 ? 0.34f : 0.52f) * breath;
+            float headS = s * (stage == 0 ? 0.52f : stage == 1 ? 0.44f : 0.4f) * (body == 2 ? 1.12f : body == 3 ? 0.88f : 1f);
+            float neckLen = s * (body == 3 ? 0.62f : body == 5 ? 0.55f : 0.42f);
+            float headX = bw * 0.72f + neckLen + lean;
+            float headY = -bh * 1.28f + headLift + (pose == 5 ? s * 0.22f : 0);
             float dir = flip ? -1 : 1;
-            // Silhouettes: 0 rond, 1 long, 2 trapu, 3 fin/haut, 4 massif, 5 serpent
-            float bw = s * (body == 1 ? 0.72f : body == 3 ? 0.42f : body == 5 ? 0.8f : 0.55f);
-            float bh = s * (body == 2 ? 0.58f : body == 3 ? 0.62f : body == 5 ? 0.3f : 0.47f);
-            float headR = s * (body == 2 ? 0.4f : body == 3 ? 0.27f : 0.34f);
-            float headX = bw * 0.95f, headY = -bh * (body == 5 ? 0.7f : 1.05f);
             c.save();
-            c.translate(cx * u(), (cy + bob / u()) * u());
+            c.translate(cx * u(), (cy - bob / u()) * u());
             c.scale(dir, 1);
-            // Ombre portée + respiration (qualité 3.0, sobre en mode calme).
-            paint.setColor(0x44000000);
-            c.drawOval(new RectF(-bw * 1.05f * u(), bh * 0.92f * u(), bw * 1.05f * u(), (bh + s * 0.28f) * u()), paint);
-            if (dragon != null && dragon.optBoolean("monster")) {
-                paint.setColor(0xFF311B92);
-                for (int i = 0; i < 5; i++) {
-                    Path spike = new Path();
-                    float sx = -bw * 0.7f + i * bw * 0.35f;
-                    spike.moveTo(sx * u(), -bh * 0.82f * u());
-                    spike.lineTo((sx + s * 0.1f) * u(), (-bh - s * 0.38f) * u());
-                    spike.lineTo((sx + s * 0.2f) * u(), -bh * 0.82f * u());
-                    spike.close(); c.drawPath(spike, paint);
-                }
-            }
-            // Aura / shiny / forme: halo + particules sobres.
-            int halo = form > 0 ? formColor : shiny ? 0xFFFFD54F
-                    : aura > 0 ? paletteColor(aura, accent) : 0;
+            // Ombre au sol douce
+            paint.setShader(null);
+            paint.setColor(0x3D000000);
+            c.drawOval(new RectF(-bw * 1.25f * u(), (bh + s * 0.42f) * u(), bw * 1.3f * u(), (bh + s * 0.72f) * u()), paint);
+            // Aura / shiny / forme
+            int halo = form > 0 ? formColor : shiny ? 0xFFFFD54F : aura > 0 ? paletteColor(aura, accent) : rarity >= 5 ? third : 0;
             if (halo != 0) {
-                paint.setColor(halo);
-                paint.setAlpha(52);
-                c.drawCircle(0, 0, s * 1.18f * u(), paint);
-                paint.setAlpha(90);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(Math.max(1.5f, s * 0.05f * u()));
-                c.drawCircle(0, 0, s * (1.05f + 0.05f * (float) Math.sin(t * Math.PI * 2)) * u(), paint);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setAlpha(220);
-                for (int i = 0; i < 6; i++) {
-                    double a = t * Math.PI * 2 + i * Math.PI / 3 + seed;
-                    c.drawCircle((float) Math.cos(a) * s * 1.12f * u(),
-                            (float) Math.sin(a) * s * 0.95f * u(), s * 0.045f * u(), paint);
+                paint.setColor(halo); paint.setAlpha(40);
+                c.drawCircle(0, -s * 0.25f * u(), s * 1.32f * u(), paint);
+                paint.setAlpha(200);
+                for (int i = 0; i < (calmMode() ? 4 : 9); i++) {
+                    double a = ph * 0.7 + i * Math.PI * 2 / 9 + seed;
+                    float px = (float) Math.cos(a) * s * 1.22f;
+                    float py = -s * 0.25f + (float) Math.sin(a) * s * 1.02f;
+                    c.drawCircle(px * u(), py * u(), s * (0.035f + (i % 3) * 0.014f) * u(), paint);
                 }
                 paint.setAlpha(255);
             }
-            float wingFlap = calmMode() ? 0 : (float) Math.sin(t * Math.PI * 4 + seed) * s * 0.12f;
-            // Queue selon tailKind
-            paint.setColor(main);
-            Path tail = new Path();
-            float tailLen = s * (tailKind == 4 ? 1.25f : 1.05f);
-            tail.moveTo(-bw * 0.7f * u(), bh * 0.5f * u());
-            tail.quadTo(-tailLen * 0.9f * u(), bh * 0.8f * u(), -tailLen * u(), -s * 0.05f * u());
-            tail.quadTo(-tailLen * 0.65f * u(), s * 0.05f * u(), -bw * 0.6f * u(), 0);
-            tail.close();
-            c.drawPath(tail, paint);
-            float tx = -tailLen, ty = -s * 0.08f;
-            switch (tailKind) {
-                case 1: // pointe flèche
-                    paint.setColor(accent);
-                    Path arrow = new Path();
-                    arrow.moveTo(tx * u(), (ty - s * 0.22f) * u());
-                    arrow.lineTo((tx - s * 0.28f) * u(), ty * u());
-                    arrow.lineTo(tx * u(), (ty + s * 0.22f) * u());
-                    arrow.lineTo((tx + s * 0.12f) * u(), ty * u());
-                    arrow.close(); c.drawPath(arrow, paint); break;
-                case 2: // flamme
-                    paint.setColor(0xFFFF7043);
-                    c.drawCircle(tx * u(), ty * u(), s * 0.17f * u(), paint);
-                    paint.setColor(0xFFFFCA28);
-                    c.drawCircle(tx * u(), ty * u(), s * 0.09f * u(), paint); break;
-                case 3: // cristal
-                    paint.setColor(0xFF80DEEA);
-                    Path cry = new Path();
-                    cry.moveTo(tx * u(), (ty - s * 0.3f) * u());
-                    cry.lineTo((tx + s * 0.14f) * u(), ty * u());
-                    cry.lineTo(tx * u(), (ty + s * 0.3f) * u());
-                    cry.lineTo((tx - s * 0.14f) * u(), ty * u());
-                    cry.close(); c.drawPath(cry, paint); break;
-                case 4: // nageoire
-                    paint.setColor(accent); paint.setAlpha(200);
-                    Path fin2 = new Path();
-                    fin2.moveTo(tx * u(), ty * u());
-                    fin2.lineTo((tx - s * 0.3f) * u(), (ty - s * 0.3f) * u());
-                    fin2.lineTo((tx - s * 0.12f) * u(), ty * u());
-                    fin2.lineTo((tx - s * 0.3f) * u(), (ty + s * 0.3f) * u());
-                    fin2.close(); c.drawPath(fin2, paint); paint.setAlpha(255); break;
-                case 5: // massue
-                    paint.setColor(accent);
-                    c.drawCircle(tx * u(), ty * u(), s * 0.2f * u(), paint);
-                    paint.setColor(main);
-                    for (int i = 0; i < 4; i++) {
-                        double a = i * Math.PI / 2 + 0.4;
-                        c.drawCircle((tx + (float) Math.cos(a) * s * 0.2f) * u(),
-                                (ty + (float) Math.sin(a) * s * 0.2f) * u(), s * 0.06f * u(), paint);
-                    }
-                    break;
-                default: // feuille Leaf
-                    paint.setColor(0xFF66BB6A);
-                    c.drawCircle(tx * u(), ty * u(), s * 0.14f * u(), paint);
-                    paint.setColor(0xFF2E7D32);
-                    c.drawCircle((tx + s * 0.05f) * u(), (ty - s * 0.05f) * u(), s * 0.07f * u(), paint);
-                    break;
-            }
-            // Ailes selon wingKind (0 = aucune/petite)
-            if (wingKind > 0 || form > 0) {
-                float wScale = (wingKind == 0 ? 0.55f : 1f) * (form > 0 ? 1.25f : 1f);
-                for (int side = 0; side < 2; side++) {
-                    float ox = side == 0 ? -s * 0.08f : s * 0.05f;
-                    float oy = -bh * 0.55f;
-                    float tipX = ox - s * 0.75f * wScale * (side == 0 ? 1.1f : 0.85f);
-                    float tipY = oy - s * 0.85f * wScale - wingFlap;
-                    paint.setColor(side == 0 ? shiftHue(accent, 0, 1f, 0.8f) : accent);
-                    paint.setAlpha(side == 0 ? 185 : 255);
-                    Path wing = new Path();
-                    if (wingKind == 2) { // plume: 3 lobes
-                        wing.moveTo(ox * u(), oy * u());
-                        for (int i = 0; i < 3; i++) {
-                            float fx = ox - s * (0.35f + i * 0.22f) * wScale;
-                            float fy = oy - s * (0.75f - i * 0.18f) * wScale - wingFlap;
-                            wing.quadTo(fx * u(), fy * u(), (fx + s * 0.18f) * u(), (oy - s * 0.1f) * u());
-                        }
-                        wing.close();
-                    } else if (wingKind == 3) { // feuille
-                        wing.moveTo(ox * u(), oy * u());
-                        wing.quadTo(tipX * u(), tipY * u(), (ox - s * 0.15f) * u(), (oy + s * 0.25f) * u());
-                        wing.quadTo((ox - s * 0.3f) * u(), (oy - s * 0.2f) * u(), ox * u(), oy * u());
-                        wing.close();
-                    } else if (wingKind == 4) { // éclats cristal / libellule
-                        wing.moveTo(ox * u(), oy * u());
-                        wing.lineTo(tipX * u(), tipY * u());
-                        wing.lineTo((ox - s * 0.25f) * u(), (oy - s * 0.15f) * u());
-                        wing.lineTo((tipX + s * 0.15f) * u(), (oy + s * 0.1f) * u());
-                        wing.close();
-                    } else { // chauve-souris dentelée
-                        wing.moveTo(ox * u(), oy * u());
-                        wing.lineTo(tipX * u(), tipY * u());
-                        wing.lineTo((ox - s * 0.3f) * u(), (oy - s * 0.18f) * u());
-                        wing.lineTo((ox - s * 0.5f) * u(), (oy + s * 0.12f) * u());
-                        wing.lineTo((ox - s * 0.18f) * u(), (oy + s * 0.18f) * u());
-                        wing.close();
-                    }
-                    c.drawPath(wing, paint);
-                    paint.setAlpha(255);
-                }
-            }
-            // Pattes (pas pour le corps serpent)
-            if (body != 5) {
-                paint.setColor(shiftHue(main, 0, 1f, 0.85f));
-                c.drawRoundRect(new RectF(-bw * 0.75f * u(), bh * 0.6f * u(), -bw * 0.3f * u(), (bh + s * 0.22f) * u()),
-                        s * 0.1f * u(), s * 0.1f * u(), paint);
-                c.drawRoundRect(new RectF(bw * 0.3f * u(), bh * 0.6f * u(), bw * 0.75f * u(), (bh + s * 0.22f) * u()),
-                        s * 0.1f * u(), s * 0.1f * u(), paint);
-            }
-            // Corps + ventre, contour, dégradé et écailles.
-            paint.setColor(main);
-            c.drawOval(new RectF(-bw * u(), -bh * u(), bw * u(), bh * u()), paint);
-            paint.setColor(0x33FFFFFF);
-            c.drawOval(new RectF(-bw * 0.72f * u(), -bh * 0.92f * u(), bw * 0.25f * u(), -bh * 0.18f * u()), paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1.2f, s * 0.045f * u()));
-            paint.setColor(shiftHue(main, 0, 1f, 0.55f));
-            c.drawOval(new RectF(-bw * u(), -bh * u(), bw * u(), bh * u()), paint);
-            paint.setColor(0x553E2723);
-            for (int row = 0; row < 3; row++) for (int col = 0; col < 4; col++) {
-                float sx = -bw * 0.62f + col * bw * 0.38f + (row % 2) * bw * 0.16f;
-                float sy = -bh * 0.42f + row * bh * 0.42f;
-                c.drawArc(new RectF((sx - s * 0.13f) * u(), (sy - s * 0.1f) * u(),
-                        (sx + s * 0.13f) * u(), (sy + s * 0.16f) * u()), 15, 150, false, paint);
-            }
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(accent);
-            paint.setAlpha(215);
-            c.drawOval(new RectF(-bw * 0.55f * u(), -bh * 0.25f * u(), bw * 0.7f * u(), bh * 0.92f * u()), paint);
-            paint.setAlpha(255);
-            // Motifs
-            paint.setColor(shiftHue(accent, 30, 1f, 0.9f));
-            if (pattern == 1) { // rayures
-                paint.setAlpha(170);
-                for (int i = 0; i < 3; i++) {
-                    float px = -bw * 0.6f + i * bw * 0.45f;
-                    c.drawRoundRect(new RectF(px * u(), -bh * 0.85f * u(), (px + s * 0.1f) * u(), bh * 0.2f * u()),
-                            s * 0.05f * u(), s * 0.05f * u(), paint);
-                }
-                paint.setAlpha(255);
-            } else if (pattern == 2) { // étoiles / points lumineux
-                paint.setColor(0xFFFFF59D);
+            float flap = calmMode() ? 0 : (float) Math.sin(ph * (pose == 2 || pose == 4 ? 3.2 : 1.8)) * s * 0.13f + wingSpread;
+            // Queue organique effilée, ondulante
+            float tailWave = calmMode() ? 0 : (float) Math.sin(ph * 1.6 + 1.2) * s * 0.14f;
+            float tailLen = s * (tailKind == 4 ? 1.45f : 1.28f);
+            float tx = -bw - tailLen * 0.72f, ty = -s * 0.12f + tailWave;
+            strokeCurve(c, -bw * 0.72f, bh * 0.28f, -bw - tailLen * 0.28f, bh * 0.72f,
+                    -bw - tailLen * 0.62f, ty + s * 0.34f, tx, ty, s * 0.34f, shiftHue(main, 0, 1f, 0.88f));
+            strokeCurve(c, -bw * 0.72f, bh * 0.12f, -bw - tailLen * 0.3f, bh * 0.45f,
+                    -bw - tailLen * 0.62f, ty + s * 0.16f, tx, ty, s * 0.16f, main);
+            // Embout de queue
+            paint.setColor(third);
+            if (tailKind == 1) {
+                Path arrow = bezier(new float[][]{{tx + s * 0.08f, ty - s * 0.24f},
+                        {tx - s * 0.3f, ty - s * 0.1f}, {tx - s * 0.42f, ty}, {tx - s * 0.3f, ty + s * 0.12f},
+                        {tx - s * 0.05f, ty + s * 0.26f}, {tx + s * 0.1f, ty + s * 0.08f}, {tx + s * 0.08f, ty - s * 0.24f}});
+                arrow.close(); c.drawPath(arrow, paint);
+            } else if (tailKind == 2) {
+                paint.setColor(0xFFFF7043);
+                Path flame = bezier(new float[][]{{tx, ty + s * 0.2f},
+                        {tx - s * 0.34f, ty + s * 0.05f}, {tx - s * 0.2f, ty - s * 0.28f}, {tx - s * 0.02f, ty - s * 0.42f},
+                        {tx + s * 0.22f, ty - s * 0.12f}, {tx + s * 0.18f, ty + s * 0.14f}, {tx, ty + s * 0.2f}});
+                flame.close(); c.drawPath(flame, paint);
+                paint.setColor(0xFFFFCA28); c.drawCircle(tx * u(), ty * u(), s * 0.1f * u(), paint);
+            } else if (tailKind == 3) {
+                paint.setColor(0xFF80DEEA);
+                Path cry = bezier(new float[][]{{tx, ty - s * 0.36f},
+                        {tx + s * 0.2f, ty - s * 0.1f}, {tx + s * 0.16f, ty + s * 0.18f}, {tx, ty + s * 0.36f},
+                        {tx - s * 0.18f, ty + s * 0.12f}, {tx - s * 0.16f, ty - s * 0.16f}, {tx, ty - s * 0.36f}});
+                cry.close(); c.drawPath(cry, paint);
+            } else if (tailKind == 4) {
+                paint.setAlpha(205);
+                Path fin = bezier(new float[][]{{tx, ty},
+                        {tx - s * 0.42f, ty - s * 0.36f}, {tx - s * 0.3f, ty - s * 0.05f}, {tx - s * 0.46f, ty + s * 0.3f},
+                        {tx - s * 0.14f, ty + s * 0.18f}, {tx + s * 0.05f, ty + s * 0.08f}, {tx, ty}});
+                fin.close(); c.drawPath(fin, paint); paint.setAlpha(255);
+            } else if (tailKind == 5) {
+                c.drawCircle(tx * u(), ty * u(), s * 0.21f * u(), paint);
+                paint.setColor(main);
                 for (int i = 0; i < 5; i++) {
-                    float px = (-0.6f + ((seed * (i + 3)) % 110) / 100f) * bw;
-                    float py = (-0.7f + ((seed * (i + 7)) % 90) / 100f) * bh;
-                    c.drawCircle(px * u(), py * u(), s * 0.055f * u(), paint);
+                    double a = i * Math.PI * 2 / 5 + 0.4;
+                    c.drawCircle((tx + (float) Math.cos(a) * s * 0.2f) * u(), (ty + (float) Math.sin(a) * s * 0.2f) * u(), s * 0.065f * u(), paint);
                 }
-            } else if (pattern == 3) { // écailles
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(Math.max(1f, s * 0.03f * u()));
-                paint.setAlpha(170);
-                for (int r = 0; r < 2; r++) for (int i = 0; i < 3; i++) {
-                    float px = -bw * 0.5f + i * bw * 0.45f;
-                    float py = -bh * 0.55f + r * bh * 0.45f;
-                    c.drawArc(new RectF(px * u(), py * u(), (px + bw * 0.45f) * u(), (py + bh * 0.5f) * u()),
-                            0, 180, false, paint);
+            } else {
+                paint.setColor(0xFF66BB6A);
+                Path leaf = bezier(new float[][]{{tx, ty + s * 0.18f},
+                        {tx - s * 0.36f, ty + s * 0.1f}, {tx - s * 0.34f, ty - s * 0.26f}, {tx - s * 0.02f, ty - s * 0.34f},
+                        {tx + s * 0.2f, ty - s * 0.08f}, {tx + s * 0.14f, ty + s * 0.14f}, {tx, ty + s * 0.18f}});
+                leaf.close(); c.drawPath(leaf, paint);
+            }
+            // Aile lointaine + patte lointaine
+            if (wingKind > 0 || form > 0)
+                drawWingOrganic(c, -s * 0.12f, -bh * 0.62f, s * (stage == 0 ? 0.62f : 0.92f), wingKind, flap * 0.8f,
+                        shiftHue(accent, 0, 1f, 0.78f), outline, true);
+            float legSwing = calmMode() ? 0 : (pose == 1 ? (float) Math.sin(ph * 2) * s * 0.12f
+                    : pose == 2 ? (float) Math.sin(ph * 3.2) * s * 0.2f : 0);
+            if (body != 5) {
+                drawLegOrganic(c, -bw * 0.52f, bh * 0.42f, s, -legSwing, main, third, true);
+                drawLegOrganic(c, bw * 0.34f, bh * 0.42f, s, legSwing, main, third, true);
+            }
+            // Corps fuselé Bézier avec dégradé
+            Path bodyPath = bezier(new float[][]{
+                    {-bw, bh * 0.18f},
+                    {-bw * 0.96f, -bh * 0.72f}, {-bw * 0.34f, -bh * 1.08f}, {bw * 0.18f, -bh * 0.98f},
+                    {bw * 0.78f, -bh * 0.88f}, {bw * 1.08f, -bh * 0.28f}, {bw * 0.94f, bh * 0.34f},
+                    {bw * 0.72f, bh * 0.92f}, {bw * 0.08f, bh * 1.08f}, {-bw * 0.42f, bh * 0.98f},
+                    {-bw * 0.88f, bh * 0.88f}, {-bw * 1.06f, bh * 0.52f}, {-bw, bh * 0.18f}});
+            bodyPath.close();
+            paint.setShader(new LinearGradient(0, -bh * u(), 0, bh * u(),
+                    shiftHue(main, 0, 0.92f, 1.22f), shiftHue(main, 0, 1.05f, 0.78f), Shader.TileMode.CLAMP));
+            c.drawPath(bodyPath, paint);
+            paint.setShader(null);
+            // Motifs et écailles découpés dans le corps
+            c.save();
+            c.clipPath(bodyPath);
+            paint.setColor(accent); paint.setAlpha(165);
+            if (pattern == 1) {
+                for (int i = 0; i < 4; i++) {
+                    float px = -bw * 0.72f + i * bw * 0.42f;
+                    Path stripe = bezier(new float[][]{{px, -bh}, {px + s * 0.16f, -bh * 0.4f}, {px + s * 0.05f, bh * 0.25f}, {px - s * 0.08f, bh * 0.7f},
+                            {px - s * 0.2f, bh * 0.2f}, {px - s * 0.14f, -bh * 0.5f}, {px, -bh}});
+                    stripe.close(); c.drawPath(stripe, paint);
                 }
-                paint.setStyle(Paint.Style.FILL);
-                paint.setAlpha(255);
-            } else if (pattern == 4) { // losanges
+            } else if (pattern == 2) {
+                paint.setColor(0xFFFFF59D);
+                for (int i = 0; i < 7; i++) {
+                    float px = (-0.75f + ((seed * (i + 3)) % 140) / 100f) * bw;
+                    float py = (-0.8f + ((seed * (i + 7)) % 120) / 100f) * bh;
+                    c.drawCircle(px * u(), py * u(), s * 0.045f * u(), paint);
+                }
+            } else if (pattern == 4) {
                 for (int i = 0; i < 3; i++) {
-                    float px = -bw * 0.45f + i * bw * 0.45f, py = -bh * 0.25f;
-                    Path dia = new Path();
-                    dia.moveTo(px * u(), (py - s * 0.13f) * u());
-                    dia.lineTo((px + s * 0.1f) * u(), py * u());
-                    dia.lineTo(px * u(), (py + s * 0.13f) * u());
-                    dia.lineTo((px - s * 0.1f) * u(), py * u());
+                    float px = -bw * 0.5f + i * bw * 0.5f, py = -bh * 0.3f;
+                    Path dia = bezier(new float[][]{{px, py - s * 0.16f}, {px + s * 0.13f, py - s * 0.05f}, {px + s * 0.12f, py + s * 0.08f}, {px, py + s * 0.17f},
+                            {px - s * 0.12f, py + s * 0.06f}, {px - s * 0.12f, py - s * 0.07f}, {px, py - s * 0.16f}});
                     dia.close(); c.drawPath(dia, paint);
                 }
-            } else if (pattern == 5) { // crête dorsale
-                for (int i = 0; i < 4; i++) {
-                    float px = -bw * 0.7f + i * bw * 0.45f;
-                    Path spike = new Path();
-                    spike.moveTo(px * u(), -bh * 0.8f * u());
-                    spike.lineTo((px + s * 0.1f) * u(), (-bh - s * 0.22f) * u());
-                    spike.lineTo((px + s * 0.2f) * u(), -bh * 0.75f * u());
+            } else {
+                for (int i = 0; i < 4 + seed % 3; i++) {
+                    float px = (-0.78f + ((seed * (i + 3)) % 145) / 100f) * bw;
+                    float py = (-0.82f + ((seed * (i + 7)) % 110) / 100f) * bh;
+                    c.drawOval(new RectF((px - s * 0.1f) * u(), (py - s * 0.07f) * u(), (px + s * 0.1f) * u(), (py + s * 0.07f) * u()), paint);
+                }
+            }
+            paint.setAlpha(255);
+            // Écailles en arcs
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, s * 0.028f * u()));
+            paint.setColor(0x553E2723);
+            for (int row = 0; row < 3; row++) for (int col = 0; col < 5; col++) {
+                float sx = -bw * 0.72f + col * bw * 0.36f + (row % 2) * bw * 0.15f;
+                float sy = -bh * 0.55f + row * bh * 0.48f;
+                c.drawArc(new RectF((sx - s * 0.14f) * u(), (sy - s * 0.1f) * u(),
+                        (sx + s * 0.14f) * u(), (sy + s * 0.17f) * u()), 15, 150, false, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            // Reflet dos
+            paint.setColor(0x40FFFFFF);
+            Path shine = bezier(new float[][]{{-bw * 0.72f, -bh * 0.72f},
+                    {-bw * 0.2f, -bh * 1.02f}, {bw * 0.42f, -bh * 0.92f}, {bw * 0.55f, -bh * 0.62f},
+                    {bw * 0.05f, -bh * 0.52f}, {-bw * 0.48f, -bh * 0.42f}, {-bw * 0.72f, -bh * 0.72f}});
+            shine.close(); c.drawPath(shine, paint);
+            c.restore();
+            // Contour doux
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.2f, s * 0.04f * u()));
+            paint.setColor(outline);
+            c.drawPath(bodyPath, paint);
+            paint.setStyle(Paint.Style.FILL);
+            // Ventre en plaques arrondies
+            paint.setColor(accent); paint.setAlpha(232);
+            Path belly = bezier(new float[][]{{-bw * 0.38f, bh * 0.88f},
+                    {-bw * 0.18f, bh * 0.18f}, {bw * 0.28f, -bh * 0.18f}, {bw * 0.62f, bh * 0.08f},
+                    {bw * 0.72f, bh * 0.58f}, {bw * 0.28f, bh * 1.0f}, {-bw * 0.38f, bh * 0.88f}});
+            belly.close(); c.drawPath(belly, paint); paint.setAlpha(255);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, s * 0.03f * u()));
+            paint.setColor(shiftHue(accent, 0, 1f, 0.62f));
+            for (int i = 0; i < 3; i++) {
+                float yy = bh * (0.18f + i * 0.28f);
+                Path line = new Path();
+                line.moveTo((-bw * 0.18f + i * bw * 0.08f) * u(), yy * u());
+                line.quadTo((bw * 0.22f) * u(), (yy + bh * 0.16f) * u(), (bw * 0.6f - i * bw * 0.05f) * u(), (yy - bh * 0.02f) * u());
+                c.drawPath(line, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            // Crête dorsale courbe
+            if (pattern == 5 || rarity >= 4 || form > 0) {
+                paint.setColor(third);
+                for (int i = 0; i < 5; i++) {
+                    float px = -bw * 0.78f + i * bw * 0.38f;
+                    float py = -bh * (0.82f - Math.abs(i - 2) * 0.1f);
+                    Path spike = bezier(new float[][]{{px, py},
+                            {px + s * 0.05f, py - s * 0.3f}, {px + s * 0.16f, py - s * 0.34f}, {px + s * 0.22f, py - s * 0.18f},
+                            {px + s * 0.24f, py + s * 0.02f}, {px + s * 0.1f, py + s * 0.05f}, {px, py}});
                     spike.close(); c.drawPath(spike, paint);
                 }
-            } else { // taches
-                paint.setAlpha(160);
-                for (int i = 0; i < 3 + seed % 3; i++) {
-                    float px = (-0.7f + ((seed * (i + 3)) % 120) / 100f) * bw;
-                    float py = (-0.75f + ((seed * (i + 7)) % 80) / 100f) * bh;
-                    c.drawCircle(px * u(), py * u(), s * 0.07f * u(), paint);
-                }
-                paint.setAlpha(255);
             }
-            // Reflets matériau
-            if (material == 1 || material == 2 || material == 4 || material == 6) {
-                paint.setColor(Color.WHITE); paint.setAlpha(120);
-                c.drawOval(new RectF(-bw * 0.7f * u(), -bh * 0.9f * u(), -bw * 0.1f * u(), -bh * 0.35f * u()), paint);
-                paint.setAlpha(255);
-            } else if (material == 3) { // fissures lave
-                paint.setColor(0xFFFF9800);
+            // Pattes proches
+            if (body != 5) {
+                drawLegOrganic(c, -bw * 0.34f, bh * 0.5f, s, legSwing, main, third, false);
+                drawLegOrganic(c, bw * 0.52f, bh * 0.5f, s, -legSwing, main, third, false);
+            } else {
+                // Corps serpent : anneaux
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(Math.max(1.2f, s * 0.04f * u()));
-                Path crack = new Path();
-                crack.moveTo(-bw * 0.5f * u(), -bh * 0.4f * u());
-                crack.lineTo(-bw * 0.15f * u(), -bh * 0.05f * u());
-                crack.lineTo(bw * 0.25f * u(), -bh * 0.35f * u());
-                c.drawPath(crack, paint);
+                paint.setColor(outline);
+                for (int i = 0; i < 4; i++) {
+                    float px = -bw * 0.6f + i * bw * 0.42f;
+                    c.drawArc(new RectF((px - s * 0.12f) * u(), -bh * u(), (px + s * 0.12f) * u(), bh * u()), 70, 220, false, paint);
+                }
                 paint.setStyle(Paint.Style.FILL);
             }
-            // Tête + museau
-            paint.setColor(main);
-            c.drawCircle(headX * u(), headY * u(), headR * u(), paint);
-            paint.setColor(accent);
-            c.drawOval(new RectF((headX + headR * 0.25f) * u(), (headY - headR * 0.15f) * u(),
-                    (headX + headR * 1.45f) * u(), (headY + headR * 0.75f) * u()), paint);
-            // Cornes selon hornKind (+ forme = plus grandes)
-            float horn = s * (0.16f + stage * 0.13f) * (form > 0 ? 1.45f : 1f);
-            paint.setColor(form > 0 ? formColor : material == 6 ? 0xFFFFECB3 : 0xFFFFF8E1);
+            // Cou épais courbé
+            strokeCurve(c, bw * 0.58f, -bh * 0.42f, bw * 0.92f, -bh * 0.95f,
+                    headX - headS * 0.55f, headY + headS * 0.55f, headX - headS * 0.25f, headY + headS * 0.3f,
+                    s * (body == 3 ? 0.34f : 0.44f), main);
+            strokeCurve(c, bw * 0.66f, -bh * 0.18f, bw * 0.98f, -bh * 0.62f,
+                    headX - headS * 0.4f, headY + headS * 0.62f, headX - headS * 0.08f, headY + headS * 0.48f,
+                    s * 0.2f, accent);
+            // Aile proche par-dessus le dos
+            if (wingKind > 0 || form > 0)
+                drawWingOrganic(c, s * 0.02f, -bh * 0.66f, s * (stage == 0 ? 0.7f : 1.02f), wingKind, flap,
+                        accent, outline, false);
+            // Tête organique : crâne + museau + mâchoire
+            Path head = bezier(new float[][]{
+                    {headX - headS * 0.72f, headY + headS * 0.28f},
+                    {headX - headS * 0.86f, headY - headS * 0.42f}, {headX - headS * 0.34f, headY - headS * 0.92f}, {headX + headS * 0.18f, headY - headS * 0.88f},
+                    {headX + headS * 0.72f, headY - headS * 0.72f}, {headX + headS * 1.28f, headY - headS * 0.34f}, {headX + headS * 1.42f, headY + headS * 0.02f},
+                    {headX + headS * 1.3f, headY + headS * 0.34f}, {headX + headS * 0.72f, headY + headS * 0.52f}, {headX + headS * 0.3f, headY + headS * 0.72f},
+                    {headX - headS * 0.28f, headY + headS * 0.78f}, {headX - headS * 0.66f, headY + headS * 0.62f}, {headX - headS * 0.72f, headY + headS * 0.28f}});
+            head.close();
+            paint.setShader(new LinearGradient(0, (headY - headS) * u(), 0, (headY + headS) * u(),
+                    shiftHue(main, 0, 0.92f, 1.24f), shiftHue(main, 0, 1.05f, 0.82f), Shader.TileMode.CLAMP));
+            c.drawPath(head, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.2f, s * 0.038f * u()));
+            paint.setColor(outline);
+            c.drawPath(head, paint);
+            paint.setStyle(Paint.Style.FILL);
+            // Museau clair + joue
+            paint.setColor(accent); paint.setAlpha(220);
+            Path snout = bezier(new float[][]{{headX + headS * 0.42f, headY - headS * 0.28f},
+                    {headX + headS * 0.95f, headY - headS * 0.42f}, {headX + headS * 1.36f, headY - headS * 0.12f}, {headX + headS * 1.34f, headY + headS * 0.24f},
+                    {headX + headS * 0.95f, headY + headS * 0.48f}, {headX + headS * 0.5f, headY + headS * 0.34f}, {headX + headS * 0.42f, headY - headS * 0.28f}});
+            snout.close(); c.drawPath(snout, paint); paint.setAlpha(255);
+            paint.setColor(0x55FF8A80);
+            c.drawOval(new RectF((headX - headS * 0.28f) * u(), (headY + headS * 0.08f) * u(),
+                    (headX + headS * 0.22f) * u(), (headY + headS * 0.42f) * u()), paint);
+            // Oreille / frange
+            paint.setColor(third); paint.setAlpha(225);
+            Path ear = bezier(new float[][]{{headX - headS * 0.52f, headY - headS * 0.18f},
+                    {headX - headS * 1.18f, headY - headS * 0.72f}, {headX - headS * 1.34f, headY - headS * 0.22f}, {headX - headS * 1.12f, headY + headS * 0.28f},
+                    {headX - headS * 0.82f, headY + headS * 0.52f}, {headX - headS * 0.58f, headY + headS * 0.3f}, {headX - headS * 0.52f, headY - headS * 0.18f}});
+            ear.close(); c.drawPath(ear, paint); paint.setAlpha(255);
+            // Cornes courbées
+            float horn = s * (0.2f + stage * 0.16f) * (form > 0 ? 1.45f : 1f);
+            paint.setColor(form > 0 ? formColor : third);
             if (hornKind == 1 || hornKind == 2 || form > 0) {
                 int count = hornKind == 2 || form > 0 ? 2 : 1;
                 for (int i = 0; i < count; i++) {
-                    float hx = headX - headR * (0.35f - i * 0.55f);
-                    Path hpath = new Path();
-                    hpath.moveTo(hx * u(), (headY - headR * 0.75f) * u());
-                    hpath.lineTo((hx - horn * 0.55f) * u(), (headY - headR * 0.75f - horn) * u());
-                    hpath.lineTo((hx + headR * 0.5f) * u(), (headY - headR * 0.95f) * u());
+                    float hx = headX - headS * (0.38f - i * 0.52f);
+                    float hy = headY - headS * 0.72f;
+                    Path hpath = bezier(new float[][]{{hx, hy},
+                            {hx - horn * 0.42f, hy - horn * 0.72f}, {hx - horn * 0.62f, hy - horn * 1.05f}, {hx - horn * 0.38f, hy - horn * 1.18f},
+                            {hx - horn * 0.05f, hy - horn * 0.72f}, {hx + headS * 0.34f, hy - headS * 0.18f}, {hx + headS * 0.42f, hy + headS * 0.05f},
+                            {hx + headS * 0.12f, hy + headS * 0.12f}, {hx - headS * 0.08f, hy + headS * 0.1f}, {hx, hy}});
                     hpath.close(); c.drawPath(hpath, paint);
                 }
-            } else if (hornKind == 3) { // bois ramifiés
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeCap(Paint.Cap.ROUND);
-                paint.setStrokeWidth(Math.max(2f, s * 0.07f * u()));
-                Path antler = new Path();
-                float ax = headX - headR * 0.3f, ay = headY - headR * 0.8f;
-                antler.moveTo(ax * u(), ay * u());
-                antler.lineTo((ax - horn * 0.5f) * u(), (ay - horn) * u());
-                antler.moveTo((ax - horn * 0.25f) * u(), (ay - horn * 0.5f) * u());
-                antler.lineTo((ax + horn * 0.15f) * u(), (ay - horn * 0.85f) * u());
-                antler.moveTo((ax - horn * 0.4f) * u(), (ay - horn * 0.8f) * u());
-                antler.lineTo((ax - horn * 0.85f) * u(), (ay - horn * 1.05f) * u());
-                c.drawPath(antler, paint);
-                paint.setStyle(Paint.Style.FILL);
-            } else if (hornKind == 4) { // couronne d'épines
+            } else if (hornKind == 3) {
+                strokeCurve(c, headX - headS * 0.3f, headY - headS * 0.78f,
+                        headX - headS * 0.62f, headY - headS * 0.78f - horn * 0.7f,
+                        headX - headS * 0.5f, headY - headS * 0.78f - horn, headX - headS * 0.72f, headY - headS * 0.85f - horn * 1.25f,
+                        s * 0.07f, third);
+                strokeCurve(c, headX - headS * 0.48f, headY - headS * 0.85f - horn * 0.55f,
+                        headX - headS * 0.2f, headY - headS * 0.9f - horn * 0.8f,
+                        headX - headS * 0.05f, headY - headS * 0.95f - horn, headX + headS * 0.08f, headY - headS - horn * 1.15f,
+                        s * 0.055f, third);
+            } else if (hornKind == 4) {
                 for (int i = 0; i < 3; i++) {
-                    float hx = headX - headR * 0.6f + i * headR * 0.55f;
-                    Path spike = new Path();
-                    spike.moveTo(hx * u(), (headY - headR * 0.8f) * u());
-                    spike.lineTo((hx + headR * 0.2f) * u(), (headY - headR * 0.8f - horn * 0.8f) * u());
-                    spike.lineTo((hx + headR * 0.45f) * u(), (headY - headR * 0.85f) * u());
+                    float hx = headX - headS * 0.55f + i * headS * 0.5f;
+                    float hy = headY - headS * 0.76f;
+                    Path spike = bezier(new float[][]{{hx, hy},
+                            {hx + headS * 0.08f, hy - horn * 0.72f}, {hx + headS * 0.24f, hy - horn * 0.82f}, {hx + headS * 0.34f, hy - horn * 0.4f},
+                            {hx + headS * 0.4f, hy + headS * 0.04f}, {hx + headS * 0.16f, hy + headS * 0.1f}, {hx, hy}});
                     spike.close(); c.drawPath(spike, paint);
                 }
+            } else if (stage == 2) {
+                // Petite crête adulte même sans cornes
+                for (int i = 0; i < 3; i++) {
+                    float hx = headX - headS * 0.45f + i * headS * 0.42f;
+                    paint.setColor(third);
+                    c.drawOval(new RectF(hx * u(), (headY - headS * 1.02f) * u(),
+                            (hx + headS * 0.34f) * u(), (headY - headS * 0.68f) * u()), paint);
+                }
             }
-            // Oreille / nageoire
-            paint.setColor(accent);
-            Path ear = new Path();
-            ear.moveTo((headX - headR * 0.7f) * u(), (headY - headR * 0.2f) * u());
-            ear.lineTo((headX - headR * 1.5f) * u(), (headY - headR * 0.9f) * u());
-            ear.lineTo((headX - headR * 0.65f) * u(), (headY + headR * 0.45f) * u());
-            ear.close(); c.drawPath(ear, paint);
-            // Œil, narine, sourire
-            paint.setColor(Color.WHITE);
-            c.drawCircle((headX + headR * 0.2f) * u(), (headY - headR * 0.25f) * u(), headR * 0.32f * u(), paint);
-            paint.setColor(shiny ? 0xFF6A1B9A : 0xFF263238);
-            c.drawCircle((headX + headR * 0.3f) * u(), (headY - headR * 0.25f) * u(), headR * 0.16f * u(), paint);
-            paint.setColor(Color.WHITE);
-            c.drawCircle((headX + headR * 0.36f) * u(), (headY - headR * 0.34f) * u(), headR * 0.06f * u(), paint);
-            paint.setColor(0xFF263238);
-            c.drawCircle((headX + headR * 1.15f) * u(), (headY + headR * 0.18f) * u(), s * 0.03f * u(), paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1.5f, s * 0.035f * u()));
-            c.drawArc(new RectF((headX + headR * 0.45f) * u(), (headY - headR * 0.1f) * u(),
-                    (headX + headR * 1.3f) * u(), (headY + headR * 0.7f) * u()), 20, 90, false, paint);
-            paint.setStyle(Paint.Style.FILL);
-            // Symbole de forme X / Y / Z
+            // Œil expressif, paupière, clignement
+            boolean blink = !calmMode() && (nowMs + seed * 137L) % 3400 < 130;
+            float eyeX = headX + headS * 0.18f, eyeY = headY - headS * 0.28f;
+            float eyeR = headS * (stage == 0 ? 0.34f : 0.29f);
+            if (pose == 5 || blink) {
+                strokeCurve(c, eyeX - eyeR, eyeY, eyeX - eyeR * 0.3f, eyeY + eyeR * 0.45f,
+                        eyeX + eyeR * 0.4f, eyeY + eyeR * 0.45f, eyeX + eyeR, eyeY, s * 0.045f, outline);
+                if (pose == 5) {
+                    paint.setColor(0xFF90CAF9);
+                    paint.setTextSize(s * 0.42f * u()); paint.setFakeBoldText(true);
+                    c.drawText("Z", (headX + headS * 0.75f) * u(), (headY - headS * 0.95f - bob) * u(), paint);
+                    paint.setFakeBoldText(false);
+                }
+            } else {
+                paint.setColor(Color.WHITE);
+                c.drawOval(new RectF((eyeX - eyeR) * u(), (eyeY - eyeR * 1.08f) * u(),
+                        (eyeX + eyeR) * u(), (eyeY + eyeR * 1.08f) * u()), paint);
+                paint.setColor(shiny ? 0xFF6A1B9A : shiftHue(elementColor(element), 0, 1.1f, 0.75f));
+                c.drawOval(new RectF((eyeX - eyeR * 0.58f) * u(), (eyeY - eyeR * 0.78f) * u(),
+                        (eyeX + eyeR * 0.62f) * u(), (eyeY + eyeR * 0.78f) * u()), paint);
+                paint.setColor(0xFF1A1A2E);
+                c.drawOval(new RectF((eyeX - eyeR * 0.26f) * u(), (eyeY - eyeR * 0.58f) * u(),
+                        (eyeX + eyeR * 0.34f) * u(), (eyeY + eyeR * 0.58f) * u()), paint);
+                paint.setColor(Color.WHITE);
+                c.drawCircle((eyeX + eyeR * 0.22f) * u(), (eyeY - eyeR * 0.42f) * u(), eyeR * 0.2f * u(), paint);
+                c.drawCircle((eyeX - eyeR * 0.18f) * u(), (eyeY + eyeR * 0.32f) * u(), eyeR * 0.1f * u(), paint);
+                // Paupière supérieure
+                strokeCurve(c, eyeX - eyeR * 1.02f, eyeY - eyeR * 0.55f,
+                        eyeX - eyeR * 0.3f, eyeY - eyeR * 1.22f, eyeX + eyeR * 0.55f, eyeY - eyeR * 1.18f,
+                        eyeX + eyeR * 1.02f, eyeY - eyeR * 0.45f, s * 0.055f, outline);
+            }
+            // Narine, bouche, dent
+            paint.setColor(outline);
+            c.drawOval(new RectF((headX + headS * 1.08f) * u(), (headY + headS * 0.02f) * u(),
+                    (headX + headS * 1.22f) * u(), (headY + headS * 0.16f) * u()), paint);
+            float mouthOpen = pose == 3 || pose == 7 ? headS * 0.34f : pose == 6 ? headS * 0.2f : headS * 0.06f;
+            strokeCurve(c, headX + headS * 0.52f, headY + headS * 0.34f,
+                    headX + headS * 0.9f, headY + headS * 0.34f + mouthOpen,
+                    headX + headS * 1.18f, headY + headS * 0.3f + mouthOpen * 0.6f,
+                    headX + headS * 1.36f, headY + headS * 0.2f, s * 0.04f, outline);
+            if (stage >= 1) {
+                paint.setColor(Color.WHITE);
+                Path tooth = new Path();
+                tooth.moveTo((headX + headS * 1.02f) * u(), (headY + headS * 0.36f + mouthOpen * 0.5f) * u());
+                tooth.lineTo((headX + headS * 1.14f) * u(), (headY + headS * 0.36f + mouthOpen * 0.5f) * u());
+                tooth.lineTo((headX + headS * 1.08f) * u(), (headY + headS * 0.56f + mouthOpen * 0.5f) * u());
+                tooth.close(); c.drawPath(tooth, paint);
+            }
+            // Souffle élémentaire
+            if (pose == 3 || pose == 7) {
+                int breathColor = elementColor(element);
+                for (int i = 0; i < (calmMode() ? 5 : 14); i++) {
+                    float dist = headS * (1.55f + i * 0.22f);
+                    float spread = (float) Math.sin(ph * 3 + i * 1.7) * headS * (0.08f + i * 0.045f);
+                    paint.setColor(i % 3 == 0 ? Color.WHITE : breathColor);
+                    paint.setAlpha(Math.max(35, 225 - i * 14));
+                    c.drawCircle((headX + dist) * u(), (headY + headS * 0.22f + spread) * u(),
+                            headS * (0.1f + i * 0.035f) * u(), paint);
+                }
+                paint.setAlpha(255);
+            }
+            if (pose == 6) {
+                paint.setColor(0xFFEC407A);
+                paint.setTextSize(s * 0.4f * u());
+                c.drawText("♥", (headX - headS * 0.2f) * u(), (headY - headS * 1.25f - bob) * u(), paint);
+            }
+            // Symbole de forme
             if (form > 0) {
                 paint.setColor(formColor);
-                paint.setTextSize(s * 0.55f * u());
+                paint.setTextSize(s * 0.5f * u());
                 paint.setFakeBoldText(true);
                 paint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(form == 1 ? "X" : form == 2 ? "Y" : "Z",
-                        -bw * 0.15f * u(), (bh * 0.25f) * u(), paint);
+                c.drawText(form == 1 ? "X" : form == 2 ? "Y" : "Z", -bw * 0.1f * u(), bh * 0.28f * u(), paint);
                 paint.setTextAlign(Paint.Align.LEFT);
                 paint.setFakeBoldText(false);
             }
+            paint.setShader(null);
+            paint.setAlpha(255);
             c.restore();
+        }
+
+        private void drawPerson(Canvas c, float cx, float cy, float size, JSONObject bot, boolean bubble) {
+            int seed = bot == null ? 7 : bot.optInt("avatar_seed", 7);
+            int[] skins = {0xFFFFCC99, 0xFFF1C27D, 0xFFE0AC69, 0xFFC68642, 0xFF8D5524};
+            int[] hairs = {0xFF3E2723, 0xFF6D4C41, 0xFFFFCA28, 0xFFEF5350, 0xFF42A5F5, 0xFFAB47BC, 0xFF26A69A, 0xFFECEFF1};
+            int skin = skins[Math.abs(seed) % skins.length];
+            int hair = hairs[Math.abs(seed / 3) % hairs.length];
+            int clothes = paletteColor(1 + Math.abs(seed / 5) % 12, 0xFF43A047);
+            float t = calmMode() ? 0 : (System.currentTimeMillis() % 1600) / 1600f;
+            float walk = calmMode() ? 0 : (float) Math.sin(t * Math.PI * 4 + seed) * size * 0.08f;
+            float bob = calmMode() ? 0 : (float) Math.abs(Math.sin(t * Math.PI * 4 + seed)) * size * 0.05f;
+            paint.setColor(0x3D000000);
+            c.drawOval(new RectF((cx - size * 0.42f) * u(), (cy + size * 0.82f) * u(),
+                    (cx + size * 0.42f) * u(), (cy + size * 1.02f) * u()), paint);
+            // Jambes + chaussures
+            strokeCurve(c, cx - size * 0.16f, cy + size * 0.42f, cx - size * 0.2f, cy + size * 0.62f,
+                    cx - size * 0.18f + walk, cy + size * 0.78f, cx - size * 0.16f + walk, cy + size * 0.9f, size * 0.16f, 0xFF37474F);
+            strokeCurve(c, cx + size * 0.16f, cy + size * 0.42f, cx + size * 0.2f, cy + size * 0.62f,
+                    cx + size * 0.18f - walk, cy + size * 0.78f, cx + size * 0.16f - walk, cy + size * 0.9f, size * 0.16f, 0xFF37474F);
+            // Corps / tenue
+            paint.setColor(clothes);
+            Path body = bezier(new float[][]{{cx - size * 0.34f, cy + size * 0.48f},
+                    {cx - size * 0.42f, cy - size * 0.05f}, {cx - size * 0.22f, cy - size * 0.34f}, {cx, cy - size * 0.38f},
+                    {cx + size * 0.28f, cy - size * 0.34f}, {cx + size * 0.42f, cy - size * 0.02f}, {cx + size * 0.34f, cy + size * 0.48f},
+                    {cx + size * 0.12f, cy + size * 0.58f}, {cx - size * 0.14f, cy + size * 0.58f}, {cx - size * 0.34f, cy + size * 0.48f}});
+            body.close(); c.drawPath(body, paint);
+            paint.setColor(0xFFFFFFFF); paint.setAlpha(210);
+            c.drawCircle(cx * u(), (cy + size * 0.08f) * u(), size * 0.13f * u(), paint);
+            paint.setAlpha(255);
+            // Bras
+            strokeCurve(c, cx - size * 0.32f, cy - size * 0.18f, cx - size * 0.52f, cy + size * 0.05f,
+                    cx - size * 0.5f - walk, cy + size * 0.3f, cx - size * 0.44f - walk, cy + size * 0.42f, size * 0.15f, clothes);
+            strokeCurve(c, cx + size * 0.32f, cy - size * 0.18f, cx + size * 0.52f, cy + size * 0.05f,
+                    cx + size * 0.5f + walk, cy + size * 0.3f, cx + size * 0.44f + walk, cy + size * 0.42f, size * 0.15f, clothes);
+            paint.setColor(skin);
+            c.drawCircle((cx - size * 0.44f - walk) * u(), (cy + size * 0.44f) * u(), size * 0.11f * u(), paint);
+            c.drawCircle((cx + size * 0.44f + walk) * u(), (cy + size * 0.44f) * u(), size * 0.11f * u(), paint);
+            // Tête
+            float hy = cy - size * 0.72f - bob;
+            paint.setColor(skin);
+            c.drawCircle(cx * u(), hy * u(), size * 0.42f * u(), paint);
+            // Cheveux / chapeau selon graine
+            paint.setColor(hair);
+            if (seed % 4 == 0) {
+                c.drawArc(new RectF((cx - size * 0.46f) * u(), (hy - size * 0.48f) * u(),
+                        (cx + size * 0.46f) * u(), (hy + size * 0.18f) * u()), 180, 180, true, paint);
+                c.drawRoundRect(new RectF((cx - size * 0.55f) * u(), (hy - size * 0.18f) * u(),
+                        (cx + size * 0.55f) * u(), (hy - size * 0.02f) * u()), size * 0.08f * u(), size * 0.08f * u(), paint);
+            } else {
+                Path hairPath = bezier(new float[][]{{cx - size * 0.44f, hy + size * 0.05f},
+                        {cx - size * 0.48f, hy - size * 0.42f}, {cx - size * 0.1f, hy - size * 0.58f}, {cx + size * 0.22f, hy - size * 0.5f},
+                        {cx + size * 0.48f, hy - size * 0.34f}, {cx + size * 0.44f, hy + size * 0.08f}, {cx + size * 0.24f, hy - size * 0.12f},
+                        {cx, hy + size * 0.02f}, {cx - size * 0.24f, hy - size * 0.14f}, {cx - size * 0.44f, hy + size * 0.05f}});
+                hairPath.close(); c.drawPath(hairPath, paint);
+            }
+            // Visage
+            paint.setColor(0xFF263238);
+            c.drawCircle((cx - size * 0.15f) * u(), hy * u(), size * 0.045f * u(), paint);
+            c.drawCircle((cx + size * 0.15f) * u(), hy * u(), size * 0.045f * u(), paint);
+            strokeCurve(c, cx - size * 0.12f, hy + size * 0.16f, cx - size * 0.04f, hy + size * 0.26f,
+                    cx + size * 0.06f, hy + size * 0.26f, cx + size * 0.13f, hy + size * 0.15f, size * 0.035f, 0xFF6D4C41);
+            paint.setColor(0x55FF8A80);
+            c.drawCircle((cx - size * 0.28f) * u(), (hy + size * 0.14f) * u(), size * 0.09f * u(), paint);
+            c.drawCircle((cx + size * 0.28f) * u(), (hy + size * 0.14f) * u(), size * 0.09f * u(), paint);
+            if (bubble && bot != null) {
+                String line = trunc(bot.optString("dialogue", "Salut !"), 26);
+                float bw = Math.max(22, line.length() * 1.55f);
+                float bx = Math.max(2, Math.min(98 - bw, cx - bw / 2));
+                float by = hy - size * 1.55f - 7;
+                card(c, bx, by, bw, 7, 0xF2FFFFFF);
+                paint.setColor(0xF2FFFFFF);
+                Path tail = new Path();
+                tail.moveTo((cx - 1.2f) * u(), (by + 7) * u());
+                tail.lineTo(cx * u(), (by + 9.2f) * u());
+                tail.lineTo((cx + 1.2f) * u(), (by + 7) * u());
+                tail.close(); c.drawPath(tail, paint);
+                textCenter(c, line, bx + bw / 2, by + 4.7f, 2.7f, 0xFF263238, true);
+            }
+        }
+        private void drawTree(Canvas c, float x, float y, float s, int leafColor) {
+            strokeCurve(c, x, y, x - s * 0.08f, y - s * 0.45f, x + s * 0.05f, y - s * 0.7f, x, y - s * 0.95f, s * 0.16f, 0xFF6D4C41);
+            paint.setColor(leafColor);
+            c.drawCircle((x - s * 0.34f) * u(), (y - s * 1.05f) * u(), s * 0.42f * u(), paint);
+            c.drawCircle((x + s * 0.34f) * u(), (y - s * 1.05f) * u(), s * 0.42f * u(), paint);
+            c.drawCircle(x * u(), (y - s * 1.38f) * u(), s * 0.52f * u(), paint);
+            paint.setColor(0x55FFFFFF);
+            c.drawCircle((x - s * 0.18f) * u(), (y - s * 1.5f) * u(), s * 0.18f * u(), paint);
+        }
+        private void drawHabitatParcel(Canvas c, float cx, float cy, float w, JSONObject hab) {
+            int e = hab.optInt("element");
+            int lvl = hab.optInt("level");
+            int col = elementColor(e), col2 = elementColor2(e);
+            // Socle isométrique
+            paint.setColor(lvl > 0 ? shiftHue(col, 0, 0.75f, 0.72f) : 0xFF78909C);
+            Path base = new Path();
+            base.moveTo(cx * u(), (cy - w * 0.34f) * u());
+            base.lineTo((cx + w * 0.55f) * u(), cy * u());
+            base.lineTo(cx * u(), (cy + w * 0.34f) * u());
+            base.lineTo((cx - w * 0.55f) * u(), cy * u());
+            base.close(); c.drawPath(base, paint);
+            paint.setColor(lvl > 0 ? shiftHue(col, 0, 0.65f, 1.12f) : 0xFFB0BEC5);
+            Path top = new Path();
+            top.moveTo(cx * u(), (cy - w * 0.42f) * u());
+            top.lineTo((cx + w * 0.55f) * u(), (cy - w * 0.08f) * u());
+            top.lineTo(cx * u(), (cy + w * 0.26f) * u());
+            top.lineTo((cx - w * 0.55f) * u(), (cy - w * 0.08f) * u());
+            top.close(); c.drawPath(top, paint);
+            if (lvl <= 0) {
+                textCenter(c, "🔒", cx, cy + 1, 4.2f, Color.WHITE, true);
+                textCenter(c, elementName(e) + " " + hab.optInt("buy_cost") + "🪙", cx, cy + w * 0.42f, 2.7f, Color.WHITE, true);
+                return;
+            }
+            // Thème par élément
+            switch (e) {
+                case 0: // feu
+                    paint.setColor(0xFF4E342E);
+                    c.drawOval(new RectF((cx - w * 0.34f) * u(), (cy - w * 0.2f) * u(), (cx + w * 0.1f) * u(), (cy + w * 0.08f) * u()), paint);
+                    paint.setColor(0xFFFF7043);
+                    c.drawCircle((cx - w * 0.16f) * u(), (cy - w * 0.12f) * u(), w * 0.09f * u(), paint);
+                    paint.setColor(0xFFFFCA28);
+                    c.drawCircle((cx - w * 0.16f) * u(), (cy - w * 0.16f) * u(), w * 0.05f * u(), paint);
+                    break;
+                case 1: // eau
+                    paint.setColor(0xFF29B6F6);
+                    c.drawOval(new RectF((cx - w * 0.42f) * u(), (cy - w * 0.24f) * u(), (cx + w * 0.28f) * u(), (cy + w * 0.14f) * u()), paint);
+                    paint.setColor(0xAAFFFFFF);
+                    c.drawOval(new RectF((cx - w * 0.3f) * u(), (cy - w * 0.18f) * u(), (cx - w * 0.02f) * u(), (cy - w * 0.05f) * u()), paint);
+                    break;
+                case 2:
+                    drawTree(c, cx - w * 0.34f, cy + w * 0.08f, w * 0.34f, 0xFF43A047);
+                    drawTree(c, cx + w * 0.38f, cy + w * 0.1f, w * 0.26f, 0xFF66BB6A);
+                    break;
+                case 3:
+                    paint.setColor(0xFF8D6E63);
+                    c.drawCircle((cx - w * 0.3f) * u(), (cy - w * 0.08f) * u(), w * 0.18f * u(), paint);
+                    c.drawCircle((cx + w * 0.34f) * u(), (cy - w * 0.02f) * u(), w * 0.14f * u(), paint);
+                    break;
+                case 4:
+                    paint.setColor(0xFFFFEE58);
+                    Path bolt = new Path();
+                    bolt.moveTo((cx - w * 0.3f) * u(), (cy - w * 0.42f) * u());
+                    bolt.lineTo((cx - w * 0.42f) * u(), (cy - w * 0.05f) * u());
+                    bolt.lineTo((cx - w * 0.28f) * u(), (cy - w * 0.05f) * u());
+                    bolt.lineTo((cx - w * 0.38f) * u(), (cy + w * 0.22f) * u());
+                    bolt.lineTo((cx - w * 0.12f) * u(), (cy - w * 0.14f) * u());
+                    bolt.lineTo((cx - w * 0.26f) * u(), (cy - w * 0.14f) * u());
+                    bolt.close(); c.drawPath(bolt, paint);
+                    break;
+                case 5:
+                    paint.setColor(0xFFE1F5FE);
+                    Path ice = new Path();
+                    ice.moveTo((cx - w * 0.38f) * u(), (cy + w * 0.1f) * u());
+                    ice.lineTo((cx - w * 0.24f) * u(), (cy - w * 0.42f) * u());
+                    ice.lineTo((cx - w * 0.05f) * u(), (cy + w * 0.1f) * u());
+                    ice.close(); c.drawPath(ice, paint);
+                    break;
+                case 6:
+                    paint.setColor(0xFFFFF59D);
+                    for (int i = 0; i < 5; i++)
+                        c.drawCircle((cx - w * 0.36f + i * w * 0.18f) * u(), (cy - w * 0.12f + (i % 2) * w * 0.14f) * u(), w * 0.045f * u(), paint);
+                    drawTree(c, cx + w * 0.4f, cy + w * 0.1f, w * 0.24f, 0xFFAED581);
+                    break;
+                case 7:
+                    paint.setColor(0xFF4527A0); paint.setAlpha(170);
+                    c.drawOval(new RectF((cx - w * 0.44f) * u(), (cy - w * 0.3f) * u(), (cx + w * 0.3f) * u(), (cy + w * 0.16f) * u()), paint);
+                    paint.setAlpha(255);
+                    break;
+                case 8:
+                    paint.setColor(0xFF90A4AE);
+                    c.drawCircle((cx - w * 0.32f) * u(), (cy - w * 0.12f) * u(), w * 0.16f * u(), paint);
+                    paint.setColor(0xFF546E7A);
+                    c.drawCircle((cx - w * 0.32f) * u(), (cy - w * 0.12f) * u(), w * 0.07f * u(), paint);
+                    break;
+                default:
+                    paint.setColor(col2);
+                    c.drawCircle((cx - w * 0.32f) * u(), (cy - w * 0.2f) * u(), w * 0.12f * u(), paint);
+                    drawTree(c, cx + w * 0.4f, cy + w * 0.1f, w * 0.26f, 0xFF80CBC4);
+                    break;
+            }
+            // Dragons visibles dans l'habitat
+            JSONArray ids = hab.optJSONArray("housed_ids");
+            if (ids != null) {
+                int shown = Math.min(4, ids.length());
+                float tt = calmMode() ? 0 : (System.currentTimeMillis() % 5000) / 5000f;
+                for (int i = 0; i < shown; i++) {
+                    JSONObject d = dragonById(ids.optInt(i));
+                    if (d == null) continue;
+                    double a = tt * Math.PI * 2 + i * 1.7 + e;
+                    float dx = cx + (float) Math.cos(a) * w * 0.24f + (i % 2 == 0 ? -w * 0.08f : w * 0.1f);
+                    float dy = cy + (float) Math.sin(a) * w * 0.07f + (i / 2) * w * 0.13f - w * 0.02f;
+                    int savedPose = poseOverride;
+                    poseOverride = d.optInt("anim_pose") == 5 ? 5 : (i % 3 == 0 ? 1 : 0);
+                    drawDragonEx(c, dx, dy, w * 0.34f, speciesOf(d.optString("species")), d.optInt("stage"), i % 2 == 1, d);
+                    poseOverride = savedPose;
+                }
+            }
+            textCenter(c, elementName(e) + " Niv." + lvl + " " + hab.optInt("housed") + "/" + hab.optInt("capacity"),
+                    cx, cy + w * 0.46f, 2.7f, Color.WHITE, true);
+            if (hab.optLong("bank") > 0) {
+                float bx = cx + w * 0.42f, by = cy - w * 0.48f;
+                paint.setColor(0xFFFFC107);
+                c.drawCircle(bx * u(), by * u(), 3.4f * u(), paint);
+                paint.setColor(0xFFFFECB3);
+                c.drawCircle((bx - 1) * u(), (by - 1) * u(), 1.2f * u(), paint);
+                textCenter(c, "🪙" + hab.optLong("bank"), bx, by + 5.6f, 2.6f, 0xFFFFE58A, true);
+            }
+        }
+        private void touchScene(float x, float y, float w, float h, float sceneY, Runnable action) {
+            float cx0 = 50, cy0 = sceneY + 43;
+            float sx = cx0 + camX + (x - cx0) * camZoom;
+            float sy = cy0 + camY + (y - cy0) * camZoom;
+            touch(sx - w * camZoom / 2, sy - h * camZoom / 2, w * camZoom, h * camZoom, action);
+        }
+        private float drawIslandScene(Canvas c, float y) {
+            float sceneH = 86;
+            islandSceneTop = y; islandSceneBottom = y + sceneH;
+            card(c, 2, y, 96, sceneH, 0xFF0288D1);
+            c.save();
+            c.clipRect(2 * u(), y * u(), 98 * u(), (y + sceneH) * u());
+            // Ciel + mer + nuages
+            Paint sky = new Paint();
+            sky.setShader(new LinearGradient(0, y * u(), 0, (y + sceneH) * u(), 0xFF81D4FA, 0xFF0277BD, Shader.TileMode.CLAMP));
+            c.drawRect(2 * u(), y * u(), 98 * u(), (y + sceneH) * u(), sky);
+            float t = calmMode() ? 0 : (System.currentTimeMillis() % 20000) / 20000f;
+            paint.setColor(0xE6FFFFFF);
+            for (int i = 0; i < 5; i++) {
+                float nx = 8 + ((i * 23 + t * 18) % 92);
+                float ny = y + 5 + (i % 3) * 5;
+                c.drawOval(new RectF((nx - 7) * u(), ny * u(), (nx + 7) * u(), (ny + 4.5f) * u()), paint);
+                c.drawOval(new RectF((nx - 4) * u(), (ny - 2.4f) * u(), (nx + 4) * u(), (ny + 2.6f) * u()), paint);
+            }
+            // Vagues
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.2f, 0.32f * u()));
+            paint.setColor(0x88FFFFFF);
+            for (int i = 0; i < 7; i++) {
+                float wy = y + 62 + i * 3.4f;
+                Path wave = new Path();
+                wave.moveTo(2 * u(), wy * u());
+                for (int x = 2; x <= 98; x += 8)
+                    wave.quadTo((x + 4) * u(), (wy - 1.1f + (float) Math.sin(t * 6 + x) * 0.5f) * u(), (x + 8) * u(), wy * u());
+                c.drawPath(wave, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            // Monde transformé (balayer / zoomer)
+            c.save();
+            c.translate((50 + camX) * u(), (y + 43 + camY) * u());
+            c.scale(camZoom, camZoom);
+            c.translate(-50 * u(), -(y + 43) * u());
+            // Falaise de l'île flottante
+            paint.setColor(0xFF6D4C41);
+            Path cliff = bezier(new float[][]{{14, y + 34}, {24, y + 30}, {76, y + 30}, {86, y + 34},
+                    {82, y + 58}, {68, y + 78}, {52, y + 84}, {42, y + 76}, {24, y + 62}, {16, y + 48}, {14, y + 34}});
+            cliff.close(); c.drawPath(cliff, paint);
+            paint.setColor(0xFF8D6E63);
+            for (int i = 0; i < 6; i++) {
+                float fx = 24 + i * 10;
+                Path strata = new Path();
+                strata.moveTo(fx * u(), (y + 42 + (i % 2) * 5) * u());
+                strata.lineTo((fx + 5) * u(), (y + 58 + (i % 3) * 4) * u());
+                strata.lineTo((fx + 8) * u(), (y + 44) * u());
+                strata.close(); c.drawPath(strata, paint);
+            }
+            // Herbe organique
+            paint.setShader(new LinearGradient(0, (y + 12) * u(), 0, (y + 72) * u(), 0xFF8BC34A, 0xFF43A047, Shader.TileMode.CLAMP));
+            Path grass = bezier(new float[][]{{50, y + 10},
+                    {72, y + 12}, {88, y + 24}, {87, y + 40},
+                    {86, y + 56}, {70, y + 70}, {50, y + 72},
+                    {30, y + 70}, {14, y + 56}, {13, y + 40},
+                    {12, y + 24}, {28, y + 12}, {50, y + 10}});
+            grass.close(); c.drawPath(grass, paint);
+            paint.setShader(null);
+            // Rivière + cascade
+            strokeCurve(c, 50, y + 12, 44, y + 28, 57, y + 38, 50, y + 50, 3.6f, 0xFF29B6F6);
+            strokeCurve(c, 50, y + 50, 44, y + 60, 53, y + 66, 50, y + 74, 3.2f, 0xFF29B6F6);
+            strokeCurve(c, 50, y + 74, 49, y + 80, 51, y + 84, 50, y + 88, 2.6f, 0xB3E5FC);
+            strokeCurve(c, 48.6f, y + 16, 43, y + 30, 55, y + 40, 48.8f, y + 50, 0.8f, 0xCCFFFFFF);
+            // Chemins
+            strokeCurve(c, 18, y + 58, 34, y + 52, 42, y + 58, 50, y + 52, 1.5f, 0xFFD7CCC8);
+            strokeCurve(c, 82, y + 58, 66, y + 52, 58, y + 58, 50, y + 52, 1.5f, 0xFFD7CCC8);
+            // Habitats en parcelles vivantes
+            float[][] pos = {{22, 24}, {38, 18}, {62, 18}, {78, 24}, {18, 42}, {82, 42}, {24, 60}, {76, 60}, {38, 68}, {62, 68}};
+            JSONArray habitats = arr("habitats");
+            // Tri par profondeur (y croissant)
+            int[] order = {1, 2, 0, 3, 4, 5, 6, 7, 8, 9};
+            for (int oi : order) {
+                if (oi >= habitats.length()) continue;
+                JSONObject hab = habitats.optJSONObject(oi);
+                if (hab == null) continue;
+                float hx = pos[oi][0], hy = y + pos[oi][1];
+                drawHabitatParcel(c, hx, hy, 17, hab);
+                final int el = oi;
+                if (hab.optInt("level") <= 0) {
+                    touchScene(hx, hy, 17, 13, y, () -> { shopCategory = "Habitats"; screen = SCR_SHOP; scroll = 0; invalidate(); });
+                } else if (hab.optLong("bank") > 0) {
+                    touchScene(hx + 7, hy - 8, 11, 11, y, () -> command("collect_habitat", extra("element", el), true));
+                    touchScene(hx, hy + 2, 16, 10, y, () -> { screen = SCR_DRAGONS; scroll = 0; invalidate(); });
+                } else {
+                    touchScene(hx, hy, 17, 13, y, () -> { screen = SCR_DRAGONS; scroll = 0; invalidate(); });
+                }
+            }
+            // Nurserie centrale + œufs
+            paint.setColor(0xFFFFF3E0);
+            c.drawOval(new RectF(43 * u(), (y + 40) * u(), 57 * u(), (y + 52) * u()), paint);
+            paint.setColor(0xFF8D6E63);
+            c.drawOval(new RectF(44.5f * u(), (y + 41.5f) * u(), 55.5f * u(), (y + 50.5f) * u()), paint);
+            JSONArray eggs = arr("eggs");
+            int eggShown = Math.min(3, eggs.length());
+            for (int i = 0; i < eggShown; i++) {
+                JSONObject egg = eggs.optJSONObject(i);
+                if (egg == null) continue;
+                drawEgg(c, 46 + i * 4.2f, y + 45, 3.6f, egg.optInt("element"), egg.optInt("rarity"));
+                if (egg.optLong("ready_in") <= 0)
+                    textCenter(c, "🐣!", 46 + i * 4.2f, y + 39.5f, 3.4f, 0xFFFFE58A, true);
+            }
+            if (eggShown == 0) textCenter(c, "🪺 Nurserie", 50, y + 47.5f, 3.2f, Color.WHITE, true);
+            else {
+                JSONObject firstEgg = eggs.optJSONObject(0);
+                textCenter(c, firstEgg != null && firstEgg.optLong("ready_in") <= 0 ? "🐣 Prêt à éclore !" : "⏳ " + fmtTime(firstEgg == null ? 0 : firstEgg.optLong("ready_in")),
+                        50, y + 54.5f, 3.1f, 0xFFFFE58A, true);
+            }
+            touchScene(50, y + 46, 16, 14, y, () -> { screen = SCR_BREED; scroll = 0; invalidate(); });
+            // Décors placés sur l'île actuelle (miniatures)
+            JSONObject isl = currentIsland();
+            if (isl != null) {
+                JSONArray placements = isl.optJSONArray("placements");
+                if (placements != null) for (int i = 0; i < Math.min(10, placements.length()); i++) {
+                    JSONObject pl = placements.optJSONObject(i);
+                    if (pl == null) continue;
+                    float px = 16 + pl.optInt("x") * 9.5f;
+                    float py = y + 16 + pl.optInt("y") * 8.5f;
+                    textCenter(c, decorEmoji(pl.optString("item")), px, py, 4.6f, Color.WHITE, true);
+                }
+            }
+            // Personnages simulés qui se déplacent
+            JSONArray bots = arr("bots");
+            int people = 0;
+            for (int i = 0; i < bots.length() && people < 4; i++) {
+                JSONObject b = bots.optJSONObject(i);
+                if (b == null || !b.optBoolean("simulated")) continue;
+                float px = 16 + (float) b.optDouble("presence_x", 50) * 0.68f;
+                float py = y + 18 + (float) b.optDouble("presence_y", 40) * 0.62f;
+                drawPerson(c, px, py, 4.6f, b, people == 0);
+                textCenter(c, trunc(b.optString("name"), 12), px, py + 6.4f, 2.5f, Color.WHITE, true);
+                final String bid = b.optString("id");
+                touchScene(px, py, 10, 12, y, () -> command("bot_chat", extra("bot_id", bid), true));
+                people++;
+            }
+            // Éclosion animée récente
+            if (System.currentTimeMillis() < hatchAnimUntil && hatchDragonId > 0) {
+                JSONObject baby = dragonById(hatchDragonId);
+                if (baby != null) {
+                    paint.setColor(0xFFFFD54F); paint.setAlpha(90);
+                    c.drawCircle(50 * u(), (y + 34) * u(), 13 * u(), paint);
+                    paint.setAlpha(255);
+                    int savedPose = poseOverride; poseOverride = 6;
+                    drawDragonEx(c, 50, y + 36, 13, speciesOf(baby.optString("species")), 0, false, baby);
+                    poseOverride = savedPose;
+                    textCenter(c, "🐣 " + baby.optString("name") + " est né !", 50, y + 24, 4.4f, 0xFFFFE58A, true);
+                }
+            }
+            c.restore();
+            c.restore();
+            // Cadre + aide
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.5f, 0.4f * u()));
+            paint.setColor(0xFF0D47A1);
+            c.drawRoundRect(new RectF(2 * u(), y * u(), 98 * u(), (y + sceneH) * u()), 3 * u(), 3 * u(), paint);
+            paint.setStyle(Paint.Style.FILL);
+            card(c, 4, y + 2, 52, 7, 0xAA0D2B1F);
+            text(c, "🏝️ " + (isl == null ? "Ton île" : isl.optString("name")) + " • balaye / pince", 6, y + 6.8f, 3.3f, Color.WHITE, true);
+            button(c, 78, y + 2, 18, 7, "🎯 Recentrer", 0xFF3949AB, () -> { camX = 0; camY = 0; camZoom = 1f; invalidate(); });
+            return y + sceneH + 3;
         }
 
         private void drawEgg(Canvas c, float cx, float cy, float size, int element, int rarity) {
@@ -933,6 +1483,9 @@ public class MainActivity extends Activity {
                 case SCR_WORLD: y = drawWorld(c, y); break;
                 case SCR_INTERIOR: y = drawInterior(c, y); break;
                 case SCR_TITLES: y = drawTitles(c, y); break;
+                case SCR_EVOLUTION: y = drawEvolution(c, y); break;
+                case SCR_SHOP: y = drawShop(c, y); break;
+                case SCR_CUSTOMIZE: y = drawCustomize(c, y); break;
                 default: y = drawMore(c, y); break;
             }
             contentHeight = y - top;
@@ -1009,27 +1562,22 @@ public class MainActivity extends Activity {
         }
 
         private float drawKingdom(Canvas c, float y) {
-            // Island banner with a few housed dragons.
-            card(c, 3, y, 94, 34, 0xFF2E7D32);
-            paint.setColor(0xFF81C784);
-            c.drawOval(new RectF(8 * u(), (y + 16) * u(), 92 * u(), (y + 40) * u()), paint);
-            textCenter(c, "🏝️ Ton île-royaume", 50, y + 7, 5, Color.WHITE, true);
-            JSONArray dragons = arr("dragons");
-            int shown = 0;
-            for (int i = 0; i < dragons.length() && shown < 4; i++) {
-                JSONObject d = dragons.optJSONObject(i);
-                if (d == null || d.optInt("habitat") < 0) continue;
-                drawDragonEx(c, 20 + shown * 20, y + 23, 11, speciesOf(d.optString("species")),
-                        d.optInt("stage"), shown % 2 == 1, d);
-                shown++;
+            // Île principale 4.0 : habitats vivants, dragons dedans, œufs, personnages.
+            y = drawIslandScene(c, y);
+            long bankTotal = 0;
+            JSONArray habitatsBank = arr("habitats");
+            for (int i = 0; i < habitatsBank.length(); i++) {
+                JSONObject hb = habitatsBank.optJSONObject(i);
+                if (hb != null) bankTotal += hb.optLong("bank");
             }
-            if (shown == 0) textCenter(c, "Range tes dragons dans des habitats !", 50, y + 24, 4, Color.WHITE, false);
-            y += 37;
-            button(c, 3, y, 45, 10, "🪙 Récolter", 0xFFEF6C00, () -> command("collect", null, true));
+            button(c, 3, y, 45, 10, bankTotal > 0 ? "🪙 Collecter bulles " + bankTotal : "🪙 Récolter", 0xFFEF6C00, () -> command("collect", null, true));
             long chestIn = state.optLong("chest_ready_in");
             button(c, 52, y, 45, 10, chestIn <= 0 ? "🎁 Coffre prêt !" : "🎁 Coffre " + fmtTime(chestIn),
                     chestIn <= 0 ? 0xFF8E24AA : 0xFF546E7A, () -> command("chest_open", null, true));
             y += 13;
+            button(c, 3, y, 94, 11, "🛍️ Boutique — Dragons • Habitats • Bâtiments • Décor • Agrandir • Packs", 0xFFAD1457,
+                    () -> { screen = SCR_SHOP; scroll = 0; invalidate(); });
+            y += 14;
             button(c, 3, y, 30, 10, "📖 Index 1000", 0xFF3949AB,
                     () -> { screen = SCR_INDEX; scroll = 0; invalidate(); });
             button(c, 35, y, 30, 10, "🏝️ Mes îles", 0xFF00897B,
@@ -1069,8 +1617,11 @@ public class MainActivity extends Activity {
                 c.drawCircle((x + 7) * u(), (y + 7) * u(), 4.5f * u(), paint);
                 text(c, elementName(e), x + 14, y + 7.5f, 4.4f, Color.WHITE, true);
                 if (level > 0) {
-                    text(c, "Niv. " + level + "  •  " + hab.optInt("housed") + "/" + hab.optInt("capacity") + " dragons",
-                            x + 3, y + 13.5f, 3.5f, 0xFFC8E6C9, false);
+                    text(c, "Niv. " + level + "  •  " + hab.optInt("housed") + "/" + hab.optInt("capacity")
+                                    + "  •  " + hab.optInt("income_per_min") + "🪙/min",
+                            x + 3, y + 13.5f, 3.3f, 0xFFC8E6C9, false);
+                    if (hab.optLong("bank") > 0) text(c, "🫧 " + hab.optLong("bank") + " or à collecter sur l'île",
+                            x + 3, y + 17.5f, 3.1f, 0xFFFFE58A, true);
                     if (level < 5) {
                         final int el = e;
                         button(c, x + 24, y + 11, 20, 7, "⬆ " + hab.optInt("upgrade_cost") + "🪙",
@@ -1110,6 +1661,230 @@ public class MainActivity extends Activity {
                 y += 9;
             }
             return y;
+        }
+
+        private void hatchEgg(int eggId, int element) {
+            JSONObject extra = new JSONObject();
+            try { extra.put("egg_id", eggId); extra.put("element", element); } catch (Exception ignored) {}
+            JSONObject resp = commandRaw("hatch_place", extra);
+            if (resp != null && !resp.optString("msg").isEmpty()) toast(resp.optString("msg"));
+            if (resp != null && resp.optBoolean("ok")) {
+                JSONArray dragons = arr("dragons");
+                int best = -1;
+                for (int i = 0; i < dragons.length(); i++) {
+                    JSONObject d = dragons.optJSONObject(i);
+                    if (d != null) best = Math.max(best, d.optInt("id"));
+                }
+                hatchDragonId = best;
+                hatchAnimUntil = System.currentTimeMillis() + 6000;
+                screen = SCR_KINGDOM; scroll = 0; camX = 0; camY = 0; camZoom = 1f;
+                vibrate(120); beep(ToneGenerator.TONE_PROP_ACK);
+            }
+            invalidate();
+        }
+        private void saveDragonPhoto(JSONObject d) {
+            try {
+                int w = Math.max(720, getWidth());
+                Bitmap bmp = Bitmap.createBitmap(w, w, Bitmap.Config.ARGB_8888);
+                Canvas bc = new Canvas(bmp);
+                Paint bg = new Paint();
+                bg.setShader(new LinearGradient(0, 0, 0, w, 0xFF81D4FA, 0xFF1B4D3E, Shader.TileMode.CLAMP));
+                bc.drawRect(0, 0, w, w, bg);
+                drawDragonEx(bc, 50, 52, 30, speciesOf(d.optString("species")), d.optInt("stage"), false, d);
+                java.io.File dir = getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES);
+                if (dir == null) dir = getFilesDir();
+                java.io.File file = new java.io.File(dir, "LeafDragons-" + d.optString("name", "dragon") + ".png");
+                java.io.FileOutputStream out = new java.io.FileOutputStream(file);
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+                out.close();
+                toast("📸 Photo sauvée : " + file.getName());
+            } catch (Exception e) {
+                toast("Photo impossible : " + e.getMessage());
+            }
+        }
+        private float drawShop(Canvas c, float y) {
+            text(c, "🛍️ Boutique du royaume", 3, y + 5, 5.4f, Color.WHITE, true);
+            text(c, "Or et gemmes du jeu seulement — aucun achat réel", 3, y + 10.5f, 3.5f, 0xFFC8E6C9, false);
+            y += 14;
+            String[] cats = {"Dragons", "Habitats", "Bâtiments", "Décor", "Agrandir", "Packs"};
+            String[] icons = {"🥚", "🏝️", "🏠", "🌳", "↔️", "🎁"};
+            for (int i = 0; i < cats.length; i++) {
+                float x = 3 + (i % 3) * 32;
+                if (i % 3 == 0 && i > 0) y += 25;
+                boolean sel = cats[i].equals(shopCategory);
+                card(c, x, y, 30, 23, sel ? 0xFFAD1457 : 0xFF245C40);
+                // Vignette procédurale originale
+                paint.setColor(0xFF81D4FA);
+                c.drawRoundRect(new RectF((x + 2) * u(), (y + 2) * u(), (x + 28) * u(), (y + 15) * u()), 2 * u(), 2 * u(), paint);
+                if (i == 0) {
+                    drawEgg(c, x + 11, y + 9, 7, 0, 3);
+                    drawEgg(c, x + 20, y + 10, 6, 1, 2);
+                } else if (i == 1) {
+                    JSONObject fake = new JSONObject();
+                    try { fake.put("element", 2); fake.put("level", 1); fake.put("housed", 0); fake.put("capacity", 3); } catch (Exception ignored) {}
+                    drawHabitatParcel(c, x + 15, y + 10, 17, fake);
+                } else if (i == 2) {
+                    paint.setColor(0xFFFFF3E0);
+                    c.drawRoundRect(new RectF((x + 8) * u(), (y + 7) * u(), (x + 22) * u(), (y + 14) * u()), 1 * u(), 1 * u(), paint);
+                    paint.setColor(0xFFEF5350);
+                    Path roof = new Path();
+                    roof.moveTo((x + 6) * u(), (y + 7.5f) * u());
+                    roof.lineTo((x + 15) * u(), (y + 3) * u());
+                    roof.lineTo((x + 24) * u(), (y + 7.5f) * u());
+                    roof.close(); c.drawPath(roof, paint);
+                } else if (i == 3) {
+                    drawTree(c, x + 15, y + 14, 7, 0xFF43A047);
+                } else if (i == 4) {
+                    paint.setColor(0xFF8BC34A);
+                    c.drawOval(new RectF((x + 6) * u(), (y + 7) * u(), (x + 24) * u(), (y + 14) * u()), paint);
+                    textCenter(c, "↔️", x + 15, y + 11.5f, 5, Color.WHITE, true);
+                } else {
+                    textCenter(c, "🎁", x + 15, y + 12, 7, Color.WHITE, true);
+                }
+                textCenter(c, icons[i] + " " + cats[i], x + 15, y + 20.5f, 3.9f, Color.WHITE, true);
+                final String cat = cats[i];
+                touch(x, y, 30, 23, () -> { shopCategory = cat; scroll = 0; invalidate(); });
+                if (i == cats.length - 1) y += 25;
+            }
+            y += 3;
+            button(c, 3, y, 45, 9, shopElementFilter < 0 ? "Élément : Tous" : "Élément : " + elementName(shopElementFilter),
+                    0xFF00897B, () -> { shopElementFilter = shopElementFilter >= 9 ? -1 : shopElementFilter + 1; invalidate(); });
+            button(c, 52, y, 45, 9, shopOffersOnly ? "🏷️ Offres seulement" : "Tout afficher",
+                    0xFF5E35B1, () -> { shopOffersOnly = !shopOffersOnly; invalidate(); });
+            y += 12;
+            JSONArray shop = arr("shop");
+            int shown = 0;
+            for (int i = 0; i < shop.length(); i++) {
+                JSONObject item = shop.optJSONObject(i);
+                if (item == null || !shopCategory.equals(item.optString("category"))) continue;
+                if (shopElementFilter >= 0 && item.optInt("element", -1) != shopElementFilter) continue;
+                if (shopOffersOnly && item.optInt("price") > 900 && item.optInt("gems") == 0) continue;
+                float x = (shown % 2 == 0) ? 3 : 51;
+                if (shown % 2 == 0 && shown > 0) y += 37;
+                boolean locked = item.optBoolean("locked");
+                card(c, x, y, 46, 35, locked ? 0xFF37474F : 0xFF245C40);
+                // Illustration
+                if ("Dragons".equals(shopCategory)) {
+                    drawEgg(c, x + 23, y + 12, 10, item.optInt("element"), item.optInt("rarity"));
+                } else if ("Habitats".equals(shopCategory)) {
+                    JSONArray habitats = arr("habitats");
+                    JSONObject hab = item.optInt("element") >= 0 && item.optInt("element") < habitats.length()
+                            ? habitats.optJSONObject(item.optInt("element")) : null;
+                    if (hab != null) drawHabitatParcel(c, x + 23, y + 12, 24, hab);
+                } else if ("Décor".equals(shopCategory)) {
+                    textCenter(c, decorEmoji(item.optString("id")), x + 23, y + 15, 9, Color.WHITE, true);
+                } else if ("Packs".equals(shopCategory)) {
+                    textCenter(c, "🎁💎", x + 23, y + 15, 8, Color.WHITE, true);
+                } else if ("Agrandir".equals(shopCategory)) {
+                    textCenter(c, "🏝️↔️", x + 23, y + 15, 8, Color.WHITE, true);
+                } else {
+                    textCenter(c, "🏠", x + 23, y + 15, 9, Color.WHITE, true);
+                }
+                if (locked) textCenter(c, "🔒 Niveau " + item.optInt("required_level") + " requis", x + 23, y + 21, 3.5f, 0xFFFFAB91, true);
+                textCenter(c, trunc(item.optString("name"), 26), x + 23, y + 25, 3.9f, Color.WHITE, true);
+                textCenter(c, trunc(item.optString("desc"), 34), x + 23, y + 29, 2.9f, 0xFFC8E6C9, false);
+                String price = item.optInt("gems") > 0 ? item.optInt("gems") + " 💎"
+                        : item.optInt("price") + " 🪙";
+                final String cat2 = shopCategory;
+                final String id = item.optString("id");
+                button(c, x + 6, y + 30.5f, 34, 6.5f, locked ? "🔒 " + price : "Acheter " + price,
+                        locked ? 0xFF546E7A : 0xFF43A047,
+                        () -> command("shop_buy", extra("category", cat2, "id", id), true));
+                shown++;
+            }
+            if (shown > 0) y += 37;
+            if (shown == 0) {
+                textCenter(c, "Rien ici avec ce filtre : change d'élément ou affiche tout.", 50, y + 7, 3.8f, 0xFFFFE58A, false);
+                y += 13;
+            }
+            button(c, 25, y + 2, 50, 10, "🏝️ Retour à l'île", 0xFF2E7D32,
+                    () -> { screen = SCR_KINGDOM; scroll = 0; invalidate(); });
+            return y + 15;
+        }
+        private float drawCustomize(Canvas c, float y) {
+            JSONObject d = dragonById(selectedDragon);
+            if (d == null) {
+                textCenter(c, "Choisis d'abord un dragon dans l'onglet Dragons.", 50, y + 10, 4.2f, Color.WHITE, true);
+                button(c, 25, y + 16, 50, 10, "🐉 Mes dragons", 0xFF2E7D32,
+                        () -> { screen = SCR_DRAGONS; scroll = 0; invalidate(); });
+                return y + 30;
+            }
+            text(c, "🎨 Personnaliser " + d.optString("name"), 3, y + 5, 5.2f, Color.WHITE, true);
+            text(c, speciesOf(d.optString("species")).optString("name") + " • " + elementName(d.optInt("element"))
+                    + " • Niv." + d.optInt("level"), 3, y + 10.5f, 3.6f, 0xFFC8E6C9, false);
+            y += 13;
+            // Piédestal + dragon animé
+            card(c, 14, y, 72, 52, 0xFF123B2A);
+            paint.setColor(0xFF81D4FA); paint.setAlpha(70);
+            c.drawCircle(50 * u(), (y + 25) * u(), 23 * u(), paint);
+            paint.setAlpha(255);
+            paint.setColor(0xFF8D6E63);
+            c.drawOval(new RectF(30 * u(), (y + 42) * u(), 70 * u(), (y + 50) * u()), paint);
+            paint.setColor(0xFFBCAAA4);
+            c.drawOval(new RectF(33 * u(), (y + 40.5f) * u(), 67 * u(), (y + 47) * u()), paint);
+            drawDragonEx(c, 50, y + 27, 24, speciesOf(d.optString("species")), d.optInt("stage"), false, d);
+            y += 55;
+            // Animations
+            String[] poses = {"🧍 Repos", "🚶 Marche", "🏃 Course", "🔥 Souffle", "✨ Pose", "😴 Sommeil", "😊 Heureux"};
+            for (int i = 0; i < poses.length; i++) {
+                float x = 3 + (i % 4) * 24;
+                if (i % 4 == 0 && i > 0) y += 11;
+                final int pose = i;
+                button(c, x, y, 22, 9, poses[i], d.optInt("anim_pose") == i ? 0xFFAD1457 : 0xFF37474F,
+                        () -> command("customize_set", extra("dragon_id", d.optInt("id"), "field", "anim_pose", "value", pose), false));
+                if (i == poses.length - 1) y += 11;
+            }
+            y += 3;
+            // Couleurs par zone
+            String[] zones = {"Primaire (corps)", "Secondaire (ventre/ailes)", "Tertiaire (cornes/crête)"};
+            String[] fields = {"custom1", "custom2", "custom3"};
+            int[] current = {d.optInt("custom1"), d.optInt("custom2"), d.optInt("custom3")};
+            for (int z = 0; z < 3; z++) {
+                text(c, zones[z], 3, y + 4.5f, 4.1f, Color.WHITE, true);
+                y += 7;
+                for (int i = -1; i < 12; i++) {
+                    float x = 3 + (i + 1) * 7.25f;
+                    int col = i < 0 ? 0xFF546E7A : paletteColor(i, 0xFF888888);
+                    paint.setColor(col);
+                    c.drawCircle((x + 3) * u(), (y + 3.4f) * u(), 3.1f * u(), paint);
+                    if (current[z] == i) {
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(Math.max(2f, 0.55f * u()));
+                        paint.setColor(0xFFFFE58A);
+                        c.drawCircle((x + 3) * u(), (y + 3.4f) * u(), 3.6f * u(), paint);
+                        paint.setStyle(Paint.Style.FILL);
+                    }
+                    if (i < 0) textCenter(c, "∅", x + 3, y + 4.8f, 3.4f, Color.WHITE, true);
+                    final int value = i;
+                    final String field = fields[z];
+                    touch(x, y, 7, 7, () -> command("customize_set",
+                            extra("dragon_id", d.optInt("id"), "field", field, "value", value), false));
+                }
+                y += 9;
+            }
+            // Matériaux par zone + aura
+            JSONArray matNames = d.optJSONArray("material_names");
+            String[] matFields = {"material1", "material2", "material3"};
+            int[] matCurrent = {d.optInt("material1"), d.optInt("material2"), d.optInt("material3")};
+            for (int z = 0; z < 3; z++) {
+                final String field = matFields[z];
+                final int next = (Math.max(0, matCurrent[z]) + 1) % 12;
+                button(c, 3, y, 94, 9,
+                        "Matériau " + zones[z] + " : " + (matNames == null ? "Naturel" : matNames.optString(z, "Naturel")) + " → changer",
+                        0xFF5E35B1,
+                        () -> command("customize_set", extra("dragon_id", d.optInt("id"), "field", field, "value", next), false));
+                y += 11;
+            }
+            button(c, 3, y, 45, 10, "🌈 Aura : " + d.optInt("aura") + " →", 0xFFAD1457,
+                    () -> command("customize_set", extra("dragon_id", d.optInt("id"), "field", "aura",
+                            "value", (d.optInt("aura") + 1) % 12), false));
+            button(c, 52, y, 45, 10, d.optBoolean("fav") ? "⭐ Favori" : "☆ Favori", 0xFFEF6C00,
+                    () -> command("favorite", extra("dragon_id", d.optInt("id")), false));
+            y += 13;
+            button(c, 3, y, 45, 10, "📸 Photo PNG", 0xFF00897B, () -> saveDragonPhoto(d));
+            button(c, 52, y, 45, 10, "↩️ Fiche du dragon", 0xFF2E7D32,
+                    () -> { screen = SCR_DRAGONS; scroll = 0; invalidate(); });
+            return y + 14;
         }
 
         private List<JSONObject> filteredDragons() {
@@ -1181,7 +1956,7 @@ public class MainActivity extends Activity {
             JSONObject d = dragonById(selectedDragon);
             if (d != null) {
                 JSONObject sp = speciesOf(d.optString("species"));
-                card(c, 3, y, 94, 72, 0xFF1B4D3E);
+                card(c, 3, y, 94, 90, 0xFF1B4D3E);
                 drawDragonEx(c, 20, y + 17, 13, sp, d.optInt("stage"), false, d);
                 text(c, d.optString("name"), 36, y + 8, 5.4f, Color.WHITE, true);
                 text(c, sp.optString("name") + " • " + elementName(d.optInt("element"))
@@ -1196,28 +1971,40 @@ public class MainActivity extends Activity {
                 text(c, d.optInt("habitat") >= 0
                         ? "Habitat : " + elementName(d.optInt("habitat")) : "Dans la réserve",
                         36, y + 30.5f, 3.7f, 0xFFB9F6CA, false);
+                JSONArray compat = d.optJSONArray("habitat_compatible");
+                String compatText = compat == null ? elementName(d.optInt("element"))
+                        : elementName(compat.optInt(0)) + (compat.length() > 1 ? " + " + elementName(compat.optInt(1)) : "");
+                text(c, "🪙 Revenus " + d.optInt("income_per_min") + "/min (" + d.optInt("income_per_hour") + "/h)"
+                                + "  •  Habitats : " + compatText,
+                        6, y + 37, 3.6f, 0xFFFFE58A, true);
+                text(c, "💞 Reproduction : " + d.optString("breeding_label") + " (" + d.optInt("breeding_odds") + "%)"
+                                + "  •  🥚 Incubation " + fmtTime(d.optLong("incubation_sec")),
+                        6, y + 42.5f, 3.5f, 0xFFC8E6C9, false);
+                JSONArray traits = d.optJSONArray("traits");
+                text(c, "🧬 Traits : " + (traits == null ? "" : traits.optString(0) + " • " + traits.optString(1) + " • " + traits.optString(2)),
+                        6, y + 48, 3.5f, 0xFFB9F6CA, false);
                 int stars = d.optInt("stars");
                 text(c, "★".repeat(Math.max(0, Math.min(10, stars))) + (stars == 0 ? "☆" : "")
                                 + "  Rang " + Math.max(1, d.optInt("rank", 1))
                                 + "  Grade " + Math.max(1, d.optInt("grade", 1))
                                 + (d.optBoolean("shiny") ? "  ✨ SHINY" : "")
                                 + (d.optInt("form") > 0 ? "  " + formLabel(d.optInt("form")) : ""),
-                        6, y + 37, 3.8f, 0xFFFFE58A, true);
+                        6, y + 53.5f, 3.8f, 0xFFFFE58A, true);
                 long frags = Math.max(d.optLong("fragments_species"), fragSpecies(sp.optString("id")));
                 text(c, (d.optBoolean("companion") ? "🧭 Compagnon d'exploration  •  " : "")
                                 + "🧩 Fragments espèce : " + frags + "/" + sp.optInt("fragment_cost")
                                 + "  (universels : " + fragUniversal() + ")",
-                        6, y + 42.5f, 3.6f, 0xFFB9F6CA, false);
-                titleBadges(c, d, 6, y + 44, 88, 4);
+                        6, y + 59, 3.6f, 0xFFB9F6CA, false);
+                titleBadges(c, d, 6, y + 60.5f, 88, 4);
                 text(c, trunc(titlesText(d, 8) + " • échange +" + d.optInt("title_trade_bonus") + "% • puissance +" + d.optInt("title_power_bonus") + "%", 64),
-                        6, y + 54, 3.3f, 0xFFFFD166, false);
+                        6, y + 70.5f, 3.3f, 0xFFFFD166, false);
                 text(c, "Force " + d.optInt("force") + " • Endurance " + d.optInt("endurance") + " • Rôle " + d.optString("role")
                         + " • Position " + d.optInt("formation") + " • Lien " + d.optInt("bond") + " • Talent " + d.optInt("talent_level"),
-                        6, y + 59, 3.4f, 0xFFC8E6C9, false);
+                        6, y + 75.5f, 3.4f, 0xFFC8E6C9, false);
                 bar(c, 36, y + 33.5f, 56, 3, d.optInt("xp_next") == 0 ? 0
                         : d.optInt("xp") / (float) d.optInt("xp_next"), 0xFF69F0AE);
                 final int id = d.optInt("id");
-                float by = y + 62;
+                float by = y + 79;
                 button(c, 4, by, 22, 8, "🍖 " + d.optInt("feed_cost"), 0xFFEF6C00,
                         () -> command("feed", extra("dragon_id", id), true));
                 button(c, 27.5f, by, 22, 8, d.optInt("stage") >= 2 ? "Adulte" : "✨ Évoluer", 0xFF8E24AA,
@@ -1227,13 +2014,30 @@ public class MainActivity extends Activity {
                                 v -> command("rename", extra("dragon_id", id, "name", v), true)));
                 button(c, 74.5f, by, 22, 8, d.optBoolean("fav") ? "⭐ Favori" : "☆ Favori", 0xFFAD1457,
                         () -> command("favorite", extra("dragon_id", id), true));
-                y += 75;
+                y += 93;
+                button(c, 3, y, 22, 9, "🎨 Personnaliser", 0xFFAD1457,
+                        () -> { selectedDragon = id; screen = SCR_CUSTOMIZE; scroll = 0; invalidate(); });
+                int otherHabitat = compat != null && compat.length() > 1
+                        ? (d.optInt("habitat") == compat.optInt(0) ? compat.optInt(1) : compat.optInt(0))
+                        : d.optInt("element");
+                button(c, 27, y, 22, 9, "↔️ Déplacer", 0xFF00897B,
+                        () -> command("house", extra("dragon_id", id, "element", otherHabitat), true));
+                button(c, 51, y, 22, 9, d.optBoolean("wishlist") ? "💖 Souhait ✓" : "🤍 Souhaits", 0xFF8E24AA,
+                        () -> command("wishlist_toggle", extra("dragon_id", id), true));
+                button(c, 75, y, 22, 9, "💰 Vendre " + d.optInt("sell_value"), 0xFFEF6C00,
+                        () -> confirmDialog("Vendre " + d.optString("name") + " ?",
+                                "Vente pour " + d.optInt("sell_value") + " or. Favori et compagnon sont protégés. Irréversible.",
+                                () -> command("sell_dragon", extra("dragon_id", id, "confirm", true), true)));
+                y += 12;
                 button(c, 3, y, 18, 9, "🎯 Rôle", 0xFF3949AB, () -> command("set_role", extra("dragon_id", id), true));
                 button(c, 22, y, 18, 9, "♟️ Position", 0xFF00897B, () -> command("set_formation", extra("dragon_id", id), true));
                 button(c, 41, y, 18, 9, "💪 Endurance", 0xFFEF6C00, () -> command("train_endurance", extra("dragon_id", id), true));
                 button(c, 60, y, 18, 9, "🌟 Talent", 0xFF8E24AA, () -> command("talent_up", extra("dragon_id", id), true));
                 button(c, 79, y, 18, 9, "🎒 Équiper", 0xFFAD1457, () -> command("equip_item", extra("dragon_id", id), true));
                 y += 12;
+                button(c, 3, y, 94, 10, "🌿 Arbre d'évolutions à chances (branches, raretés, pitié)", 0xFF2E7D32,
+                        () -> { selectedDragon = id; screen = SCR_EVOLUTION; scroll = 0; invalidate(); });
+                y += 13;
                 button(c, 3, y, 30, 9, "🏠 Habitat élément", 0xFF43A047,
                         () -> command("house", extra("dragon_id", id, "element", d.optInt("element")), true));
                 button(c, 35, y, 30, 9, "🧭 Expédition", 0xFF3949AB, () -> {
@@ -1255,7 +2059,7 @@ public class MainActivity extends Activity {
                 button(c, 41, y, 18, 9, "⬆ Grade", 0xFF00897B,
                         () -> command("grade_up", extra("dragon_id", id), true));
                 button(c, 60, y, 18, 9, "🎨 Style", 0xFF8E24AA,
-                        () -> command("customize", extra("dragon_id", id), true));
+                        () -> { selectedDragon = id; screen = SCR_CUSTOMIZE; scroll = 0; invalidate(); });
                 button(c, 79, y, 18, 9, d.optBoolean("companion") ? "🧭 Suivi ✓" : "🧭 Suivre", 0xFF43A047,
                         () -> command("companion", extra("dragon_id", id), true));
                 y += 12;
@@ -1801,10 +2605,21 @@ public class MainActivity extends Activity {
                 long readyIn = egg.optLong("ready_in");
                 textCenter(c, "Œuf " + elementName(egg.optInt("element")), x + 23, y + 21, 4, Color.WHITE, true);
                 final int eggId = egg.optInt("id");
-                button(c, x + 5, y + 22.5f, 36, 5.5f,
-                        readyIn <= 0 ? "🐣 Faire éclore !" : "⏳ " + fmtTime(readyIn) + " (💎 accélérer)",
-                        readyIn <= 0 ? 0xFF43A047 : 0xFFEF6C00,
-                        () -> command("egg_hatch", extra("egg_id", eggId, "speedup", readyIn > 0), true));
+                if (readyIn <= 0) {
+                    JSONArray compat = egg.optJSONArray("habitat_compatible");
+                    int e0 = compat == null ? egg.optInt("element") : compat.optInt(0);
+                    int e1 = compat != null && compat.length() > 1 ? compat.optInt(1) : -1;
+                    button(c, x + 2, y + 21.5f, e1 >= 0 ? 20 : 28, 6.5f,
+                            "🐣→" + elementName(e0), 0xFF43A047, () -> hatchEgg(eggId, e0));
+                    if (e1 >= 0) button(c, x + 23, y + 21.5f, 20, 6.5f,
+                            "🐣→" + elementName(e1), 0xFF00897B, () -> hatchEgg(eggId, e1));
+                    else button(c, x + 31, y + 21.5f, 13, 6.5f, "Réserve", 0xFF546E7A,
+                            () -> hatchEgg(eggId, -1));
+                } else {
+                    button(c, x + 5, y + 22.5f, 36, 5.5f,
+                            "⏳ " + fmtTime(readyIn) + " (💎 accélérer)", 0xFFEF6C00,
+                            () -> command("egg_hatch", extra("egg_id", eggId, "speedup", true), true));
+                }
                 if (i == eggs.length() - 1) y += 30;
             }
             y += 4;
@@ -1906,6 +2721,35 @@ public class MainActivity extends Activity {
                 button(c, 51, y, 41, 11, "👹 Monstre sauvage", 0xFF6A1B9A,
                         () -> command("battle_start", extra("mode", "monstre", "level", 0), true));
                 y += 16;
+                JSONObject tourney = state.optJSONObject("tournament");
+                if (tourney != null) {
+                    card(c, 3, y, 94, 20, 0xFF4A2C5A);
+                    text(c, "🏆 Tournoi — manche " + tourney.optInt("wins") + "/" + tourney.optInt("rounds_total", 5)
+                            + " • récompense : " + tourney.optString("reward_name"), 6, y + 7, 4.1f, Color.WHITE, true);
+                    bar(c, 6, y + 10, 88, 3.2f, tourney.optInt("rounds_total", 5) == 0 ? 0
+                            : tourney.optInt("wins") / (float) tourney.optInt("rounds_total", 5), 0xFFFFD54F);
+                    text(c, "Sélectionne ton équipe (3 plus puissants), adversaire et récompense visibles avant de combattre.",
+                            6, y + 17.5f, 3.3f, 0xFFC8E6C9, false);
+                    y += 23;
+                }
+                JSONArray eventIsland = arr("event_island");
+                if (eventIsland.length() > 0) {
+                    text(c, "🌋 Île événement — boss et tâches", 3, y + 5, 4.8f, Color.WHITE, true);
+                    y += 8;
+                    for (int i = 0; i < eventIsland.length(); i++) {
+                        JSONObject boss = eventIsland.optJSONObject(i);
+                        if (boss == null) continue;
+                        float x = 3 + i * 19;
+                        card(c, x, y, 17.5f, 30, boss.optBoolean("locked") ? 0xFF37474F : 0xFF6A1B9A);
+                        JSONObject bsp = speciesOf(boss.optString("species"));
+                        drawDragonEx(c, x + 8.75f, y + 11, 7.5f, bsp, 2, true, null);
+                        if (boss.optBoolean("locked")) textCenter(c, "🔒", x + 8.75f, y + 12, 5, Color.WHITE, true);
+                        textCenter(c, trunc(boss.optString("name"), 14), x + 8.75f, y + 21, 2.7f, Color.WHITE, true);
+                        textCenter(c, boss.optInt("progress") + "/" + boss.optInt("goal"), x + 8.75f, y + 25, 3, 0xFFFFE58A, true);
+                        textCenter(c, trunc(boss.optString("task"), 16), x + 8.75f, y + 28.5f, 2.4f, 0xFFC8E6C9, false);
+                    }
+                    y += 33;
+                }
                 JSONObject strategy = state.optJSONObject("strategy");
                 if (strategy != null) {
                     card(c, 3, y, 94, 22, 0xFF1B4D3E);
@@ -1950,8 +2794,14 @@ public class MainActivity extends Activity {
                     JSONObject f = enemy.optJSONObject(i);
                     if (f == null) continue;
                     float cx = enemy.length() == 1 ? 50 : 20 + i * 30;
+                    paint.setColor(0xFF5D4037);
+                    c.drawOval(new RectF((cx - 15) * u(), (y + 19) * u(), (cx + 15) * u(), (y + 25) * u()), paint);
+                    paint.setColor(0xFF8D6E63);
+                    c.drawOval(new RectF((cx - 15) * u(), (y + 17.5f) * u(), (cx + 15) * u(), (y + 23.5f) * u()), paint);
+                    int savedPoseE = poseOverride; poseOverride = f.optInt("hp") > 0 ? 7 : 5;
                     drawDragonEx(c, cx, y + 13, enemy.length() == 1 ? 15 : 11,
                             speciesOf(f.optString("species")), f.optInt("stage"), true, f);
+                    poseOverride = savedPoseE;
                     textCenter(c, f.optString("name") + " Niv." + f.optInt("level"), cx, y + 25, 3.6f, Color.WHITE, true);
                     textCenter(c, trunc("👑 " + f.optString("main_title") + " • " + f.optString("role"), 22), cx, y + 29, 2.9f, 0xFFFFD166, true);
                     bar(c, cx - 13, y + 30.5f, 26, 3,
@@ -1972,7 +2822,13 @@ public class MainActivity extends Activity {
                     if (f == null) continue;
                     if (hero == null && f.optInt("hp") > 0) hero = f;
                     float cx = 20 + i * 30;
+                    paint.setColor(0xFF5D4037);
+                    c.drawOval(new RectF((cx - 15) * u(), (y + 19) * u(), (cx + 15) * u(), (y + 25) * u()), paint);
+                    paint.setColor(0xFFA1887F);
+                    c.drawOval(new RectF((cx - 15) * u(), (y + 17.5f) * u(), (cx + 15) * u(), (y + 23.5f) * u()), paint);
+                    int savedPoseP = poseOverride; poseOverride = f.optInt("hp") > 0 ? 3 : 5;
                     drawDragonEx(c, cx, y + 13, 11, speciesOf(f.optString("species")), f.optInt("stage"), false, f);
+                    poseOverride = savedPoseP;
                     textCenter(c, f.optString("name") + " Niv." + f.optInt("level"), cx, y + 25, 3.6f, Color.WHITE, true);
                     textCenter(c, trunc("👑 " + f.optString("main_title") + " • Force " + f.optInt("force") + " End. " + f.optInt("endurance"), 26), cx, y + 29, 2.8f, 0xFFFFD166, true);
                     bar(c, cx - 13, y + 30.5f, 26, 3,
@@ -2018,9 +2874,14 @@ public class MainActivity extends Activity {
                         if (i % 2 == 0 && i > 0) y += 13;
                         final int idx = i;
                         String[] kinds = {"💥", "💚 Soin", "🛡️ Bouclier", "☠️ Poison", "💫 Étourdi"};
-                        button(c, x, y, 46, 11, kinds[Math.min(4, sk.optInt("kind"))] + " " + sk.optString("name"),
-                                elementColor(element) == 0xFFFFEE58 ? 0xFFEF6C00 : elementColor(element),
-                                () -> { command("battle_action", extra("skill", idx), true); vibrate(60); });
+                        boolean lockedSkill = idx >= 3 && hero.optInt("level") < 10;
+                        button(c, x, y, 46, 11, lockedSkill ? "🔒 " + sk.optString("name") + " (Niv.10)"
+                                        : kinds[Math.min(4, sk.optInt("kind"))] + " " + sk.optString("name"),
+                                lockedSkill ? 0xFF546E7A : elementColor(element) == 0xFFFFEE58 ? 0xFFEF6C00 : elementColor(element),
+                                () -> {
+                                    if (lockedSkill) toast("🔒 Attaque verrouillée : dragon niveau 10 requis");
+                                    else { command("battle_action", extra("skill", idx), true); vibrate(60); }
+                                });
                         if (i == skills.length() - 1) y += 13;
                     }
                 }
@@ -2307,42 +3168,49 @@ public class MainActivity extends Activity {
                 int shown = 0;
                 for (int i = 0; i < bots.length() && shown < 14; i++) {
                     JSONObject b = bots.optJSONObject(i); if (b == null || !b.optBoolean("simulated")) continue;
-                    card(c, 3, y, 94, 25, 0xFF1B4D3E);
-                    text(c, "🧑 " + b.optString("name") + " • Niv." + b.optInt("level") + " • " + b.optString("league") + " " + b.optInt("points"), 6, y + 6, 4.2f, Color.WHITE, true);
-                    text(c, trunc(b.optString("personality") + " • " + b.optString("guild") + " • " + b.optString("role") + " • " + b.optString("activity"), 62), 6, y + 11.5f, 3.4f, 0xFFC8E6C9, false);
-                    text(c, trunc("Équipe " + b.optString("team_name") + " • collection " + b.optInt("collection") + " • " + b.optString("want") + " • relation " + b.optInt("relation"), 62), 6, y + 16.5f, 3.3f, 0xFFFFE58A, false);
+                    card(c, 3, y, 94, 27, 0xFF1B4D3E);
+                    drawPerson(c, 10, y + 11, 6.5f, b, false);
+                    text(c, b.optString("name") + " (simulé) • Niv." + b.optInt("level") + " • " + b.optString("league") + " " + b.optInt("points"), 18, y + 6, 4.1f, Color.WHITE, true);
+                    text(c, trunc(b.optString("personality") + " • " + b.optString("mood") + " • " + b.optString("location") + " • " + b.optString("guild"), 58), 18, y + 11.5f, 3.3f, 0xFFC8E6C9, false);
+                    text(c, trunc("💬 « " + b.optString("dialogue") + " »", 58), 18, y + 16, 3.3f, Color.WHITE, false);
+                    text(c, trunc("Collection " + b.optInt("collection") + " • souhaite " + b.optString("wishlist_name")
+                            + " • réputation " + b.optInt("reputation") + " • relation " + b.optInt("relation"), 62), 6, y + 20.5f, 3.2f, 0xFFFFE58A, false);
                     final String bid = b.optString("id");
-                    button(c, 6, y + 18, 20, 6.5f, "💬 Parler", 0xFF00897B, () -> command("bot_chat", extra("bot_id", bid), true));
-                    button(c, 28, y + 18, 20, 6.5f, "🏝️ Visiter", 0xFF3949AB, () -> command("bot_visit", extra("bot_id", bid), true));
-                    button(c, 50, y + 18, 20, 6.5f, "🎁 Cadeau", 0xFFAD1457, () -> command("bot_gift", extra("bot_id", bid), true));
-                    button(c, 72, y + 18, 20, 6.5f, "⚔️ Défier", 0xFFEF6C00, () -> { command("bot_challenge", extra("bot_id", bid), true); screen = SCR_BATTLE; scroll = 0; });
-                    y += 28; shown++;
+                    button(c, 6, y + 21.5f, 20, 5.5f, "💬 Parler", 0xFF00897B, () -> command("bot_chat", extra("bot_id", bid), true));
+                    button(c, 28, y + 21.5f, 20, 5.5f, "🏝️ Visiter", 0xFF3949AB, () -> command("bot_visit", extra("bot_id", bid), true));
+                    button(c, 50, y + 21.5f, 20, 5.5f, "🎁 Cadeau", 0xFFAD1457, () -> command("bot_gift", extra("bot_id", bid), true));
+                    button(c, 72, y + 21.5f, 20, 5.5f, "⚔️ Défier", 0xFFEF6C00, () -> { command("bot_challenge", extra("bot_id", bid), true); screen = SCR_BATTLE; scroll = 0; });
+                    y += 30; shown++;
                 }
             } else if (worldTab == 2) {
                 text(c, "Marché simulé : prix fluctuants, contre-offres, enchères, échanges de dragons titrés.", 3, y + 4, 3.6f, 0xFFB9F6CA, false); y += 8;
                 JSONArray market = arr("market");
                 for (int i = 0; i < market.length(); i++) {
                     JSONObject o = market.optJSONObject(i); if (o == null) continue;
-                    card(c, 3, y, 94, 30, o.optBoolean("sold") ? 0xFF37474F : 0xFF245C40);
+                    card(c, 3, y, 94, 34, o.optBoolean("sold") ? 0xFF37474F : 0xFF245C40);
                     text(c, (o.optBoolean("sold") ? "✓ Vendu • " : "") + o.optString("item_name") + " • " + o.optInt("price") + "🪙 • demande " + o.optInt("demand") + "%", 6, y + 6, 4.2f, Color.WHITE, true);
                     text(c, trunc(o.optString("bot_name") + " (simulé) • " + o.optString("want") + " • désir titres " + o.optInt("bot_desire"), 64), 6, y + 11.5f, 3.4f, 0xFFC8E6C9, false);
+                    text(c, "Valeur comparée ~" + o.optInt("value") + "🪙 • prix " + o.optInt("price") + "🪙 • anti-arnaque : confirme avant échange",
+                            6, y + 20.5f, 3.2f, 0xFFFFE58A, false);
                     titleBadges(c, o, 6, y + 14, 88, 3);
                     final String oid = o.optString("id"); final int price = o.optInt("price"); final String kind = o.optString("kind");
                     if (!o.optBoolean("sold")) {
                         if ("dragon_trade".equals(kind)) {
-                            button(c, 6, y + 22, 42, 7, "🔁 Échanger mon dragon sélectionné", 0xFF8E24AA,
+                            button(c, 6, y + 24, 60, 7.5f, "🔁 Échanger mon dragon sélectionné (valeur comparée)", 0xFF8E24AA,
                                     () -> { if (selectedDragon < 0) { toastMsg = "Sélectionne d'abord un dragon dans Dragons"; toastUntil = System.currentTimeMillis() + 2500; invalidate(); }
                                             else confirmDialog("Échanger ce dragon ?", "Protection : favoris/compagnons refusés. Les titres comptent dans la valeur.",
                                                     () -> command("trade_dragon", extra("offer_id", oid, "dragon_id", selectedDragon), true)); });
                         } else {
-                            button(c, 6, y + 22, 26, 7, "Acheter", 0xFFEF6C00, () -> command("market_buy", extra("offer_id", oid), true));
-                            button(c, 34, y + 22, 28, 7, "Contre-offre -15%", 0xFF00897B,
-                                    () -> command("market_counter", extra("offer_id", oid, "price", (int) (price * 0.85)), true));
-                            button(c, 64, y + 22, 28, 7, "Enchérir +10%", 0xFF6A1B9A,
-                                    () -> command("market_auction", extra("offer_id", oid, "price", (int) (price * 1.10) + 10), true));
+                            button(c, 6, y + 24, 21, 7.5f, "Acheter", 0xFFEF6C00, () -> command("market_buy", extra("offer_id", oid), true));
+                            button(c, 29, y + 24, 24, 7.5f, "💬 Négocier -15%", 0xFF00897B,
+                                    () -> command("negotiate", extra("offer_id", oid, "price", (int) (price * 0.85)), true));
+                            button(c, 55, y + 24, 18, 7.5f, "Accord -5%", 0xFF2E7D32,
+                                    () -> command("negotiate", extra("offer_id", oid, "price", (int) (price * 0.95)), true));
+                            button(c, 75, y + 24, 19, 7.5f, "🔨 Enchère", 0xFF6A1B9A,
+                                    () -> command("auction_bid", extra("offer_id", oid, "price", (int) (price * 1.10) + 50), true));
                         }
                     }
-                    y += 33;
+                    y += 37;
                 }
                 text(c, "Inventaire échangeable", 3, y + 5, 4.6f, Color.WHITE, true); y += 9;
                 JSONArray inv = arr("inventory");
@@ -2378,6 +3246,84 @@ public class MainActivity extends Activity {
                 }
             }
             return y + 4;
+        }
+
+        // ---------------------------------------------------------- Arbre d'évolutions à chances
+        private float drawEvolution(Canvas c, float y) {
+            JSONObject d = dragonById(selectedDragon);
+            if (d == null && arr("dragons").length() > 0) d = arr("dragons").optJSONObject(0);
+            text(c, "🌿 Arbre d'évolutions à chances", 3, y + 5, 5.2f, Color.WHITE, true);
+            y += 9;
+            if (d == null) { textCenter(c, "Aucun dragon", 50, y + 10, 4.5f, Color.WHITE, false); return y + 20; }
+            JSONObject sp = speciesOf(d.optString("species"));
+            JSONObject tree = d.optJSONObject("evolution_tree");
+            card(c, 3, y, 94, 30, 0xFF1B4D3E);
+            drawDragonEx(c, 18, y + 15, 11, sp, d.optInt("stage"), false, d);
+            text(c, d.optString("name") + " • " + sp.optString("name") + " • Niv." + d.optInt("level"), 32, y + 7, 4.6f, Color.WHITE, true);
+            titleBadges(c, d, 32, y + 10, 62, 3);
+            text(c, "Stade " + d.optInt("stage") + " • Pitié " + (tree == null ? 0 : tree.optInt("pity")) + "/5"
+                    + (tree != null && tree.optInt("pity") >= 5 ? " • PROCHAINE GARANTIE" : " • garantie après 5 échecs")
+                    + " • Tentatives " + (tree == null ? 0 : tree.optInt("attempts")), 32, y + 22, 3.7f, 0xFFFFE58A, true);
+            text(c, "Échec = jamais de perte : fragments + pitié. Chances affichées avant confirmation.", 32, y + 27, 3.4f, 0xFFC8E6C9, false);
+            y += 34;
+            String[] modes = {"aucun", "securiser", "mutation"};
+            String[] modeLabels = {"Mode : aucun objet", "🛡️ Sécuriser (+15%, Carte Bouclier)", "🧬 Mutation (+rare, Minerai astral)"};
+            button(c, 3, y, 94, 9, modeLabels[evolutionMode], 0xFF6A1B9A,
+                    () -> { evolutionMode = (evolutionMode + 1) % 3; invalidate(); });
+            y += 12;
+            JSONArray branches = tree == null ? null : tree.optJSONArray("branches");
+            if (branches != null) for (int i = 0; i < branches.length(); i++) {
+                JSONObject b = branches.optJSONObject(i); if (b == null) continue;
+                JSONObject target = speciesOf(b.optString("target_species"));
+                int chance = b.optInt("chance");
+                // Mode adjustment preview (engine recalculates exactly at attempt).
+                int shownChance = chance;
+                if (evolutionMode == 1) shownChance = Math.min(b.optInt("cap"), chance + 15);
+                if (evolutionMode == 2) shownChance = Math.min(b.optInt("cap"), chance + (i >= 4 ? 12 : -5));
+                if (tree.optInt("pity") >= 5) shownChance = 100;
+                card(c, 3, y, 94, 42, i >= 4 ? 0xFF311B92 : i >= 2 ? 0xFF4A2C5A : 0xFF245C40);
+                drawDragonEx(c, 15, y + 16, 10, target, Math.min(2, d.optInt("stage") + 1), false, null);
+                text(c, b.optString("name") + " → " + b.optString("target_name"), 27, y + 7, 4.5f, Color.WHITE, true);
+                text(c, elementName(b.optInt("target_element")) + " • rareté " + b.optInt("target_rarity")
+                        + " • " + b.optString("target_role") + " • 👑 " + b.optString("main_title")
+                        + " + " + b.optString("branch_title"), 27, y + 12.5f, 3.5f, 0xFFFFD166, false);
+                JSONObject stats = b.optJSONObject("stats");
+                text(c, stats == null ? "" : "PV " + stats.optInt("hp") + " ATQ " + stats.optInt("atk")
+                        + " DÉF " + stats.optInt("def") + " VIT " + stats.optInt("spd")
+                        + " End. " + stats.optInt("endurance") + " Total " + stats.optInt("total"), 27, y + 17.5f, 3.5f, Color.WHITE, false);
+                JSONObject bd = b.optJSONObject("breakdown");
+                text(c, bd == null ? "" : "Chance : base " + bd.optInt("base") + " + niveau " + bd.optInt("niveau")
+                        + " + lien " + bd.optInt("lien") + " + entraînement " + bd.optInt("entraînement")
+                        + " + prestige " + bd.optInt("prestige") + " + habitat/temple " + (bd.optInt("habitat") + bd.optInt("temple"))
+                        + " + pitié " + bd.optInt("pitié") + " = " + shownChance + "% (plafond " + b.optInt("cap") + "%)",
+                        6, y + 24, 3.3f, 0xFFC8E6C9, false);
+                JSONObject out = b.optJSONObject("outcomes");
+                text(c, out == null ? "" : "Succès " + shownChance + "% • partiel " + out.optInt("partiel")
+                        + "% • instable " + out.optInt("instable") + "% • reste " + out.optInt("reste")
+                        + "% • Shiny " + b.optInt("shiny_chance") + "% • Forme X/Y/Z " + b.optInt("form_chance") + "%",
+                        6, y + 29, 3.4f, 0xFFFFE58A, true);
+                text(c, trunc(b.optString("conditions") + " • " + b.optString("next_branches"), 66), 6, y + 34, 3.2f, 0xFFB9F6CA, false);
+                final int branch = i; final int dragonId = d.optInt("id"); final String mode = modes[evolutionMode];
+                final String confirmText = b.optString("name") + " → " + b.optString("target_name")
+                        + "\nSuccès " + shownChance + "% • échec sans perte, pitié +1"
+                        + "\nCoût " + b.optInt("cost_gold") + " or + " + b.optInt("cost_food") + " nourriture"
+                        + (evolutionMode == 1 ? "\nObjet : Carte Bouclier Leaf" : evolutionMode == 2 ? "\nObjet : Minerai astral" : "");
+                button(c, 58, y + 35, 36, 6.5f, b.optBoolean("eligible") ? "✨ Tenter " + shownChance + "%" : "Niv. " + b.optInt("required_level") + " requis",
+                        b.optBoolean("eligible") ? 0xFFEF6C00 : 0xFF546E7A,
+                        () -> confirmDialog("Confirmer l'évolution ?", confirmText,
+                                () -> command("evolution_attempt", extra("dragon_id", dragonId, "branch", branch, "mode", mode), true)));
+                y += 45;
+            }
+            JSONArray history = tree == null ? null : tree.optJSONArray("history");
+            if (history != null && history.length() > 0) {
+                text(c, "📜 Historique d'évolution", 3, y + 5, 4.6f, Color.WHITE, true); y += 9;
+                for (int i = Math.max(0, history.length() - 8); i < history.length(); i++) {
+                    text(c, trunc("• " + history.optString(i), 66), 3, y + 4, 3.3f, 0xFFC8E6C9, false); y += 6;
+                }
+            }
+            button(c, 20, y + 2, 60, 9, "Retour aux dragons", 0xFF00897B,
+                    () -> { screen = SCR_DRAGONS; scroll = 0; invalidate(); });
+            return y + 15;
         }
 
         private float drawMore(Canvas c, float y) {
@@ -2771,22 +3717,25 @@ public class MainActivity extends Activity {
                 case MotionEvent.ACTION_DOWN:
                     downX = lastX = x; downY = lastY = y;
                     dragged = false;
+                    float yUnits = y / u();
+                    islandPan = screen == SCR_KINGDOM
+                            && yUnits >= islandSceneTop - scroll && yUnits <= islandSceneBottom - scroll;
                     return true;
                 case MotionEvent.ACTION_POINTER_DOWN:
-                    if (screen == SCR_ARCHIPEL && event.getPointerCount() >= 2) {
+                    if ((screen == SCR_ARCHIPEL || screen == SCR_KINGDOM) && event.getPointerCount() >= 2) {
                         pinchDist = (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
                         dragged = true;
                     }
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    if (screen == SCR_ARCHIPEL && event.getPointerCount() >= 2 && pinchDist > 0) {
+                    if ((screen == SCR_ARCHIPEL || screen == SCR_KINGDOM) && event.getPointerCount() >= 2 && pinchDist > 0) {
                         float nd = (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
                         camZoom = Math.max(0.55f, Math.min(2.6f, camZoom * nd / pinchDist));
                         pinchDist = nd; dragged = true; invalidate(); return true;
                     }
                     float dy = (lastY - y) / u();
                     if (Math.abs(y - downY) > 14 || Math.abs(x - downX) > 14) dragged = true;
-                    if (dragged && screen == SCR_ARCHIPEL) {
+                    if (dragged && (screen == SCR_ARCHIPEL || islandPan)) {
                         camX = Math.max(-55f, Math.min(55f, camX + (x - lastX) / u()));
                         camY = Math.max(-45f, Math.min(45f, camY + (y - lastY) / u()));
                         invalidate();

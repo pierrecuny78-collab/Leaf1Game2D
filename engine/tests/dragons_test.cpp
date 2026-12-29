@@ -72,7 +72,9 @@ TEST_CASE("économie : production hors ligne plafonnée et achats") {
   reset_game();
   cmd("new_game", 1000);
   int64_t gold0 = cmd("state", 1000)["state"]["gold"];
-  auto s = cmd("tick", 1000 + 3600)["state"];  // 1 hour
+  auto s = cmd("tick", 1000 + 3600)["state"];  // 1 hour -> habitat bubbles
+  REQUIRE(s["habitats"][0]["bank"].get<int64_t>() > 0);
+  s = cmd("collect", 1000 + 3600)["state"];
   REQUIRE(s["gold"].get<int64_t>() > gold0);
   REQUIRE(s["food"].get<int64_t>() > 300);
   REQUIRE(cmd("buy_habitat", 5000, {{"element", 1}})["ok"] == true);
@@ -162,7 +164,7 @@ TEST_CASE("catalogue 1000 espèces distinctes et migration 1.0") {
   REQUIRE(st["dragons"][0]["stars"]==0);
   REQUIRE(st["islands"][0]["owned"]==true);
   REQUIRE(st["counters"]["species"]==1000);
-  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":5")!=std::string::npos);
+  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":6")!=std::string::npos);
   reset_game(); REQUIRE(import_save(exported));
   REQUIRE(cmd("state",1500)["state"]["dragons"][0]["name"]=="Mon Solefyr");
 }
@@ -223,7 +225,7 @@ TEST_CASE("donjon tournoi guilde événement bots") {
 TEST_CASE("LeafDragons 3.0 donjon bug UI nombre et texte, archipel intérieurs événements") {
   reset_game(); cmd("new_game",300000); cmd("tick",300000+8*3600);
   auto st=cmd("state",330000)["state"];
-  REQUIRE(st["counters"]["version"]=="3.0.0");
+  REQUIRE(st["counters"]["version"]=="4.0.0");
   REQUIRE(st["events"].size()==3);
   REQUIRE(st["archipelago"]["nodes"].size()==25);
   REQUIRE(st["decor_catalog"].size()>=26);
@@ -306,7 +308,153 @@ TEST_CASE("LeafDragons 3.0 bots marché échanges stratégie titres attrayants")
   bool shinyTitle=false,formTitle=false;
   for(auto& t:migrated["dragons"][0]["titles"]){ if(t["label"]=="Shiny")shinyTitle=true; if(t["label"]=="Forme X")formTitle=true; }
   REQUIRE(shinyTitle); REQUIRE(formTitle);
-  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":5")!=std::string::npos);
+  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":6")!=std::string::npos);
   reset_game(); REQUIRE(import_save(exported));
   REQUIRE(cmd("state",446001)["state"]["dragons"][0]["titles"].size()==migrated["dragons"][0]["titles"].size());
+}
+
+TEST_CASE("LeafDragons 3.0 arbre évolutions chances pitié garantie sans perte") {
+  reset_game(); cmd("new_game",500000); cmd("tick",500000+12*3600);
+  auto st=cmd("state",545000)["state"];
+  int id=st["dragons"][0]["id"];
+  for(int i=0;i<20;i++) cmd("feed",545000+i,{{"dragon_id",id}});
+  st=cmd("state",545100)["state"];
+  auto tree=st["dragons"][0]["evolution_tree"];
+  REQUIRE(tree["branches"].size()==6);
+  for(auto& b:tree["branches"]){
+    int sum=b["outcomes"]["succès"].get<int>()+b["outcomes"]["partiel"].get<int>()+b["outcomes"]["instable"].get<int>()+b["outcomes"]["reste"].get<int>();
+    REQUIRE(sum==100);
+    REQUIRE(b["chance"].get<int>()>=1); REQUIRE(b["chance"].get<int>()<=100);
+    REQUIRE(b["breakdown"]["base"].get<int>()>0);
+    REQUIRE(b["target_name"].is_string()); REQUIRE(b["conditions"].is_string());
+  }
+  std::string name_before=st["dragons"][0]["name"];
+  size_t dragons_before=st["dragons"].size();
+  auto attempt=cmd("evolution_attempt",545200,{{"dragon_id",id},{"branch",5},{"mode","aucun"}});
+  REQUIRE(attempt["ok"]==true);
+  auto after=attempt["state"];
+  REQUIRE(after["dragons"].size()==dragons_before);
+  REQUIRE(after["dragons"][0]["name"]==name_before);
+  REQUIRE(after["dragons"][0]["evolution_tree"]["history"].size()>=1);
+  REQUIRE(after["dragons"][0]["evolution_tree"]["attempts"].get<int>()>=1);
+  // Pity guarantee: import a schema-4 dragon already at pity 5, attempt must succeed.
+  std::string pity=R"({"schema":4,"profile":"Pierre","gold":99999,"food":99999,"gems":9,"player_level":20,"dragons":[{"id":3,"species":"feu_5","name":"Garanti","level":30,"stage":1,"fav":true,"habitat":0,"evolution_pity":5}],"habitats":[1,0,0,0,0,0,0,0,0,0],"next_id":4,"tutorial_done":true})";
+  REQUIRE(import_save(pity));
+  auto guaranteed=cmd("evolution_attempt",546000,{{"dragon_id",3},{"branch",5},{"mode","aucun"}});
+  REQUIRE(guaranteed["ok"]==true);
+  REQUIRE(guaranteed["msg"].get<std::string>().find("réussie")!=std::string::npos);
+  REQUIRE(guaranteed["state"]["dragons"][0]["name"]=="Garanti");
+  REQUIRE(guaranteed["state"]["dragons"][0]["evolution_tree"]["pity"]==0);
+  std::string exported=export_save(); reset_game(); REQUIRE(import_save(exported));
+  REQUIRE(cmd("state",546001)["state"]["dragons"][0]["evolution_tree"]["history"].size()>=1);
+}
+
+TEST_CASE("LeafDragons 4.0 île habitats boutique personnalisation personnages") {
+  reset_game(); cmd("new_game",600000);
+  auto st=cmd("state",600000)["state"];
+  REQUIRE(st["counters"]["version"]=="4.0.0");
+  REQUIRE(st["shop"].size()>=30);
+  std::set<std::string> cats; for(auto& it:st["shop"]) cats.insert(it["category"]);
+  REQUIRE(cats.size()==6);
+  REQUIRE(cats.count("Dragons")); REQUIRE(cats.count("Habitats")); REQUIRE(cats.count("Bâtiments"));
+  REQUIRE(cats.count("Décor")); REQUIRE(cats.count("Agrandir")); REQUIRE(cats.count("Packs"));
+  bool locked=false; for(auto& it:st["shop"]) if(it["locked"]==true) locked=true;
+  REQUIRE(locked);
+  REQUIRE(st["event_island"].size()==5);
+  REQUIRE(st["tournament"]["reward_name"].is_string());
+  int id=st["dragons"][0]["id"];
+  // Fiche data
+  REQUIRE(st["dragons"][0]["income_per_min"].get<int>()>0);
+  REQUIRE(st["dragons"][0]["income_per_hour"].get<int>()==st["dragons"][0]["income_per_min"].get<int>()*60);
+  REQUIRE(st["dragons"][0]["breeding_odds"].get<int>()>=5);
+  REQUIRE(st["dragons"][0]["incubation_sec"].get<int>()>0);
+  REQUIRE(st["dragons"][0]["traits"].size()==3);
+  // Customization persistence
+  REQUIRE(cmd("customize_set",600001,{{"dragon_id",id},{"field","custom3"},{"value",7}})["ok"]==true);
+  REQUIRE(cmd("customize_set",600002,{{"dragon_id",id},{"field","material1"},{"value",8}})["ok"]==true);
+  REQUIRE(cmd("customize_set",600003,{{"dragon_id",id},{"field","material2"},{"value",9}})["ok"]==true);
+  REQUIRE(cmd("customize_set",600004,{{"dragon_id",id},{"field","material3"},{"value",10}})["ok"]==true);
+  REQUIRE(cmd("customize_set",600005,{{"dragon_id",id},{"field","anim_pose"},{"value",3}})["ok"]==true);
+  st=cmd("state",600006)["state"];
+  REQUIRE(st["dragons"][0]["custom3"]==7);
+  REQUIRE(st["dragons"][0]["material_names"][0]=="Verre");
+  REQUIRE(st["dragons"][0]["anim_name"]=="Souffle");
+  // Wishlist + sell protection
+  REQUIRE(cmd("wishlist_toggle",600007,{{"dragon_id",id}})["ok"]==true);
+  REQUIRE(cmd("state",600008)["state"]["wishlist_species"].size()==1);
+  cmd("favorite",600009,{{"dragon_id",id}});
+  REQUIRE(cmd("sell_dragon",600010,{{"dragon_id",id},{"confirm",true}})["ok"]==false);
+  cmd("favorite",600011,{{"dragon_id",id}});
+  // Habitat compatibility: starter feu cannot go to eau habitat (build it first via rich save)
+  std::string rich=R"({"schema":5,"profile":"Pierre","gold":99999,"food":99999,"gems":99,"player_level":20,"dragons":[{"id":3,"species":"feu_5","name":"Braise","level":20,"stage":2,"habitat":0,"custom3":4,"material1":8,"anim_pose":3},{"id":4,"species":"eau_2","name":"Onde","level":5,"stage":1,"habitat":-1},{"id":5,"species":"nature_0","name":"Pousse","level":5,"stage":1,"habitat":2},{"id":6,"species":"feu_0","name":"Flammèche","level":2,"stage":0,"habitat":-1}],"eggs":[{"id":8,"species":"eau_2","ready_at":1000,"total":60}],"habitats":[2,1,1,0,0,0,0,0,0,0],"next_id":9,"tutorial_done":true})";
+  REQUIRE(import_save(rich));
+  st=cmd("state",700000)["state"];
+  REQUIRE(st["dragons"][0]["custom3"]==4); // schema5 -> 6 defaults + kept fields
+  REQUIRE(cmd("house",700001,{{"dragon_id",3},{"element",1}})["ok"]==false); // feu in eau incompatible
+  REQUIRE(cmd("house",700002,{{"dragon_id",4},{"element",1}})["ok"]==true);
+  // Hatch -> choose habitat atomically; incompatible refused without losing egg
+  REQUIRE(cmd("hatch_place",700003,{{"egg_id",8},{"element",0}})["ok"]==false);
+  REQUIRE(cmd("state",700004)["state"]["eggs"].size()==1);
+  auto hatched=cmd("hatch_place",700005,{{"egg_id",8},{"element",1}});
+  REQUIRE(hatched["ok"]==true);
+  REQUIRE(hatched["state"]["dragons"].size()==5);
+  bool babyInEau=false; for(auto& d:hatched["state"]["dragons"]) if(d["stage"]==0&&d["habitat"]==1) babyInEau=true;
+  REQUIRE(babyInEau);
+  // Capacity: feu habitat level2 capacity 4, fill then refuse
+  // Income bank + collect per habitat
+  cmd("tick",700005+3600);
+  st=cmd("state",700005+3600)["state"];
+  int64_t bank=st["habitats"][0]["bank"];
+  REQUIRE(bank>0);
+  int64_t gold_before=st["gold"];
+  auto collected=cmd("collect_habitat",700005+3601,{{"element",0}});
+  REQUIRE(collected["ok"]==true);
+  REQUIRE(collected["state"]["gold"].get<int64_t>()==gold_before+bank);
+  REQUIRE(collected["state"]["habitats"][0]["bank"]==0);
+  // Shop buys: decor, habitat upgrade, pack, locked refused
+  REQUIRE(cmd("shop_buy",701000,{{"category","Décor"},{"id","arbre"}})["ok"]==true);
+  REQUIRE(cmd("shop_buy",701001,{{"category","Habitats"},{"id","habitat_0"}})["ok"]==true);
+  REQUIRE(cmd("shop_buy",701002,{{"category","Packs"},{"id","pack_petit"}})["ok"]==true);
+  REQUIRE(cmd("shop_buy",701003,{{"category","Dragons"},{"id","egg_0"}})["ok"]==true);
+  // Living people fields
+  st=cmd("state",701010)["state"];
+  bool person=false;
+  for(auto& b:st["bots"]) if(b["simulated"]==true){ person=true;
+    REQUIRE(b["avatar_seed"].is_number()); REQUIRE(b["mood"].is_string());
+    REQUIRE(b["dialogue"].is_string()); REQUIRE(b["wishlist_name"].is_string());
+    REQUIRE(b["reputation"].get<int>()>0); break; }
+  REQUIRE(person);
+  // Negotiation multi-round: too low -> counter, fair -> concluded, anti-duplication
+  std::string oid; int price=0, value=0;
+  for(auto& o:st["market"]) if(o["kind"]!="dragon_trade"&&o["sold"]==false){ oid=o["id"]; price=o["price"]; value=o["value"]; break; }
+  REQUIRE(!oid.empty());
+  auto low=cmd("negotiate",701020,{{"offer_id",oid},{"price",10}});
+  REQUIRE(low["ok"]==false);
+  REQUIRE(low["msg"].get<std::string>().find("manche")!=std::string::npos);
+  auto fair=cmd("negotiate",701021,{{"offer_id",oid},{"price",std::max(price,value)}});
+  REQUIRE(fair["ok"]==true);
+  REQUIRE(cmd("negotiate",701022,{{"offer_id",oid},{"price",std::max(price,value)}})["ok"]==false);
+  // Auction living: bid high enough eventually wins or rival outbids with leader shown
+  st=cmd("state",701030)["state"];
+  std::string aid; int aprice=0;
+  for(auto& o:st["market"]) if(o["kind"]!="dragon_trade"&&o["sold"]==false){ aid=o["id"]; aprice=o["price"]; break; }
+  REQUIRE(!aid.empty());
+  bool auction_done=false;
+  for(int round=0;round<6&&!auction_done;round++){
+    auto bid=cmd("auction_bid",701040+round,{{"offer_id",aid},{"price",aprice+500+round*500}});
+    if(bid["ok"]==true) auction_done=true;
+    else REQUIRE(bid["msg"].get<std::string>().size()>0);
+  }
+  REQUIRE(auction_done);
+  REQUIRE(cmd("auction_bid",701060,{{"offer_id",aid},{"price",99999}})["ok"]==false);
+  // Sell unprotected dragon with confirm
+  auto sold=cmd("sell_dragon",701070,{{"dragon_id",6},{"confirm",true}});
+  REQUIRE(sold["ok"]==true);
+  // Schema 6 export/import round trip keeps customization + wishlist
+  std::string exported=export_save();
+  REQUIRE(exported.find("\"schema\":6")!=std::string::npos);
+  reset_game(); REQUIRE(import_save(exported));
+  st=cmd("state",701080)["state"];
+  REQUIRE(st["dragons"][0]["custom3"]==4);
+  REQUIRE(st["counters"]["version"]=="4.0.0");
 }

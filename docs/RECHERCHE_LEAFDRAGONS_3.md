@@ -70,3 +70,26 @@ donc un catalogue de titres cumulables en 5 familles (Prestige, Source,
 Forme, Rôle, Personnalité), visibles dans l'index, les cartes, la fiche, les
 combats, les échanges et les îles, avec source, disponibilité, effet chiffré,
 valeur d'échange et désir des bots. Guide intégré : bouton 👑 Titres.
+
+## Arbre d'évolutions à chances (précision Pierre)
+
+- Arbres/branches et conditions par stats, rang, personnalité, soins et
+  combats (mécaniques génériques, sources secondaires) :
+  https://jsuk.cloud/ ,
+  https://gamefaqs.gamespot.com/pc/244573-digimon-survive/faqs/81000/digimon-guide-info ,
+  https://digimon-generation.org/toys/digimon-v-pet-evolution-charts/
+- Branches multiples selon objet, lieu, heure, amitié, stats :
+  https://www.pokepc.net/articles/pokemon/branched-and-regional-evolutions?lang=en
+  et https://Bulbapedia.Bulbagarden.net/wiki/Evolve
+- Âges, formes lumineuses combinées et valeur d'échange (principes seulement,
+  aucun nom repris) : https://roblox.mgame.gg/guides/adopt-me-neon-pets-trading-values
+  et https://happyvalues.net/blog/neon-and-mega-neon-pets
+- Conditions d'invocation par matériaux/niveaux exacts (inspiration des
+  conditions affichées) : https://tradematches.app/en/blog/yugioh-summoning-rules-guide
+
+Application LeafDragons : 6 branches visibles par dragon (sûre, élémentaire,
+rare, épique, mutation, secrète), cible/rareté/rôle/stats/titres/conditions,
+probabilités décomposées base + bonus = chance finale plafonnée, résultats
+succès/partiel/instable/reste sommant à 100 %, shiny/forme X-Y-Z, objets pour
+sécuriser ou muter, pitié +8 % par échec et garantie après 5 échecs, échec
+sans perte du dragon ni des titres, historique des tentatives.
