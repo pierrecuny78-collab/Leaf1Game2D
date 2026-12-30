@@ -4,7 +4,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Test géométrie LeafDragons 10.1 (hors ligne, Java pur).
+ * Test géométrie LeafDragons 11.0 (hors ligne, Java pur).
  * Prouve : 2 000 graines distinctes, triangles non dégénérés, bornes
  * locales dans [-0,97 ; 0,97], 16 plans x 5 stades, œufs/aura/portail.
  * Lancer : javac -encoding UTF-8 -d /tmp/mesh app/.../CreatureMesh.java

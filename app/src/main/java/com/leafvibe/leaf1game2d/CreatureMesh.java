@@ -1,7 +1,7 @@
 package com.leafvibe.leaf1game2d;
 
 /**
- * LeafDragons 10.1 — géométrie OpenGL triangulée des créatures et des œufs.
+ * LeafDragons 11.0 — géométrie OpenGL triangulée des créatures et des œufs.
  *
  * <p>Remplace définitivement le sprite SDF plein cadre des versions 8.0–10.0.
  * Il n'existe ici aucun rectangle de sprite : chaque forme visible est un
@@ -131,6 +131,13 @@ public final class CreatureMesh {
             seco = col(s[0], s[1], s[2], 1f);
             acc = col(a[0], a[1], a[2], 1f);
             float[] pp = mix(prim, acc, tint);
+            // 11.0 : teinte propre à la graine, rareté ressentie dans la palette.
+            {
+                Rng hr = new Rng(seed * 2654435761L + rarity * 97L + plan * 13L);
+                float hm = hr.range(0f, 0.30f);
+                pp = mix(pp, new float[]{pp[2], pp[0], pp[1], 1f}, hm);
+                if (rarity >= 4) pp = mix(pp, new float[]{1f,0.84f,0.35f,1f}, 0.10f + rarity*0.012f);
+            }
             float[] ss = mix(seco, prim, rng.range(0f, 0.18f));
             if (shiny) {
                 pp = mix(pp, col(1f, 0.82f, 0.28f, 1f), 0.38f);
@@ -422,6 +429,7 @@ public final class CreatureMesh {
             head(headX, headY, headR, grow);
             accessoryFront(headX, headY, headR, grow);
             face(headX, headY, headR, grow);
+            varietyLayer(bodyX, bodyY, bodyW, bodyH, headX, headY, headR, grow);
 
             if (giant || rarity >= 5 || stage == 4) {
                 star(headX - headR * 0.2f, headY + headR + 0.16f * grow,
@@ -801,6 +809,102 @@ public final class CreatureMesh {
                 spike(hx + hr * 0.58f, snoutY - hr * 0.30f,
                         hx + hr * 0.62f, snoutY - hr * 0.62f,
                         0.026f * grow, col(1f, 0.99f, 0.94f, 1f), PART_BODY);
+            }
+        }
+
+
+        /** 11.0 : accessoires, mutations, matériaux, visages variés.
+         *  Tout est triangulé et contenu dans les bornes normalisées. */
+        private void varietyLayer(float bx, float by, float bw, float bh,
+                                  float hx, float hy, float hr, float grow) {
+            Rng v = new Rng(seed * 1103515245L + plan * 12345L + stage * 777L);
+            int material = Math.floorMod(seed, 6);
+            int accessory = Math.floorMod(seed / 7, 9);
+            int mutation = Math.floorMod(seed / 13, 8);
+            int faceVar = Math.floorMod(seed / 29, 6);
+            float[] glow = alpha(mix(acc, col(1f,1f,1f,1f), 0.35f), silhouette ? 0.9f : 0.75f);
+            if (!silhouette) {
+                for (int i = 0; i < (quality == 0 ? 5 : 9); i++) {
+                    float px = bx + v.range(-0.68f, 0.68f) * bw;
+                    float py = by + v.range(-0.45f, 0.80f) * bh;
+                    float sz = v.range(0.035f, 0.075f) * grow;
+                    if (material == 0) ellipse(px, py, sz, sz*0.62f, alpha(mix(prim,acc,0.45f),0.55f), PART_BODY);
+                    else if (material == 1) diamond(px, py, sz*0.62f, sz*1.25f, alpha(glow,0.65f), PART_BODY);
+                    else if (material == 2) spike(px, py, px + sz*0.5f, py + sz*1.7f, sz*0.42f, alpha(mix(prim,belly,0.4f),0.7f), PART_BODY);
+                    else if (material == 3) ellipse(px, py, sz*1.55f, sz*0.42f, v.range(-0.8f,0.8f), alpha(mix(acc,prim,0.35f),0.72f), alpha(mix(acc,prim,0.35f),0.72f), PART_BODY);
+                    else if (material == 4) ribbon(new float[][]{{px-sz,py},{px,py+sz*0.55f},{px+sz,py}}, 0.012f*grow, 0.012f*grow, alpha(col(1f,0.86f,0.42f,1f),0.8f), PART_BODY);
+                    else ellipse(px, py, sz*1.5f, sz*0.72f, col(1f,1f,1f,0.20f), col(1f,1f,1f,0.02f), PART_BODY);
+                }
+            }
+            if (mutation == 0 && stage >= 1) {
+                polygon(bx - bw*0.25f, by + bh*0.65f, new float[][]{
+                    {bx-bw*0.1f, by+bh*0.55f},{bx-bw*0.85f, by+bh*1.45f},
+                    {bx-bw*0.72f, by+bh*0.72f},{bx-bw*0.35f, by+bh*0.95f}},
+                    alpha(mix(seco,acc,0.5f),0.88f), alpha(mix(seco,acc,0.5f),0.88f), PART_WING);
+            } else if (mutation == 1) {
+                diamond(hx + hr*0.18f, hy + hr*0.72f, hr*0.16f, hr*0.24f, glow, PART_BODY);
+                ellipse(hx + hr*0.18f, hy + hr*0.72f, hr*0.055f, hr*0.055f, col(1f,1f,1f,0.95f), PART_BODY);
+            } else if (mutation == 2 && stage >= 2) {
+                for (int i=0;i<4;i++) diamond(bx-bw*0.55f+i*bw*0.36f, by+bh*(1.02f-0.10f*Math.abs(i-1.5f)), 0.045f*grow, (0.10f+0.025f*i)*grow, glow, PART_BODY);
+            } else if (mutation == 3) {
+                for (int side=0;side<2;side++) {
+                    float sx = hx - hr*(0.72f+side*0.18f), sy = hy - hr*(0.05f+side*0.28f);
+                    polygon(sx, sy, new float[][]{{sx+hr*0.25f,sy+hr*0.18f},{sx-hr*0.55f,sy+hr*0.42f},{sx-hr*0.42f,sy-hr*0.22f},{sx+hr*0.18f,sy-hr*0.20f}},
+                        alpha(mix(acc,prim,0.3f),0.9f), alpha(mix(acc,prim,0.3f),0.9f), PART_BODY);
+                }
+            } else if (mutation == 4 && stage >= 1) {
+                spike(hx-hr*0.05f, hy+hr*0.86f, hx-hr*0.28f, hy+hr+0.34f*grow, 0.045f*grow, cream, PART_BODY);
+            } else if (mutation == 5) {
+                ellipse(bx-bw*1.18f, by+bh*0.55f, 0.075f*grow, 0.075f*grow, glow, PART_PARTICLE);
+                ring(bx-bw*1.18f, by+bh*0.55f, 0.115f*grow, 0.115f*grow, 0.010f*grow, alpha(acc,0.75f), PART_PARTICLE, v.f());
+            } else if (mutation == 6 && stage >= 2) {
+                ring(0f, 0.02f, 0.58f+stageF*0.16f, 0.55f+stageF*0.15f, 0.008f, alpha(acc,0.55f), PART_PARTICLE, v.f());
+            } else if (mutation == 7) {
+                for (int side=0;side<2;side++) ribbon(new float[][]{
+                    {hx+hr*0.95f, hy-hr*(0.18f+side*0.22f)},
+                    {hx+hr*1.55f, hy-hr*(0.02f+side*0.30f)},
+                    {hx+hr*1.85f, hy+hr*(0.18f-side*0.34f)}},
+                    0.012f*grow, 0.006f*grow, alpha(mix(cream,acc,0.35f),0.9f), PART_BODY);
+            }
+            if (!silhouette) {
+                if (stage == 0 || accessory == 0) {
+                    float nx = hx - hr*0.42f, ny = hy + hr*0.88f;
+                    polygon(nx, ny, new float[][]{{nx,ny},{nx-0.20f*grow,ny+0.13f*grow},{nx-0.18f*grow,ny-0.11f*grow}}, mix(acc,prim,0.25f), mix(acc,prim,0.25f), PART_BODY);
+                    polygon(nx, ny, new float[][]{{nx,ny},{nx+0.18f*grow,ny+0.14f*grow},{nx+0.20f*grow,ny-0.10f*grow}}, mix(acc,prim,0.45f), mix(acc,prim,0.45f), PART_BODY);
+                    ellipse(nx, ny, 0.045f*grow, 0.045f*grow, col(1f,0.86f,0.42f,1f), PART_BODY);
+                } else if (accessory == 1) {
+                    ring(hx-hr*0.55f, hy-hr*0.72f, hr*0.62f, hr*0.42f, 0.030f*grow, col(1f,0.82f,0.34f,1f), PART_BODY, 0.15f);
+                    diamond(hx-hr*0.08f, hy-hr*1.08f, 0.055f*grow, 0.085f*grow, glow, PART_BODY);
+                } else if (accessory == 2) {
+                    ribbon(new float[][]{{hx-hr*0.95f,hy-hr*0.62f},{hx-hr*0.25f,hy-hr*0.92f},{hx+hr*0.35f,hy-hr*0.70f}}, 0.085f*grow, 0.075f*grow, mix(acc,seco,0.25f), PART_BODY);
+                    ribbon(new float[][]{{hx-hr*0.72f,hy-hr*0.78f},{hx-hr*0.95f,hy-hr*1.35f},{hx-hr*0.62f,hy-hr*1.72f}}, 0.070f*grow, 0.045f*grow, mix(acc,seco,0.45f), PART_BODY);
+                } else if (accessory == 3) {
+                    ellipse(bx+bw*0.52f, by+bh*0.52f, bw*0.34f, bh*0.34f, -0.35f, mix(col(0.72f,0.76f,0.84f,1f),acc,0.25f), shade(seco,0.75f), PART_BODY);
+                    diamond(bx+bw*0.52f, by+bh*0.58f, 0.045f*grow, 0.070f*grow, glow, PART_BODY);
+                } else if (accessory == 4) {
+                    float fx = hx+hr*0.55f, fy = hy+hr*0.82f;
+                    for (int i=0;i<5;i++){ double a=i*Math.PI*2/5; ellipse(fx+(float)Math.cos(a)*0.075f*grow, fy+(float)Math.sin(a)*0.075f*grow, 0.065f*grow, 0.042f*grow, (float)a, mix(acc,col(1f,0.62f,0.72f,1f),0.45f), mix(acc,col(1f,0.62f,0.72f,1f),0.45f), PART_BODY); }
+                    ellipse(fx, fy, 0.040f*grow, 0.040f*grow, col(1f,0.86f,0.35f,1f), PART_BODY);
+                } else if (accessory == 5 && stage >= 2) {
+                    ring(hx, hy+hr+0.24f*grow, hr*0.72f, hr*0.24f, 0.018f*grow, alpha(col(1f,0.88f,0.45f,1f),0.92f), PART_PARTICLE, 0f);
+                } else if (accessory == 6) {
+                    ellipse(hx-hr*0.25f, hy-hr*1.02f, 0.075f*grow, 0.075f*grow, col(1f,0.82f,0.34f,1f), PART_BODY);
+                    star(hx-hr*0.25f, hy-hr*1.02f, 0.040f*grow, mix(acc,seco,0.3f), PART_BODY);
+                } else if (accessory == 7) {
+                    ring(bx+bw*0.62f, by-bh*0.72f, 0.085f*grow, 0.060f*grow, 0.020f*grow, glow, PART_BODY, 0.2f);
+                } else {
+                    polygon(bx+bw*0.35f, by+bh*0.35f, new float[][]{
+                        {bx+bw*0.72f,by+bh*0.72f},{bx-bw*0.25f,by+bh*0.35f},
+                        {bx-bw*0.45f,by-bh*0.85f},{bx+bw*0.55f,by-bh*0.55f}},
+                        alpha(mix(seco,acc,0.35f),0.82f), alpha(mix(seco,acc,0.35f),0.82f), PART_BODY);
+                }
+                float eyeX = hx + hr*0.38f, eyeY = hy + hr*0.18f;
+                if (faceVar == 0) ribbon(new float[][]{{eyeX-hr*0.28f,eyeY+hr*0.42f},{eyeX,eyeY+hr*0.52f},{eyeX+hr*0.30f,eyeY+hr*0.40f}}, 0.018f*grow, 0.014f*grow, shade(seco,0.55f), PART_BODY);
+                else if (faceVar == 1) { for(int i=0;i<3;i++) spike(eyeX+hr*(0.18f+i*0.14f), eyeY+hr*0.34f, eyeX+hr*(0.30f+i*0.16f), eyeY+hr*0.58f, 0.012f*grow, dark, PART_BODY); }
+                else if (faceVar == 2) star(eyeX+hr*0.08f, eyeY, hr*0.13f, col(1f,0.92f,0.55f,0.95f), PART_BODY);
+                else if (faceVar == 3) ellipse(hx+hr*0.92f, hy-hr*0.68f, hr*0.16f, hr*0.10f, -0.25f, col(1f,0.48f,0.58f,1f), col(1f,0.48f,0.58f,1f), PART_BODY);
+                else if (faceVar == 4) spike(hx+hr*0.62f, hy-hr*0.55f, hx+hr*0.66f, hy-hr*0.88f, 0.026f*grow, col(1f,0.99f,0.94f,1f), PART_BODY);
+                else ellipse(hx+hr*0.72f, hy-hr*0.42f, hr*0.20f, hr*0.11f, col(1f,0.55f,0.60f,0.42f), PART_BODY);
             }
         }
 

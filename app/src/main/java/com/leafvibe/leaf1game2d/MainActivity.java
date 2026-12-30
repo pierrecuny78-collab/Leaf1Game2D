@@ -78,15 +78,15 @@ public class MainActivity extends Activity {
 
     private static final int SCR_KINGDOM = 0, SCR_DRAGONS = 1, SCR_INDEX = 2,
             SCR_ISLANDS = 3, SCR_EXPLORE = 4, SCR_BATTLE = 5, SCR_ADVENTURE = 6,
-            SCR_MORE = 7, SCR_BREED = 8, SCR_ARCHIPEL = 9, SCR_WORLD = 10,
+            SCR_MORE = 7, SCR_BREED = 8, SCR_ROUTE = 9, SCR_WORLD = 10,
             SCR_INTERIOR = 11, SCR_TITLES = 12, SCR_EVOLUTION = 13,
             SCR_SHOP = 14, SCR_CUSTOMIZE = 15, SCR_THEMED = 16, SCR_TOWERS = 17,
             SCR_STRUCTURES = 18, SCR_TRADE = 19, SCR_EVO_INDEX = 20, SCR_AGES = 21,
-            SCR_INVENTORY = 22, SCR_EGGS = 23, SCR_TEAM = 24, SCR_MENU = 25; // 9.0 main menu
+            SCR_INVENTORY = 22, SCR_EGGS = 23, SCR_TEAM = 24, SCR_MENU = 25, SCR_GUILD = 26; // 11.0 hall de guilde
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🎒 Inventaire", "📖 Index",
-            "🥚 Œufs", "🃏 Équipe", "🏝️ Îles", "⚔️ Combat", "🌍 Monde"};
+            "🥚 Œufs", "🃏 Équipe", "🏝️ Îles", "⚔️ Combat", "🛡️ Guilde"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_KINGDOM, SCR_INVENTORY, SCR_INDEX,
-            SCR_EGGS, SCR_TEAM, SCR_ISLANDS, SCR_BATTLE, SCR_WORLD};
+            SCR_EGGS, SCR_TEAM, SCR_ISLANDS, SCR_BATTLE, SCR_GUILD};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
             "tour", "nid", "portail_decor", "cristal", "ruine", "phare"};
 
@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
     private final Map<String, JSONObject> speciesMap = new HashMap<>();
     private int maxRarity = 4;
     private String indexQuery = "";
-    private int indexElement = -1, indexRarity = -1, indexOwned = 0, indexPage = 0, indexPlan = -1, indexKind = -1, rivalPage = 0;
+    private int indexElement = -1, indexRarity = -1, indexOwned = 0, indexPage = 0, indexPlan = -1, indexKind = -1, rivalPage = 0, indexSort = 0;
     private int breedElemA = -1, breedElemB = -1, breedPageA = 0, breedPageB = 0;
     private String breedQueryA = "", breedQueryB = "", breedPreviewKey = "", breedPreviewPending = "";
     private int themedSelected = 0, towerPickElement = -1;
@@ -117,7 +117,7 @@ public class MainActivity extends Activity {
     private String indexCacheKey = "";
     private int selectedPlacementUid = -1;
     private float camX = 0, camY = 0, camZoom = 1f;
-    private int archipelMode = 0, worldTab = 0, titleFamily = 0, titlePage = 0;
+    private int worldTab = 0, titleFamily = 0, titlePage = 0;
     private String titleQuery = "", indexTitle = "";
     private int evolutionMode = 0;
     private String decorSelected = "";
@@ -129,6 +129,7 @@ public class MainActivity extends Activity {
     private float islandSceneTop = 19, islandSceneBottom = 105;
     private boolean islandPan = false;
     private float avatarLocalX = 50f, avatarLocalY = 50f;
+    private float avatarTargetX = -1f, avatarTargetY = -1f;
     private boolean avatarInit = false;
     private String searchQuery = "";
     private int sortMode = 0;
@@ -275,7 +276,7 @@ public class MainActivity extends Activity {
                 || "raid_attack".equals(op) || "defense_wave".equals(op) || "tournament_start".equals(op) || "guild_boss".equals(op)))
             goScreen(SCR_BATTLE, "raid_attack".equals(op) ? "Visite du royaume rival" : "Préparation du combat",
                     "Dragons, héros, tours et stratégie en place…", "⚔️");
-        if (r.optBoolean("ok", false) && ("world_travel".equals(op) || "travel_node".equals(op)
+        if (r.optBoolean("ok", false) && ("world_travel".equals(op) || "route_travel".equals(op)
                 || "island_travel".equals(op) || "select_island".equals(op) || "era_travel".equals(op) || "era_unlock".equals(op)))
             showTransition("Voyage en cours", "Dragons volants, nuages et nouvelle ère…", "🏝️", null);
         if (r.optBoolean("ok", false) && "egg_shop_buy".equals(op)) hatchAnimStart = System.currentTimeMillis();
@@ -309,14 +310,14 @@ public class MainActivity extends Activity {
             case SCR_ISLANDS: return "Îles"; case SCR_EXPLORE: return "Explorer";
             case SCR_BATTLE: return "Combat"; case SCR_ADVENTURE: return "Aventure";
             case SCR_MORE: return "Réglages"; case SCR_BREED: return "Élevage";
-            case SCR_ARCHIPEL: return "Archipel"; case SCR_WORLD: return "Monde";
+            case SCR_ROUTE: return "Route 25 îles"; case SCR_WORLD: return "Monde";
             case SCR_INTERIOR: return "Intérieur"; case SCR_TITLES: return "Titres";
             case SCR_EVOLUTION: return "Évolution"; case SCR_SHOP: return "Boutique";
             case SCR_CUSTOMIZE: return "Personnaliser"; case SCR_THEMED: return "Îles thématiques";
             case SCR_TOWERS: return "Tours"; case SCR_STRUCTURES: return "Structures";
             case SCR_TRADE: return "Trade"; case SCR_EVO_INDEX: return "Évolutions";
             case SCR_AGES: return "Âges"; case SCR_INVENTORY: return "Inventaire";
-            case SCR_EGGS: return "Œufs"; case SCR_TEAM: return "Équipe";
+            case SCR_EGGS: return "Œufs"; case SCR_TEAM: return "Équipe"; case SCR_GUILD: return "Guilde";
             default: return "LeafDragons";
         }
     }
@@ -694,7 +695,7 @@ public class MainActivity extends Activity {
             try {
                 if (!glEnabled() || suppressGLFrame) { glView.setScene(new ArrayList<>(), 0, 0, true); glView.setHatch(-1, null, null); return; }
                 int mode = loading ? 4
-                        : (screen == SCR_MENU || screen == SCR_KINGDOM || screen == SCR_ARCHIPEL
+                        : (screen == SCR_MENU || screen == SCR_KINGDOM || screen == SCR_ROUTE
                            || screen == SCR_ISLANDS || screen == SCR_THEMED || screen == SCR_EXPLORE
                            || screen == SCR_WORLD || screen == SCR_AGES) ? 1
                         : (screen == SCR_EGGS || screen == SCR_SHOP || screen == SCR_BREED) ? 3 : 2;
@@ -2204,7 +2205,7 @@ public class MainActivity extends Activity {
             drawTree(c, islCx + 25, islCy + 5, 4.4f, 0xFF66BB6A);
             // Zones Canvas du menu que les dragons GL ne recouvrent jamais.
             addGLExclude(left + 3, 19, 34, 27);
-            addGLExclude(right - 24, 19, 21, 8);
+            addGLExclude(right - 24, 19, 21, 37);
             addGLExclude(left, hU - 26, right - left, 17);
             JSONArray dragons = arr("dragons");
             for (int i = 0; i < Math.min(5, Math.max(1, dragons.length())); i++) {
@@ -2215,9 +2216,38 @@ public class MainActivity extends Activity {
                 if (i >= 3) { dx = 46 + (i - 3) * 22; dy = 41 + bob * 0.5f; }
                 drawDragonEx(c, dx, dy, i < 3 ? 8.5f : 6.5f, sp, d == null ? 2 : d.optInt("stage"), i % 2 == 1, d);
             }
+            // 11.0 podium central héros/pets façon idle-RPG original.
+            paint.setColor(0xFF8D6E63);
+            c.drawOval(new RectF(30 * u(), (hU * 0.52f) * u(), 70 * u(), (hU * 0.52f + 9) * u()), paint);
+            paint.setColor(0xFFFFD54F);
+            c.drawOval(new RectF(33 * u(), (hU * 0.52f - 1.5f) * u(), 67 * u(), (hU * 0.52f + 6) * u()), paint);
+            paint.setColor(0xFF6D4C41);
+            c.drawOval(new RectF(38 * u(), (hU * 0.52f - 3) * u(), 62 * u(), (hU * 0.52f + 3.5f) * u()), paint);
+            // Cartes latérales événements / quêtes avec notifications.
+            JSONObject evMenu = state.optJSONObject("event");
+            card(c, right - 24, 28, 21, 13, 0xE64A148C);
+            text(c, "🎉 Événement", right - 22, 34, 3.2f, Color.WHITE, true);
+            text(c, trunc(evMenu == null ? "Festival Leaf" : evMenu.optString("name"), 16), right - 22, 38.5f, 2.8f, 0xFFFFE58A, false);
+            touch(right - 24, 28, 21, 13, () -> { worldTab = 0; goScreen(SCR_WORLD, "Événements", "Festivals et récompenses…", "🎉"); });
+            int questsReady = 0;
+            JSONArray questsMenu = arr("quests");
+            for (int i = 0; i < questsMenu.length(); i++) {
+                JSONObject q = questsMenu.optJSONObject(i);
+                if (q != null && !q.optBoolean("claimed") && q.optInt("progress") >= q.optInt("goal")) questsReady++;
+            }
+            int eggsReady = 0;
+            JSONArray eggsMenu = arr("eggs");
+            for (int i = 0; i < eggsMenu.length(); i++) {
+                JSONObject e = eggsMenu.optJSONObject(i);
+                if (e != null && e.optLong("ready_in") <= 0) eggsReady++;
+            }
+            card(c, right - 24, 43, 21, 13, 0xE6123B2A);
+            text(c, "📜 Quêtes" + (questsReady > 0 ? "  🔴" + questsReady : ""), right - 22, 48, 3.2f, Color.WHITE, true);
+            text(c, eggsReady > 0 ? "🥚 " + eggsReady + " œuf(s) prêt(s) !" : "🥚 Nurserie calme", right - 22, 52.5f, 2.8f, 0xFFB9F6CA, false);
+            touch(right - 24, 43, 21, 13, () -> goScreen(SCR_BREED, "Nurserie", "Œufs, généalogie et reproduction…", "🥚"));
             // Titre + profil/ressources
             textCenter(c, "🐉 LeafDragons", 50, 10.5f, 7.5f, Color.WHITE, true);
-            textCenter(c, "10.1 • Village-menu : touche un bâtiment pour entrer",
+            textCenter(c, "11.0 • Ton héros et tes pets au centre, bâtiments autour",
                     50, 16, 3.4f, 0xFFFFE58A, true);
             card(c, left + 3, 19, 34, 12, 0xE6123B2A);
             text(c, "👤 " + state.optString("profile", "Royaume") + "  Niv." + state.optInt("player_level"),
@@ -2238,7 +2268,7 @@ public class MainActivity extends Activity {
             String[][] village = {
                     {"🛍️", "Boutique", "14"}, {"⚔️", "Arène", "5"}, {"🗼", "Tour défense", "21"},
                     {"🔨", "Forge", "22"}, {"🌾", "Ferme", "0"}, {"🥚", "Portail œufs", "23"},
-                    {"📖", "Bibliothèque", "2"}, {"🔁", "Marché trade", "19"}, {"🛡️", "Guilde", "10"},
+                    {"📖", "Bibliothèque", "2"}, {"🔁", "Marché trade", "19"}, {"🛡️", "Hall guilde", "26"},
                     {"🕳️", "Donjon", "6"}, {"🏝️", "Habitats", "3"}, {"💞", "Élevage", "8"},
                     {"🧭", "Port 25 îles", "9"}, {"🃏", "Atelier deck", "24"}};
             int[] walls = {0xFFFFF3E0,0xFFFFE0B2,0xFFE3F2FD,0xFFFFECB3,0xFFE8F5E9,0xFFFCE4EC,0xFFE8EAF6};
@@ -3026,7 +3056,8 @@ public class MainActivity extends Activity {
                 case SCR_BREED: y = drawBreed(c, y); break;
                 case SCR_BATTLE: y = drawBattle(c, y); break;
                 case SCR_ADVENTURE: y = drawAdventure(c, y); break;
-                case SCR_ARCHIPEL: y = drawArchipel(c, y); break;
+                case SCR_ROUTE: y = drawRoute(c, y); break;
+                case SCR_GUILD: y = drawGuild(c, y); break;
                 case SCR_WORLD: y = drawWorld(c, y); break;
                 case SCR_INTERIOR: y = drawInterior(c, y); break;
                 case SCR_TITLES: y = drawTitles(c, y); break;
@@ -3189,7 +3220,7 @@ public class MainActivity extends Activity {
                     "2. Nourris-les (🍖), fais-les évoluer, reproduis-les.",
                     "3. Les œufs éclosent à la nurserie, sans argent réel.",
                     "4. Donjon : bouton violet Royaume/Combat, puis Entrer.",
-                    "5. Vue archipel : balaye, pince, voyage, entre partout.",
+                    "5. Route des 25 îles : voyage structuré, joystick et destination au toucher.",
                     "6. Titres attrayants : guide 👑, effets et échanges réels.",
                     "7. Tout est sauvegardé automatiquement sur ton téléphone.",
                     "LeafStudio2D reste intact dans le dépôt, promis."
@@ -3238,8 +3269,8 @@ public class MainActivity extends Activity {
             y += 13;
             button(c, 3, y, 22, 10, "🕳️ Donjon", 0xFF6A1B9A,
                     () -> goScreen(SCR_BATTLE, "Arènes et donjons", "Équipe, héros et stratégie…", "⚔️"));
-            button(c, 26.5f, y, 22, 10, "🗺️ Vue archipel", 0xFF00897B,
-                    () -> { screen = SCR_ARCHIPEL; archipelMode = 0; scroll = 0; invalidate(); });
+            button(c, 26.5f, y, 22, 10, "🧭 Route des 25 îles", 0xFF00897B,
+                    () -> { screen = SCR_ROUTE; scroll = 0; invalidate(); });
             button(c, 50, y, 22, 10, "🌍 Monde vivant", 0xFFAD1457,
                     () -> goScreen(SCR_WORLD, "Monde vivant", "Villes, zones et personnages simulés…", "🌍"));
             button(c, 73.5f, y, 23.5f, 10, "👑 Titres", 0xFF6A1B9A,
@@ -3260,7 +3291,7 @@ public class MainActivity extends Activity {
             button(c, 3, y, 46, 10, "🏰 Âges & royaumes rivaux", 0xFF6A1B9A,
                     () -> goScreen(SCR_AGES, "Âges & royaumes", "Histoire, défense, raids et musée…", "🏰"));
             button(c, 51, y, 46, 10, "🗺️ Toutes les îles", 0xFF00897B,
-                    () -> { archipelMode = 2; goScreen(SCR_ARCHIPEL, "Panorama de l'archipel", "Toutes les îles et leurs animaux…", "🗺️"); });
+                    () -> { goScreen(SCR_ROUTE, "Route des 25 îles", "Toutes les îles et leurs animaux…", "🗺️"); });
             y += 13;
             JSONArray activeEvents = arr("events");
             if (activeEvents.length() > 0) {
@@ -3751,7 +3782,7 @@ public class MainActivity extends Activity {
         private List<JSONObject> filteredSpecies() {
             JSONArray cat = arr("catalog");
             JSONObject stats = state.optJSONObject("stats");
-            String key = indexQuery + "|" + indexElement + "|" + indexRarity + "|" + indexOwned + "|" + indexPlan + "|" + indexKind + "|" + indexTitle
+            String key = indexSort + "|" + indexQuery + "|" + indexElement + "|" + indexRarity + "|" + indexOwned + "|" + indexPlan + "|" + indexKind + "|" + indexTitle
                     + "|" + cat.length() + "|" + arr("dragons").length()
                     + "|" + (stats == null ? 0 : stats.optInt("species_owned"));
             if (indexCache != null && key.equals(indexCacheKey)) return indexCache;
@@ -3791,6 +3822,10 @@ public class MainActivity extends Activity {
                         && !titlesText(sp, 8).toLowerCase(Locale.FRANCE).contains(q)) continue;
                 list.add(sp);
             }
+            if (indexSort == 1) Collections.sort(list, (a, b) -> b.optInt("rarity") - a.optInt("rarity"));
+            else if (indexSort == 2) Collections.sort(list, (a, b) -> a.optString("name").compareTo(b.optString("name")));
+            else if (indexSort == 3) Collections.sort(list, (a, b) -> b.optInt("total") - a.optInt("total"));
+            else if (indexSort == 4) Collections.sort(list, (a, b) -> a.optInt("era") - b.optInt("era"));
             indexCache = list;
             indexCacheKey = key;
             return list;
@@ -3798,7 +3833,27 @@ public class MainActivity extends Activity {
 
         private float drawIndex(Canvas c, float y) {
             JSONObject progress = state.optJSONObject("index_progress");
-            text(c, "📖 Index des espèces", 3, y + 5, 5.2f, Color.WHITE, true);
+            text(c, "📖 Livre de collection — Index de dingue", 3, y + 5, 5.2f, Color.WHITE, true);
+            // Anneaux de progression décorés (découvertes / possédées / archétypes).
+            if (progress != null) {
+                float[][] rings = {{78, progress.optInt("discovered") / 2000f},
+                        {86, progress.optInt("owned_species") / 2000f},
+                        {94, progress.optInt("archetypes_discovered") / 1000f}};
+                String[] ringLabels = {"Vues", "À moi", "Types"};
+                for (int i = 0; i < 3; i++) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(Math.max(2f, 0.55f * u()));
+                    paint.setColor(0xFF37474F);
+                    c.drawCircle(rings[i][0] * u(), (y + 1) * u(), 3.4f * u(), paint);
+                    paint.setColor(i == 0 ? 0xFFFFD54F : i == 1 ? 0xFF69F0AE : 0xFF4FC3F7);
+                    c.drawArc(new RectF((rings[i][0] - 3.4f) * u(), (y - 2.4f) * u(),
+                            (rings[i][0] + 3.4f) * u(), (y + 4.4f) * u()),
+                            -90, 360 * Math.max(0f, Math.min(1f, rings[i][1])), false, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    textCenter(c, Math.round(rings[i][1] * 100) + "%", rings[i][0], y + 2.2f, 2.4f, Color.WHITE, true);
+                    textCenter(c, ringLabels[i], rings[i][0], y + 7.6f, 2.3f, 0xFFB9F6CA, false);
+                }
+            }
             if (progress != null) {
                 text(c, progress.optInt("discovered") + "/2000 espèces • "
                                 + progress.optInt("archetypes_discovered") + "/1000 archétypes • "
@@ -3889,7 +3944,10 @@ public class MainActivity extends Activity {
             button(c, 51, y, 46, 9, indexKind < 0 ? "🐾 Type : tous (50)" : "🐾 " + kinds[indexKind], 0xFFAD1457,
                     () -> { indexKind = indexKind >= 49 ? -1 : indexKind + 1; indexPage = 0; invalidate(); });
             y += 11;
-            button(c, 3, y, 46, 9, "↺ Réinitialiser les filtres", 0xFF546E7A,
+            String[] sortLabels = {"Tri : catalogue", "Tri : rareté ↓", "Tri : nom A→Z", "Tri : puissance ↓", "Tri : ère"};
+            button(c, 3, y, 22, 9, sortLabels[indexSort], 0xFF00838F,
+                    () -> { indexSort = (indexSort + 1) % 5; indexPage = 0; invalidate(); });
+            button(c, 26, y, 22, 9, "↺ Filtres", 0xFF546E7A,
                     () -> { indexPlan = -1; indexKind = -1; indexElement = -1; indexRarity = -1; indexOwned = 0;
                             indexTitle = ""; indexQuery = ""; indexPage = 0; invalidate(); });
             button(c, 51, y, 46, 9, "🏰 Âges & archétypes", 0xFF6A1B9A,
@@ -3926,8 +3984,16 @@ public class MainActivity extends Activity {
                 drawEggEx(c, x + 18.4f, y + 16.8f, 4.0f, sp.optInt("element"), sp.optInt("rarity"),
                         eggPatternOf(null, sp), sp.optInt("variant"));
                 popGLClip();
-                if (!sp.optBoolean("discovered"))
+                if (!sp.optBoolean("discovered")) {
                     textCenter(c, "?", x + 4.2f, y + 19, 4.6f, 0xFFFFD166, true);
+                    textCenterFit(c, "Indice : " + sp.optString("era_name") + " • "
+                                    + elementName(sp.optInt("element")) + " • "
+                                    + trunc(sp.optString("exclusivity_source"), 14),
+                            x + 11.5f, y + 19.2f, 2.2f, 0xFFFFE58A, false, 21.6f);
+                }
+                StringBuilder stars = new StringBuilder();
+                for (int si = 0; si <= sp.optInt("rarity"); si++) stars.append("★");
+                textCenter(c, stars.toString(), x + 11.5f, y + 3.6f, 2.4f, 0xFFFFD54F, true);
                 paint.setColor(elementColor(sp.optInt("element")));
                 c.drawCircle((x + 3.4f) * u(), (y + 4.2f) * u(), 2.1f * u(), paint);
                 if (sp.optInt("element2", -1) >= 0) {
@@ -4038,8 +4104,8 @@ public class MainActivity extends Activity {
         // ---------------------------------------------------------- Îles
         private float drawIslands(Canvas c, float y) {
             text(c, "🏝️ Tes 25 îles finies (" + state.optInt("islands_owned") + "/25)", 3, y + 5, 5.2f, Color.WHITE, true);
-            button(c, 55, y, 20, 8, "🗺️ Archipel", 0xFF00897B, () -> { screen = SCR_ARCHIPEL; archipelMode = 0; scroll = 0; invalidate(); });
-            button(c, 77, y, 20, 8, "🏝️ Vue île", 0xFF43A047, () -> { screen = SCR_ARCHIPEL; archipelMode = 1; scroll = 0; invalidate(); });
+            button(c, 55, y, 20, 8, "🧭 Route 25 îles", 0xFF00897B, () -> { screen = SCR_ROUTE; scroll = 0; invalidate(); });
+            button(c, 77, y, 20, 8, "🕹️ Explorer", 0xFF43A047, () -> goScreen(SCR_EXPLORE, "Exploration", "Joystick ou destination au toucher…", "🧭"));
             y += 10;
             button(c, 3, y, 46, 8, "☁️ Îles thématiques", 0xFF00897B, () -> goScreen(SCR_THEMED, "Îles thématiques", "Habitats et bonus de chaque île…", "☁️"));
             button(c, 51, y, 46, 8, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> goScreen(SCR_TOWERS, "Tours gardiennes", "Gardiens élémentaires du royaume…", "🗼"));
@@ -4205,6 +4271,19 @@ public class MainActivity extends Activity {
             paint.setColor(shiftHue(0xFF43A047, themeHue - 120, 0.85f, 0.9f));
             c.drawOval(new RectF(8 * u(), (y + exploreZoneH * 0.45f) * u(),
                     92 * u(), (y + exploreZoneH * 1.1f) * u()), paint);
+            // Chemin de pierres structuré : port → place → bâtiments.
+            paint.setColor(0xFFD7CCC8);
+            for (int i = 0; i < 22; i++) {
+                float px = 8 + i * 4.0f;
+                float py = y + exploreZoneH * 0.62f + (float) Math.sin(i * 0.55) * exploreZoneH * 0.10f;
+                c.drawOval(new RectF((px - 2.2f) * u(), (py - 1.1f) * u(), (px + 2.2f) * u(), (py + 1.1f) * u()), paint);
+            }
+            paint.setColor(0xFFBCAAA4);
+            for (int i = 0; i < 10; i++) {
+                float px = 50 + (float) Math.sin(i * 0.8) * 9;
+                float py = y + exploreZoneH * 0.20f + i * exploreZoneH * 0.075f;
+                c.drawOval(new RectF((px - 2) * u(), (py - 1) * u(), (px + 2) * u(), (py + 1) * u()), paint);
+            }
             // Décor naturel déterministe (même île = même paysage).
             long rng = seed * 2654435761L + 97;
             String[] nature = {"🌳", "🌲", "🌸", "🪨", "🌿", "🍄", "🌼"};
@@ -4341,6 +4420,25 @@ public class MainActivity extends Activity {
                         () -> command("encounter_action", extra("action", "flee"), true));
                 return;
             }
+            // Destination au toucher : le dresseur marche vers le point marqué.
+            if (avatarTargetX >= 0 && !joyActive) {
+                float dx = avatarTargetX - avatarLocalX, dy = avatarTargetY - avatarLocalY;
+                double dist = Math.hypot(dx, dy);
+                if (dist < 1.2) {
+                    avatarTargetX = -1; avatarTargetY = -1;
+                    command("explore_move", extra("x", avatarLocalX, "y", avatarLocalY), false);
+                } else {
+                    avatarLocalX += dx / dist * 1.05f;
+                    avatarLocalY += dy / dist * 1.05f;
+                    if (Math.abs(dx) > 0.4f) faceDir = dx > 0 ? 1 : -1;
+                    long nowMs = System.currentTimeMillis();
+                    if (nowMs - lastExploreSend >= 600) {
+                        lastExploreSend = nowMs;
+                        command("explore_move", extra("x", avatarLocalX, "y", avatarLocalY), false);
+                    }
+                    invalidate();
+                }
+            }
             // Déplacement local fluide + envoi throttlé au moteur C++.
             if (joyActive && (Math.abs(joyDx) > 0.08f || Math.abs(joyDy) > 0.08f)) {
                 avatarLocalX = Math.max(2f, Math.min(98f, avatarLocalX + joyDx * 1.15f));
@@ -4366,8 +4464,27 @@ public class MainActivity extends Activity {
                     () -> command("explore_interact", null, true));
             button(c, 70, hUnits - 52, 27, 12, "🚪 Entrer lieu", 0xFF8E24AA,
                     () -> command("enter_place", extra("island_id", state.optInt("current_island")), true));
-            button(c, 70, hUnits - 66, 27, 12, "🗺️ Vue archipel", 0xFF00897B,
-                    () -> { screen = SCR_ARCHIPEL; archipelMode = 0; scroll = 0; invalidate(); });
+            button(c, 70, hUnits - 66, 27, 12, "🧭 Route des 25 îles", 0xFF00897B,
+                    () -> { screen = SCR_ROUTE; scroll = 0; invalidate(); });
+            button(c, 70, hUnits - 80, 27, 12, "☰ Menu", 0xFF37474F,
+                    () -> { screen = SCR_MENU; scroll = 0; invalidate(); });
+            // Mini-carte : toi, dresseurs simulés, destination.
+            card(c, 79, 19, 18, 18, 0xCC102018);
+            textCenter(c, "mini-carte", 88, 23.5f, 2.6f, Color.WHITE, true);
+            JSONArray miniBots = arr("bots");
+            paint.setColor(0xFF4FC3F7);
+            for (int i = 0; i < Math.min(7, miniBots.length()); i++) {
+                JSONObject b = miniBots.optJSONObject(i);
+                if (b == null || !b.optBoolean("simulated")) continue;
+                c.drawCircle((80.5f + (float) b.optDouble("x", 50) * 0.15f) * u(),
+                        (25 + (float) b.optDouble("y", 50) * 0.10f) * u(), 0.7f * u(), paint);
+            }
+            if (avatarTargetX >= 0) {
+                textCenter(c, "✕", 80.5f + avatarTargetX * 0.15f, 26 + avatarTargetY * 0.10f, 3.2f, 0xFFFF5252, true);
+            }
+            paint.setColor(0xFFFFD54F);
+            c.drawCircle((80.5f + avatarLocalX * 0.15f) * u(), (25 + avatarLocalY * 0.10f) * u(), 1.1f * u(), paint);
+            textCenter(c, "Touche le sol : destination", 50, hUnits - 13.5f, 3.2f, 0xFFE8F5E9, true);
         }
 
         private List<JSONObject> breedCandidates(int elemFilter, String query) {
@@ -4543,6 +4660,21 @@ public class MainActivity extends Activity {
                                     ? ((long) pv.optDouble("total_percent")) : pv.optDouble("total_percent")) + " %",
                         50, y + 5, 3.9f, 0xFFFFE58A, true);
                 y += 9;
+                // Arbre de vie : compatibilité, lignée, traits hérités.
+                card(c, 3, y, 94, 24, 0xFF311B92);
+                text(c, "🌳 Compatibilité " + pv.optInt("compatibility") + "% • "
+                        + trunc(pv.optString("lineage"), 52), 6, y + 6.5f, 3.8f, Color.WHITE, true);
+                bar(c, 6, y + 9, 60, 3, pv.optInt("compatibility") / 100f, 0xFF69F0AE);
+                JSONArray traits = pv.optJSONArray("inherited_traits");
+                StringBuilder tb = new StringBuilder("Traits hérités possibles : ");
+                if (traits != null) for (int i = 0; i < Math.min(4, traits.length()); i++) {
+                    JSONObject t = traits.optJSONObject(i);
+                    if (t != null) tb.append(t.optString("trait")).append(" ")
+                            .append(t.optInt("chance_pct")).append("%  ");
+                }
+                text(c, trunc(tb.toString(), 74), 6, y + 17.5f, 3.3f, 0xFFFFE58A, false);
+                text(c, "Chances des bébés : total exactement 100% (aperçu = tirage réel).", 6, y + 22.5f, 3.1f, 0xFFC8E6C9, false);
+                y += 27;
             } else {
                 JSONObject spa = speciesOf(a.optString("species")), spb = speciesOf(b.optString("species"));
                 JSONObject[] guesses = {spa, spb, spa};
@@ -4590,6 +4722,12 @@ public class MainActivity extends Activity {
                     textCenter(c, trunc((eggSp.has("id") ? planNameOf(eggSp) + " • " : "")
                                     + (egg.optLong("xp_reward") > 0 ? "⭐ XP +" + egg.optLong("xp_reward") : ""), 30),
                             x + 23, y + 24.2f, 2.8f, 0xFFFFE58A, false);
+                if (egg.optInt("generation") > 0)
+                    textCenter(c, "🌳 Génération " + egg.optInt("generation")
+                                    + (egg.optJSONArray("inherited_traits") != null
+                                       && egg.optJSONArray("inherited_traits").length() > 0
+                                       ? " • " + trunc(egg.optJSONArray("inherited_traits").optString(0), 18) : ""),
+                            x + 23, y + 24.2f, 2.7f, 0xFFB9F6CA, false);
                 final int eggId = egg.optInt("id");
                 if (readyIn <= 0) {
                     JSONArray compat = egg.optJSONArray("habitat_compatible");
@@ -4631,6 +4769,56 @@ public class MainActivity extends Activity {
                 float endB = drawBreedColumn(c, 52, colY, false);
                 y = Math.max(endA, endB) + 2;
                 y = drawBreedPreview(c, y);
+            }
+            // Suggestions de couples + généalogie des parents choisis + historique.
+            JSONArray sugg = arr("breed_suggestions");
+            if (sugg.length() > 0) {
+                text(c, "💡 Couples conseillés (compatibilité)", 3, y + 5, 4.6f, Color.WHITE, true); y += 9;
+                for (int i = 0; i < Math.min(4, sugg.length()); i++) {
+                    JSONObject sg = sugg.optJSONObject(i); if (sg == null) continue;
+                    final int sa = sg.optInt("a"), sb = sg.optInt("b");
+                    card(c, 3, y, 94, 13, 0xFF1B4D3E);
+                    text(c, trunc(sg.optString("a_name") + " × " + sg.optString("b_name")
+                            + " • " + sg.optInt("score") + "% • " + sg.optString("reason")
+                            + " • bébé gén." + sg.optInt("generation"), 64), 6, y + 8.5f, 3.5f, Color.WHITE, false);
+                    button(c, 78, y + 2.5f, 17, 8, "Choisir", 0xFFAD1457,
+                            () -> { breedA = sa; breedB = sb; breedPreviewKey = ""; scroll = 0; invalidate(); });
+                    y += 15;
+                }
+            }
+            JSONObject pa = dragonById(breedA), pb = dragonById(breedB);
+            if (pa != null || pb != null) {
+                text(c, "🌳 Arbre de vie des parents", 3, y + 5, 4.6f, Color.WHITE, true); y += 9;
+                JSONObject[] parents = {pa, pb};
+                for (int i = 0; i < 2; i++) {
+                    JSONObject d = parents[i]; if (d == null) continue;
+                    float x = i == 0 ? 3 : 51;
+                    card(c, x, y, 46, 26, 0xFF263238);
+                    text(c, trunc(d.optString("name") + " • gén." + d.optInt("generation"), 26), x + 3, y + 6, 3.7f, Color.WHITE, true);
+                    JSONArray gp = d.optJSONArray("parents");
+                    StringBuilder line = new StringBuilder("Parents : ");
+                    if (gp == null || gp.length() == 0) line.append("fondateur");
+                    else for (int k = 0; k < gp.length(); k++) {
+                        JSONObject o = gp.optJSONObject(k);
+                        if (o != null) line.append(o.optString("name")).append(k + 1 < gp.length() ? " × " : "");
+                    }
+                    text(c, trunc(line.toString(), 34), x + 3, y + 11.5f, 3.1f, 0xFFC8E6C9, false);
+                    JSONArray gg = d.optJSONArray("grandparents");
+                    text(c, "Grands-parents : " + (gg == null ? 0 : gg.length())
+                            + " • Descendants : " + (d.optJSONArray("children") == null ? 0 : d.optJSONArray("children").length()),
+                            x + 3, y + 16.5f, 3.1f, 0xFFFFE58A, false);
+                    JSONArray tr = d.optJSONArray("inherited_traits");
+                    text(c, trunc("Traits : " + (tr == null || tr.length() == 0 ? "—" : tr.optString(0)), 34),
+                            x + 3, y + 21.5f, 3.1f, 0xFFB9F6CA, false);
+                }
+                y += 29;
+            }
+            JSONArray hist = arr("breed_history");
+            if (hist.length() > 0) {
+                text(c, "📜 Historique des œufs de lignée", 3, y + 5, 4.6f, Color.WHITE, true); y += 9;
+                for (int i = Math.max(0, hist.length() - 5); i < hist.length(); i++) {
+                    text(c, trunc("• " + hist.optString(i), 70), 3, y + 4, 3.3f, 0xFFC8E6C9, false); y += 6;
+                }
             }
             return y;
         }
@@ -5032,144 +5220,207 @@ public class MainActivity extends Activity {
             return y + 13;
         }
 
-        // ---------------------------------------------------------- Archipel / vue île
-        private float drawArchipel(Canvas c, float y) {
-            JSONObject arch = state.optJSONObject("archipelago");
-            text(c, archipelMode == 2 ? "🗺️ Toutes les îles (balaye + pince)" : archipelMode == 0 ? "🗺️ Vue archipel (balaye + pince)" : "🏝️ Vue île (balaye + pince)", 3, y + 5, 5f, Color.WHITE, true);
-            y += 8;
-            button(c, 3, y, 30, 9, archipelMode == 2 ? "🏝️ Voir mon île" : "🗺️ Toutes les îles", 0xFF00897B,
-                    () -> { archipelMode = archipelMode == 2 ? 1 : 2; camX = 0; camY = 0; camZoom = 1f; invalidate(); });
-            button(c, 35, y, 30, 9, "🎯 Recentrer", 0xFF3949AB, () -> { camX = 0; camY = 0; camZoom = 1f; invalidate(); });
-            button(c, 67, y, 30, 9, "🧭 Joystick", 0xFFEF6C00,
-                    () -> goScreen(SCR_EXPLORE, "Exploration", "Routes, herbes, grottes et rencontres…", "🧭"));
-            y += 11;
-            button(c, 3, y, 22, 8, "➖ Zoom", 0xFF546E7A, () -> { camZoom = Math.max(0.55f, camZoom - 0.2f); invalidate(); });
-            button(c, 27, y, 22, 8, "➕ Zoom", 0xFF546E7A, () -> { camZoom = Math.min(2.6f, camZoom + 0.2f); invalidate(); });
-            text(c, "Coordonnées " + (arch == null ? 0 : arch.optInt("x")) + "," + (arch == null ? 0 : arch.optInt("y"))
-                    + " • découvertes " + (arch == null ? 0 : arch.optInt("discovered")), 52, y + 5.5f, 3.6f, 0xFFB9F6CA, false);
-            y += 11;
-            float mapY = y, mapH = 82;
+        // ------------------------------------------------ Route des 25 îles (11.0, remplace l'archipel)
+        private float drawRoute(Canvas c, float y) {
+            JSONObject route = state.optJSONObject("route_25");
+            text(c, "🧭 Route des 25 îles finies", 3, y + 5, 5.2f, Color.WHITE, true);
+            text(c, "Pas d'archipel infini : une route claire, île après île.", 48, y + 5, 3.5f, 0xFFB9F6CA, false);
+            y += 9;
+            button(c, 3, y, 30, 9, "🕹️ Explorer à pied", 0xFFEF6C00,
+                    () -> goScreen(SCR_EXPLORE, "Exploration", "Joystick ou touche ta destination…", "🧭"));
+            button(c, 35, y, 30, 9, "🏝️ Mes îles / acheter", 0xFF00897B,
+                    () -> { screen = SCR_ISLANDS; scroll = 0; invalidate(); });
+            button(c, 67, y, 30, 9, "🏰 Retour royaume", 0xFF43A047,
+                    () -> goScreen(SCR_KINGDOM, "Ton royaume", "Habitats et bâtiments…", "🏰"));
+            y += 12;
+            JSONArray nodes = route == null ? null : route.optJSONArray("nodes");
+            float mapY = y, mapH = 86;
             card(c, 2, mapY, 96, mapH, 0xFF0B3D5C);
-            // water / weather sparkles
-            paint.setColor(0x5533B5E5);
-            for (int i = 0; i < 28; i++) c.drawCircle((6 + (i * 37 % 88)) * u(), (mapY + 6 + (i * 29 % 70)) * u(), 1.1f * u(), paint);
-            if (archipelMode == 2) {
-                // Panorama 7.0 : toutes les îles (achetées + prochaines + thématiques), animaux visibles.
-                JSONArray islands = arr("islands"); JSONArray themed = arr("themed_islands");
-                int total = islands.length() + themed.length();
-                int cols = total <= 8 ? 4 : 5;
-                int rows = Math.max(1, (total + cols - 1) / cols);
-                float cellW = 92f / cols, cellH = Math.min(24f, 76f / rows);
-                // Ponts/nuages entre îles
-                paint.setColor(0x66FFFFFF); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1.2f,0.35f*u()));
-                for (int i = 0; i < total - 1; i++) {
-                    float x1 = 6 + (i % cols) * cellW + cellW/2 + camX, y1 = mapY + 8 + (i / cols) * cellH + cellH/2 + camY;
-                    float x2 = 6 + ((i+1) % cols) * cellW + cellW/2 + camX, y2 = mapY + 8 + ((i+1) / cols) * cellH + cellH/2 + camY;
-                    c.drawLine(x1*u(), y1*u(), x2*u(), y2*u(), paint);
+            // Eau, écume, nuages : profondeur sans recouvrir les nœuds.
+            paint.setColor(0x4433B5E5);
+            for (int i = 0; i < 30; i++)
+                c.drawOval(new RectF((5 + (i * 37 % 88)) * u(), (mapY + 5 + (i * 29 % 74)) * u(),
+                        (11 + (i * 37 % 88)) * u(), (mapY + 7 + (i * 29 % 74)) * u()), paint);
+            paint.setColor(0x55FFFFFF);
+            for (int i = 0; i < 5; i++)
+                c.drawOval(new RectF((8 + i * 19) * u(), (mapY + 3 + (i % 2) * 4) * u(),
+                        (24 + i * 19) * u(), (mapY + 8 + (i % 2) * 4) * u()), paint);
+            if (nodes != null) {
+                // Chemin serpentant 5 x 5 : la route se lit d'un coup d'œil.
+                float[][] pos = new float[Math.min(25, nodes.length())][2];
+                for (int i = 0; i < pos.length; i++) {
+                    int row = i / 5, col = i % 5;
+                    if (row % 2 == 1) col = 4 - col;
+                    pos[i][0] = 11 + col * 19.5f;
+                    pos[i][1] = mapY + 11 + row * 16.5f;
                 }
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(2f, 0.55f * u()));
+                paint.setColor(0xAAFFE58A);
+                Path path = new Path();
+                for (int i = 0; i < pos.length; i++) {
+                    if (i == 0) path.moveTo(pos[i][0] * u(), pos[i][1] * u());
+                    else path.lineTo(pos[i][0] * u(), pos[i][1] * u());
+                }
+                c.drawPath(path, paint);
                 paint.setStyle(Paint.Style.FILL);
-                JSONArray dragonsAll = arr("dragons");
-                for (int i = 0; i < total; i++) {
-                    boolean isThemed = i >= islands.length();
-                    JSONObject isl = isThemed ? themed.optJSONObject(i - islands.length()) : islands.optJSONObject(i);
-                    if (isl == null) continue;
-                    float cx = 6 + (i % cols) * cellW + cellW/2 + camX;
-                    float cy = mapY + 8 + (i / cols) * cellH + cellH/2 + camY;
-                    float w = Math.min(cellW * 0.92f, cellH * 1.15f) * camZoom;
-                    boolean owned = isThemed ? isl.optBoolean("unlocked") : isl.optBoolean("owned");
-                    int kind = isThemed ? themeKindOf(isl, i) : Math.abs(isl.optInt("theme")) % 8;
-                    drawThemedIslandArt(c, cx, cy, w, kind, !owned, isl.optInt("level"));
-                    textCenter(c, fit(isl.optString("name"), cellW-1, 2.7f), cx, cy + cellH/2 - 1.5f, 2.7f, Color.WHITE, true);
-                    textCenter(c, owned ? "✓ Niv." + Math.max(1, isl.optInt("level")) : "💎 " + isl.optInt(isThemed ? "unlock_gems" : "cost_gems"),
-                            cx, cy - cellH/2 + 4.5f, 2.7f, 0xFFFFE58A, true);
-                    // Animaux visibles sur chaque île possédée (rotation déterministe de la collection)
-                    if (owned && dragonsAll.length() > 0) {
-                        for (int k = 0; k < 2; k++) {
-                            JSONObject d = dragonsAll.optJSONObject((i*2+k) % dragonsAll.length());
-                            if (d != null) drawDragonEx(c, cx - w*0.18f + k*w*0.36f, cy - 1.5f, 3.4f*camZoom,
-                                    speciesOf(d.optString("species")), d.optInt("stage"), k==1, d);
+                for (int i = 0; i < pos.length; i++) {
+                    JSONObject n = nodes.optJSONObject(i);
+                    if (n == null) continue;
+                    boolean owned = n.optBoolean("owned"), current = n.optBoolean("current"), next = n.optBoolean("next");
+                    float cx = pos[i][0], cy = pos[i][1];
+                    paint.setColor(0x55000000);
+                    c.drawOval(new RectF((cx - 7) * u(), (cy + 2.5f) * u(), (cx + 7) * u(), (cy + 6) * u()), paint);
+                    paint.setColor(current ? 0xFFFFD54F : owned ? 0xFF66BB6A : next ? 0xFFFFB74D : 0xFF546E7A);
+                    c.drawOval(new RectF((cx - 7.5f) * u(), (cy - 5) * u(), (cx + 7.5f) * u(), (cy + 5) * u()), paint);
+                    paint.setColor(owned || next ? 0xFF2E7D32 : 0xFF37474F);
+                    c.drawOval(new RectF((cx - 5.5f) * u(), (cy - 4) * u(), (cx + 5.5f) * u(), (cy + 3) * u()), paint);
+                    textCenter(c, current ? "📍" : owned ? "🏝️" : next ? "🔓" : "🔒", cx, cy + 1.8f, 4.4f, Color.WHITE, true);
+                    textCenterFit(c, (i + 1) + " " + n.optString("name"), cx, cy + 8.6f, 2.5f, Color.WHITE, true, 18.5f);
+                    textCenter(c, owned ? (current ? "Tu es ici" : "Route " + n.optInt("travel_cost") + "🪙")
+                                    : next ? n.optInt("cost_gems") + "💎 • Niv." + n.optInt("required_level")
+                                    : trunc(n.optString("lock_reason"), 18),
+                            cx, cy - 6.2f, 2.4f, 0xFFFFE58A, true);
+                    final int islandId = n.optInt("island_id");
+                    final boolean isOwned = owned, isNext = next;
+                    touch(cx - 9, cy - 8, 18, 17, () -> {
+                        if (isOwned) {
+                            command("route_travel", extra("island_id", islandId), true);
+                            goScreen(SCR_EXPLORE, "Arrivée sur l'île", "Déplace ton dresseur au joystick ou au toucher…", "🧭");
+                        } else if (isNext) {
+                            screen = SCR_ISLANDS; scroll = 0; invalidate();
                         }
-                    }
-                    final int islandId = isl.optInt("id"); final boolean themedIsland = isThemed;
-                    touch(cx-cellW/2, cy-cellH/2, cellW, cellH, () -> {
-                        if (themedIsland) goScreen(SCR_THEMED, "Île thématique", "Habitats, animaux et bonus de l'île…", "☁️");
-                        else if (owned) { command("select_island", extra("island_id", islandId), true); archipelMode = 1; }
-                        else goScreen(SCR_ISLANDS, "Acheter une île", "Îles en gemmes gagnées en jeu…", "🏝️");
                     });
-                }
-                card(c, 3, mapY+3, 34, 8, 0xAA102018);
-                text(c, "🌍 " + total + " îles • animaux visibles", 5, mapY+8.5f, 3f, Color.WHITE, true);
-            } else if (archipelMode == 0 && arch != null) {
-                JSONArray nodes = arch.optJSONArray("nodes");
-                if (nodes != null) for (int i = 0; i < nodes.length(); i++) {
-                    JSONObject n = nodes.optJSONObject(i); if (n == null) continue;
-                    int dx = n.optInt("x") - arch.optInt("x"), dy = n.optInt("y") - arch.optInt("y");
-                    float cx = 50 + camX + dx * 19 * camZoom, cy = mapY + mapH / 2 + camY + dy * 17 * camZoom;
-                    if (cx < -8 || cx > 108 || cy < mapY - 8 || cy > mapY + mapH + 8) continue;
-                    boolean center = dx == 0 && dy == 0;
-                    float r = (center ? 10 : 8) * camZoom;
-                    paint.setColor(center ? 0xFF66BB6A : n.optBoolean("discovered") ? 0xFF81C784 : 0xFF455A64);
-                    c.drawOval(new RectF((cx - r) * u(), (cy - r * 0.62f) * u(), (cx + r) * u(), (cy + r * 0.62f) * u()), paint);
-                    paint.setColor(0xFF2E7D32);
-                    c.drawOval(new RectF((cx - r * 0.72f) * u(), (cy - r * 0.45f) * u(), (cx + r * 0.72f) * u(), (cy + r * 0.35f) * u()), paint);
-                    String icon = n.optString("type").contains("Donjon") ? "🕳️" : n.optString("type").contains("Marché") ? "🧺"
-                            : n.optString("type").contains("dresseur") ? "🧑" : n.optString("type").contains("Événement") ? "🎉"
-                            : n.optString("type").contains("Guilde") ? "🛡️" : n.optString("type").contains("acheter") ? "🏝️" : "🌿";
-                    textCenter(c, n.optBoolean("discovered") ? icon : "?", cx, cy + 2, 5 * camZoom, Color.WHITE, true);
-                    textCenter(c, n.optInt("x") + "," + n.optInt("y"), cx, cy + r * 0.62f + 4, 2.8f, Color.WHITE, true);
-                    final int nx = n.optInt("x"), ny = n.optInt("y");
-                    touch(cx - r, cy - r * 0.7f, r * 2, r * 1.4f, () -> {
-                        if (nx == arch.optInt("x") && ny == arch.optInt("y")) { archipelMode = 1; camX = 0; camY = 0; invalidate(); }
-                        else command("travel_node", extra("x", nx, "y", ny), true);
-                    });
-                }
-                // minimap
-                card(c, 78, mapY + 3, 18, 18, 0xAA102018);
-                paint.setColor(0xFFFFE58A); c.drawCircle(87 * u(), (mapY + 12) * u(), 1.8f * u(), paint);
-                textCenter(c, "mini-carte", 87, mapY + 24, 2.7f, Color.WHITE, false);
-            } else {
-                // Island overview: grid + placements + dragons + bots, pan/zoom transform.
-                paint.setColor(0xFF66BB6A);
-                c.drawOval(new RectF((8 + camX) * u(), (mapY + 12 + camY) * u(), (92 + camX) * u(), (mapY + 76 + camY) * u()), paint);
-                paint.setColor(0x442E7D32); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1f);
-                for (int gx = 0; gx <= 8; gx++) c.drawLine((14 + camX + gx * 9 * camZoom) * u(), (mapY + 16 + camY) * u(), (14 + camX + gx * 9 * camZoom) * u(), (mapY + 70 + camY) * u(), paint);
-                for (int gy = 0; gy <= 6; gy++) c.drawLine((14 + camX) * u(), (mapY + 16 + camY + gy * 9 * camZoom) * u(), (86 + camX) * u(), (mapY + 16 + camY + gy * 9 * camZoom) * u(), paint);
-                paint.setStyle(Paint.Style.FILL);
-                JSONObject island = currentIsland();
-                JSONArray placements = island == null ? null : island.optJSONArray("placements");
-                if (placements != null) for (int i = 0; i < placements.length(); i++) {
-                    JSONObject pl = placements.optJSONObject(i); if (pl == null) continue;
-                    float cx = 18 + camX + pl.optInt("x") * 9 * camZoom, cy = mapY + 20 + camY + pl.optInt("y") * 9 * camZoom;
-                    textCenter(c, decorEmoji(pl.optString("item")), cx, cy + 3, 6 * camZoom, Color.WHITE, true);
-                    final int uid = pl.optInt("uid");
-                    touch(cx - 5, cy - 5, 10, 10, () -> command("enter_place", extra("island_id", state.optInt("current_island"), "uid", uid), true));
-                }
-                JSONArray dragons = arr("dragons");
-                for (int i = 0; i < Math.min(8, dragons.length()); i++) {
-                    JSONObject d = dragons.optJSONObject(i); if (d == null) continue;
-                    float cx = 20 + camX + (i * 11 % 62) * camZoom, cy = mapY + 58 + camY + (i % 3) * 6 * camZoom;
-                    drawDragonEx(c, cx, cy, 6 * camZoom, speciesOf(d.optString("species")), d.optInt("stage"), i % 2 == 1, d);
-                    textCenter(c, trunc(d.optString("main_title"), 14), cx, cy + 7, 2.6f, 0xFFFFE58A, true);
-                }
-                JSONArray bots = arr("bots");
-                for (int i = 0; i < Math.min(6, bots.length()); i++) {
-                    JSONObject b = bots.optJSONObject(i); if (b == null || !b.optBoolean("simulated")) continue;
-                    float cx = 12 + camX + (float) b.optDouble("x", 50) * 0.76f * camZoom;
-                    float cy = mapY + 14 + camY + (float) b.optDouble("y", 50) * 0.55f * camZoom;
-                    textCenter(c, "🧑", cx, cy, 5, Color.WHITE, true);
-                    textCenter(c, trunc(b.optString("name"), 12), cx, cy + 5, 2.5f, Color.WHITE, true);
                 }
             }
-            y += mapH + 3;
-            text(c, "Balaye pour déplacer la vue • pince pour zoomer • touche un lieu pour voyager/entrer", 3, y + 4, 3.5f, 0xFFB9F6CA, false);
-            y += 8;
-            button(c, 3, y, 30, 9, "🕳️ Donjon", 0xFF6A1B9A, () -> goScreen(SCR_BATTLE, "Arènes et donjons", "Équipe, héros et stratégie…", "⚔️"));
-            button(c, 35, y, 30, 9, "🏝️ Îles 💎", 0xFF00897B, () -> { screen=SCR_ISLANDS; scroll=0; invalidate(); });
-            button(c, 67, y, 30, 9, "🌍 Monde vivant", 0xFFAD1457, () -> goScreen(SCR_WORLD, "Monde vivant", "Villes, zones et personnages simulés…", "🌍"));
-            y += 12;
-            button(c, 3, y, 46, 9, "☁️ Îles thématiques", 0xFF00897B, () -> goScreen(SCR_THEMED, "Îles thématiques", "Habitats et bonus de chaque île…", "☁️"));
-            button(c, 51, y, 46, 9, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> goScreen(SCR_TOWERS, "Tours gardiennes", "Gardiens élémentaires du royaume…", "🗼"));
-            return y + 13;
+            y += mapH + 4;
+            textCenter(c, "Touche une île possédée pour y voyager • la suivante s'achète en gemmes gagnées en jeu",
+                    50, y + 4, 3.5f, 0xFFB9F6CA, false);
+            return y + 10;
+        }
+
+        // ------------------------------------------------ Hall de guilde vivant (11.0)
+        private float drawGuild(Canvas c, float y) {
+            JSONObject guild = state.optJSONObject("guild");
+            text(c, "🛡️ Hall de la Guilde Leaf", 3, y + 5, 5.4f, Color.WHITE, true);
+            text(c, "Membres simulés hors ligne, qui progressent avec toi.", 52, y + 5, 3.4f, 0xFFB9F6CA, false);
+            y += 9;
+            if (guild == null) { textCenter(c, "Guilde en chargement…", 50, y + 8, 4, Color.WHITE, false); return y + 16; }
+            // Bannière personnalisable + niveau + boss.
+            int[] bannerColors = {0xFFAD1457,0xFF00897B,0xFF3949AB,0xFFEF6C00,0xFF00838F,0xFF2E7D32,
+                    0xFF6A1B9A,0xFFC62828,0xFF546E7A,0xFF4E342E,0xFF43A047,0xFF311B92};
+            int banner = Math.max(0, Math.min(11, guild.optInt("banner")));
+            card(c, 3, y, 94, 30, bannerColors[banner]);
+            card(c, 4, y + 1, 92, 28, 0xE6123B2A);
+            text(c, "🚩 " + guild.optString("banner_name") + " • Guilde Niv." + guild.optInt("level")
+                    + " • " + guild.optInt("members_count") + " membres", 6, y + 7, 4.6f, Color.WHITE, true);
+            text(c, trunc(guild.optString("mission"), 62), 6, y + 13, 3.5f, 0xFFC8E6C9, false);
+            bar(c, 6, y + 15.5f, 52, 3.2f,
+                    guild.optInt("xp_next") == 0 ? 0 : guild.optInt("xp") / (float) guild.optInt("xp_next"), 0xFFFFD54F);
+            text(c, "XP " + guild.optInt("xp") + "/" + guild.optInt("xp_next")
+                    + " • Boss " + guild.optInt("boss_hp") + "/" + guild.optInt("boss_max")
+                    + " • Guerre " + guild.optInt("war_points") + " pts, " + guild.optInt("war_wins") + " victoires",
+                    6, y + 23.5f, 3.5f, 0xFFFFE58A, true);
+            button(c, 72, y + 4, 22, 8, "🚩 Bannière", 0xFF6A1B9A,
+                    () -> command("guild_banner", null, true));
+            button(c, 72, y + 14, 22, 8, "👹 Boss", 0xFFAD1457,
+                    () -> { command("guild_boss", null, true); screen = SCR_BATTLE; scroll = 0; });
+            y += 34;
+            button(c, 3, y, 30, 10, "💰 Donner 250🪙", 0xFFEF6C00,
+                    () -> command("guild_donate", null, true));
+            button(c, 35, y, 30, 10, "⚔️ Guerre simulée", 0xFFAD1457,
+                    () -> { command("guild_war", null, true); screen = SCR_BATTLE; scroll = 0; });
+            button(c, 67, y, 30, 10, "🧑 Dresseurs", 0xFF00897B,
+                    () -> { worldTab = 1; goScreen(SCR_WORLD, "Dresseurs simulés", "Profils, decks, objectifs et progression…", "🧑"); });
+            y += 14;
+            // Membres : avatar, rôle, niveau, contribution, présence, aide.
+            text(c, "👥 Membres du hall", 3, y + 5, 4.8f, Color.WHITE, true); y += 9;
+            JSONArray members = guild.optJSONArray("members");
+            if (members != null) for (int i = 0; i < members.length(); i++) {
+                JSONObject m = members.optJSONObject(i); if (m == null) continue;
+                float x = (i % 2 == 0) ? 3 : 51;
+                if (i % 2 == 0 && i > 0) y += 19;
+                card(c, x, y, 46, 17, m.optBoolean("simulated") ? 0xFF1B4D3E : 0xFF4A148C);
+                JSONObject person = new JSONObject();
+                try {
+                    person.put("avatar_seed", m.optInt("avatar_seed"));
+                    person.put("avatar_color", m.optInt("avatar_color"));
+                    person.put("name", m.optString("name"));
+                } catch (Exception ignored) {}
+                drawPerson(c, x + 6, y + 8.5f, 5.2f, person, false);
+                text(c, trunc(m.optString("name"), 24), x + 12, y + 5.5f, 3.5f, Color.WHITE, true);
+                text(c, trunc(m.optString("role") + " • Niv." + m.optInt("level") + " • "
+                        + (m.optBoolean("online") ? "🟢 en ligne" : "⚪ absent"), 30), x + 12, y + 10, 3.0f, 0xFFC8E6C9, false);
+                text(c, "Contribution " + m.optInt("contribution") + " • " + trunc(m.optString("activity"), 18),
+                        x + 12, y + 14.5f, 2.9f, 0xFFFFE58A, false);
+                if (m.optBoolean("simulated")) {
+                    final String mid = m.optString("id");
+                    button(c, x + 34, y + 2, 10.5f, 6.5f, "🤝 Aider", 0xFF00897B,
+                            () -> command("guild_help", extra("bot_id", mid), true));
+                }
+                if (i == members.length() - 1) y += 19;
+            }
+            y += 3;
+            // Chat simulé + envoi.
+            text(c, "💬 Chat de guilde (simulé)", 3, y + 5, 4.8f, Color.WHITE, true); y += 9;
+            card(c, 3, y, 94, 34, 0xFF102018);
+            JSONArray chat = guild.optJSONArray("chat");
+            int from = chat == null ? 0 : Math.max(0, chat.length() - 5);
+            float cy = y + 6;
+            if (chat != null) for (int i = from; i < chat.length(); i++) {
+                text(c, trunc(chat.optString(i), 68), 6, cy, 3.3f, 0xFFE8F5E9, false);
+                cy += 5.6f;
+            }
+            y += 37;
+            button(c, 3, y, 46, 9, "💬 Écrire à la guilde", 0xFF00897B,
+                    () -> textDialog("Message de guilde", "Bonjour la guilde !",
+                            v -> command("guild_chat", extra("text", v), true)));
+            button(c, 51, y, 46, 9, "👋 Dire bonjour", 0xFF43A047,
+                    () -> command("guild_chat", extra("text", "Bonjour la guilde, on avance ensemble !"), true));
+            y += 13;
+            // Quêtes coop + boutique + classement.
+            text(c, "📜 Quêtes coopératives", 3, y + 5, 4.8f, Color.WHITE, true); y += 9;
+            JSONArray quests = guild.optJSONArray("quests");
+            if (quests != null) for (int i = 0; i < quests.length(); i++) {
+                JSONObject q = quests.optJSONObject(i); if (q == null) continue;
+                card(c, 3, y, 94, 15, q.optBoolean("claimed") ? 0xFF37474F : 0xFF245C40);
+                text(c, q.optString("name") + " • " + q.optInt("progress") + "/" + q.optInt("goal")
+                        + " • +" + q.optInt("gold") + "🪙 +" + q.optInt("gems") + "💎", 6, y + 6.5f, 3.7f, Color.WHITE, true);
+                bar(c, 6, y + 9, 58, 2.8f, q.optInt("goal") == 0 ? 0
+                        : q.optInt("progress") / (float) q.optInt("goal"), 0xFFFFD54F);
+                final String qid = q.optString("id");
+                button(c, 70, y + 3.5f, 24, 8,
+                        q.optBoolean("claimed") ? "✓ Pris" : q.optBoolean("done") ? "🎁 Réclamer" : "En cours",
+                        q.optBoolean("done") && !q.optBoolean("claimed") ? 0xFFEF6C00 : 0xFF546E7A,
+                        () -> command("guild_quest_claim", extra("quest_id", qid), true));
+                y += 17;
+            }
+            text(c, "🛍️ Boutique de guilde", 3, y + 5, 4.8f, Color.WHITE, true); y += 9;
+            JSONArray shop = guild.optJSONArray("shop");
+            if (shop != null) for (int i = 0; i < shop.length(); i++) {
+                JSONObject item = shop.optJSONObject(i); if (item == null) continue;
+                float x = 3 + (i % 2) * 48;
+                if (i % 2 == 0 && i > 0) y += 18;
+                card(c, x, y, 46, 16, 0xFF1B4D3E);
+                text(c, trunc(item.optString("name"), 24), x + 3, y + 6, 3.6f, Color.WHITE, true);
+                text(c, trunc(item.optString("desc"), 26), x + 3, y + 11, 3.1f, 0xFFC8E6C9, false);
+                final String iid = item.optString("id");
+                button(c, x + 31, y + 4, 13, 8, item.optInt("cost") + "🪙", 0xFFEF6C00,
+                        () -> command("guild_shop_buy", extra("id", iid), true));
+                if (i == shop.length() - 1) y += 18;
+            }
+            y += 3;
+            text(c, "🏆 Classement des guildes (simulé)", 3, y + 5, 4.8f, Color.WHITE, true); y += 9;
+            JSONArray ranking = guild.optJSONArray("ranking");
+            if (ranking != null) for (int i = 0; i < ranking.length(); i++) {
+                JSONObject r = ranking.optJSONObject(i); if (r == null) continue;
+                card(c, 3, y, 94, 11, r.optBoolean("simulated") ? 0xFF1B4D3E : 0xFF4A148C);
+                text(c, "#" + r.optInt("rank") + "  " + r.optString("name")
+                        + (r.optBoolean("simulated") ? " (simulée)" : " (toi)")
+                        + " • " + r.optInt("points") + " points", 6, y + 7.5f, 3.8f, Color.WHITE, true);
+                y += 13;
+            }
+            return y + 4;
         }
         // ------------------------------------------------ Îles thématiques 5.0
         private int themeKindOf(JSONObject isl, int fallback) {
@@ -5396,7 +5647,7 @@ public class MainActivity extends Activity {
                 if (i == list.size() - 1) y += 42;
             }
             y += 3;
-            button(c, 3, y, 46, 9, "🗺️ Archipel", 0xFF00897B, () -> { screen = SCR_ARCHIPEL; archipelMode = 0; scroll = 0; invalidate(); });
+            button(c, 3, y, 46, 9, "🧭 Route 25 îles", 0xFF00897B, () -> { screen = SCR_ROUTE; scroll = 0; invalidate(); });
             button(c, 51, y, 46, 9, "🗼 Tours gardiennes", 0xFF6A1B9A, () -> goScreen(SCR_TOWERS, "Tours gardiennes", "Gardiens élémentaires du royaume…", "🗼"));
             return y + 13;
         }
@@ -5556,8 +5807,8 @@ public class MainActivity extends Activity {
         private float drawInterior(Canvas c, float y) {
             JSONObject in = state.optJSONObject("interior");
             if (in == null || !in.optBoolean("active")) {
-                textCenter(c, "Entre dans un bâtiment ou un décor depuis Îles / Vue île / Explorer", 50, y + 12, 4.5f, Color.WHITE, true);
-                button(c, 20, y + 22, 60, 10, "🏝️ Voir mon île", 0xFF00897B, () -> { screen = SCR_ARCHIPEL; archipelMode = 1; scroll = 0; invalidate(); });
+                textCenter(c, "Entre dans un bâtiment ou un décor depuis Îles / Route / Explorer", 50, y + 12, 4.5f, Color.WHITE, true);
+                button(c, 20, y + 22, 60, 10, "🧭 Route des 25 îles", 0xFF00897B, () -> { screen = SCR_ROUTE; scroll = 0; invalidate(); });
                 return y + 40;
             }
             card(c, 3, y, 94, 52, 0xFF3E2723);
@@ -5579,7 +5830,7 @@ public class MainActivity extends Activity {
             }
             y += 29;
             button(c, 20, y, 60, 10, "🚪 Ressortir sur l'île", 0xFF546E7A,
-                    () -> { command("interior_exit", null, false); screen = SCR_ARCHIPEL; archipelMode = 1; scroll = 0; invalidate(); });
+                    () -> { command("interior_exit", null, false); screen = SCR_ROUTE; scroll = 0; invalidate(); });
             return y + 14;
         }
 
@@ -5764,7 +6015,7 @@ public class MainActivity extends Activity {
                 JSONObject next = state.optJSONObject("next_event");
                 if (next != null) { text(c, "Prochain : " + next.optString("name") + " — " + trunc(next.optString("desc"), 42), 3, y + 5, 3.8f, 0xFFB9F6CA, false); y += 10; }
                 button(c, 3, y, 45, 10, "🕳️ Aller au donjon", 0xFF6A1B9A, () -> goScreen(SCR_BATTLE, "Arènes et donjons", "Équipe, héros et stratégie…", "⚔️"));
-                button(c, 52, y, 45, 10, "🗺️ Archipel", 0xFF00897B, () -> { screen = SCR_ARCHIPEL; scroll = 0; invalidate(); });
+                button(c, 52, y, 45, 10, "🧭 Route 25 îles", 0xFF00897B, () -> { screen = SCR_ROUTE; scroll = 0; invalidate(); });
                 y += 14;
             } else if (worldTab == 1) {
                 text(c, "Dresseurs simulés hors ligne : ils progressent, visitent, négocient et défient.", 3, y + 4, 3.6f, 0xFFB9F6CA, false); y += 8;
@@ -5772,19 +6023,39 @@ public class MainActivity extends Activity {
                 int shown = 0;
                 for (int i = 0; i < bots.length() && shown < 14; i++) {
                     JSONObject b = bots.optJSONObject(i); if (b == null || !b.optBoolean("simulated")) continue;
-                    card(c, 3, y, 94, 27, 0xFF1B4D3E);
-                    drawPerson(c, 10, y + 11, 6.5f, b, false);
+                    card(c, 3, y, 94, 34, 0xFF1B4D3E);
+                    drawPerson(c, 10, y + 12, 6.5f, b, false);
                     text(c, b.optString("name") + " (simulé) • Niv." + b.optInt("level") + " • " + b.optString("league") + " " + b.optInt("points"), 18, y + 6, 4.1f, Color.WHITE, true);
                     text(c, trunc(b.optString("personality") + " • " + b.optString("mood") + " • " + b.optString("location") + " • " + b.optString("guild"), 58), 18, y + 11.5f, 3.3f, 0xFFC8E6C9, false);
                     text(c, trunc("💬 « " + b.optString("dialogue") + " »", 58), 18, y + 16, 3.3f, Color.WHITE, false);
                     text(c, trunc("Collection " + b.optInt("collection") + " • souhaite " + b.optString("wishlist_name")
                             + " • réputation " + b.optInt("reputation") + " • relation " + b.optInt("relation"), 62), 6, y + 20.5f, 3.2f, 0xFFFFE58A, false);
+                    text(c, trunc("Style " + b.optString("style") + " • Préfère " + b.optString("preference")
+                            + " • Objectif : " + b.optString("goal") + " • " + b.optString("last_active")
+                            + (b.optBoolean("online") ? " 🟢" : " ⚪"), 70), 6, y + 25, 3.1f, 0xFFB9F6CA, false);
+                    bar(c, 6, y + 26.5f, 40, 2.4f, b.optInt("progress_pct") / 100f, 0xFF69F0AE);
+                    text(c, "Progression " + b.optInt("progress_pct") + "% vers Niv." + (b.optInt("level") + 1)
+                            + " (+" + b.optInt("recent_gain") + " XP récents) • contribution guilde " + b.optInt("contribution"),
+                            48, y + 28.5f, 2.9f, 0xFFC8E6C9, false);
+                    JSONArray deckSp = b.optJSONArray("deck_species");
+                    if (deckSp != null) for (int di = 0; di < Math.min(3, deckSp.length()); di++) {
+                        JSONObject dsp = speciesOf(deckSp.optString(di));
+                        if (dsp.has("id")) drawDragonEx(c, 84 + di * 6.5f, y + 10, 4.2f, dsp, 2, di == 1, null);
+                    }
                     final String bid = b.optString("id");
-                    button(c, 6, y + 21.5f, 20, 5.5f, "💬 Parler", 0xFF00897B, () -> command("bot_chat", extra("bot_id", bid), true));
-                    button(c, 28, y + 21.5f, 20, 5.5f, "🏝️ Visiter", 0xFF3949AB, () -> command("bot_visit", extra("bot_id", bid), true));
-                    button(c, 50, y + 21.5f, 20, 5.5f, "🎁 Cadeau", 0xFFAD1457, () -> command("bot_gift", extra("bot_id", bid), true));
-                    button(c, 72, y + 21.5f, 20, 5.5f, "⚔️ Défier", 0xFFEF6C00, () -> { command("bot_challenge", extra("bot_id", bid), true); screen = SCR_BATTLE; scroll = 0; });
-                    y += 30; shown++;
+                    button(c, 6, y + 29.5f, 16, 5.5f, "💬 Parler", 0xFF00897B, () -> command("bot_chat", extra("bot_id", bid), true));
+                    button(c, 24, y + 29.5f, 16, 5.5f, "🏝️ Visiter", 0xFF3949AB, () -> command("bot_visit", extra("bot_id", bid), true));
+                    button(c, 42, y + 29.5f, 16, 5.5f, "🎁 Cadeau", 0xFFAD1457, () -> command("bot_gift", extra("bot_id", bid), true));
+                    button(c, 60, y + 29.5f, 16, 5.5f, "🤝 Aider", 0xFF2E7D32, () -> command("bot_help", extra("bot_id", bid), true));
+                    button(c, 78, y + 29.5f, 16, 5.5f, "⚔️ Défier", 0xFFEF6C00, () -> { command("bot_challenge", extra("bot_id", bid), true); screen = SCR_BATTLE; scroll = 0; });
+                    y += 37; shown++;
+                }
+                JSONArray journal = arr("trainer_journal");
+                if (journal.length() > 0) {
+                    text(c, "📜 Journal des dresseurs", 3, y + 5, 4.6f, Color.WHITE, true); y += 9;
+                    for (int i = Math.max(0, journal.length() - 6); i < journal.length(); i++) {
+                        text(c, trunc("• " + journal.optString(i), 70), 3, y + 4, 3.3f, 0xFFC8E6C9, false); y += 6;
+                    }
                 }
             } else if (worldTab == 2) {
                 text(c, "Marché simulé : prix fluctuants, contre-offres, enchères, échanges de dragons titrés.", 3, y + 4, 3.6f, 0xFFB9F6CA, false); y += 8;
@@ -5838,7 +6109,7 @@ public class MainActivity extends Activity {
                         + " • Guerre points " + (guild == null ? 0 : guild.optInt("war_points")) + " • victoires " + (guild == null ? 0 : guild.optInt("war_wins")), 6, y + 21, 3.7f, 0xFFFFE58A, false);
                 text(c, "Membres simulés visibles sur les îles, rôles et progression.", 6, y + 28, 3.6f, 0xFFB9F6CA, false);
                 y += 38;
-                button(c, 3, y, 30, 10, "💰 Donner 200", 0xFFEF6C00, () -> command("guild_donate", extra("amount", 200), true));
+                button(c, 3, y, 30, 10, "🛡️ Hall de guilde", 0xFF00897B, () -> goScreen(SCR_GUILD, "Hall de guilde", "Membres, chat, quêtes, boutique…", "🛡️"));
                 button(c, 35, y, 30, 10, "👹 Boss guilde", 0xFF6A1B9A, () -> { command("guild_boss", null, true); screen = SCR_BATTLE; scroll = 0; });
                 button(c, 67, y, 30, 10, "⚔️ Guerre simulée", 0xFFAD1457, () -> { command("guild_war", null, true); screen = SCR_BATTLE; scroll = 0; });
                 y += 14;
@@ -6526,7 +6797,7 @@ public class MainActivity extends Activity {
 
         private float drawMore(Canvas c, float y) {
             button(c, 3, y, 30, 10, "🌍 Monde vivant", 0xFFAD1457, () -> goScreen(SCR_WORLD, "Monde vivant", "Villes, zones et personnages simulés…", "🌍"));
-            button(c, 35, y, 30, 10, "🗺️ Archipel", 0xFF00897B, () -> { screen = SCR_ARCHIPEL; scroll = 0; invalidate(); });
+            button(c, 35, y, 30, 10, "🧭 Route 25 îles", 0xFF00897B, () -> { screen = SCR_ROUTE; scroll = 0; invalidate(); });
             button(c, 67, y, 30, 10, "👑 Titres", 0xFF6A1B9A, () -> goScreen(SCR_TITLES, "Guide des titres", "Titres attrayants et effets réels…", "👑"));
             y += 13;
             button(c, 3, y, 45, 10, "🥚 Élevage / Nurserie", 0xFFAD1457,
@@ -6872,7 +7143,7 @@ public class MainActivity extends Activity {
                 }
             }
             y += 4;
-            textCenter(c, "LeafDragons 9.0.0 — menu, royaume isométrique 2.5D, fond OpenGL derrière, aucun achat réel, aucune pub.",
+            textCenter(c, "LeafDragons 11.0.0 — menu podium, index décoré, guilde vivante, route des 25 îles, aucun achat réel, aucune pub.",
                     50, y + 4, 3.4f, 0xFF81C784, false);
             return y + 9;
         }
@@ -6932,20 +7203,20 @@ public class MainActivity extends Activity {
                             && yUnits >= islandSceneTop - scroll && yUnits <= islandSceneBottom - scroll;
                     return true;
                 case MotionEvent.ACTION_POINTER_DOWN:
-                    if ((screen == SCR_ARCHIPEL || screen == SCR_KINGDOM) && event.getPointerCount() >= 2) {
+                    if (screen == SCR_KINGDOM && event.getPointerCount() >= 2) {
                         pinchDist = (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
                         dragged = true;
                     }
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    if ((screen == SCR_ARCHIPEL || screen == SCR_KINGDOM) && event.getPointerCount() >= 2 && pinchDist > 0) {
+                    if (screen == SCR_KINGDOM && event.getPointerCount() >= 2 && pinchDist > 0) {
                         float nd = (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
                         camZoom = Math.max(0.55f, Math.min(2.6f, camZoom * nd / pinchDist));
                         pinchDist = nd; dragged = true; invalidate(); return true;
                     }
                     float dy = (lastY - y) / u();
                     if (Math.abs(y - downY) > 14 || Math.abs(x - downX) > 14) dragged = true;
-                    if (dragged && (screen == SCR_ARCHIPEL || islandPan)) {
+                    if (dragged && islandPan) {
                         camX = Math.max(-55f, Math.min(55f, camX + (x - lastX) / u()));
                         camY = Math.max(-45f, Math.min(45f, camY + (y - lastY) / u()));
                         invalidate();
@@ -6959,12 +7230,26 @@ public class MainActivity extends Activity {
                 case MotionEvent.ACTION_UP:
                     if (!dragged) {
                         // Buttons are stored in screen coordinates (see button()).
+                        boolean hit = false;
                         for (int i = buttons.size() - 1; i >= 0; i--) {
                             Btn b = buttons.get(i);
                             if (b.rect.contains(x, y)) {
                                 b.action.run();
                                 invalidate();
+                                hit = true;
                                 break;
+                            }
+                        }
+                        if (!hit && screen == SCR_EXPLORE && state != null) {
+                            float tx = (x - ox()) / u();
+                            float tyContent = y / u() + scroll;
+                            float lx = (tx - 5f) / 90f * 100f;
+                            float ly = (tyContent - exploreZoneY - 8f)
+                                    / Math.max(10f, exploreZoneH - 14f) * 100f;
+                            if (lx >= 2 && lx <= 98 && ly >= 2 && ly <= 98) {
+                                avatarTargetX = lx; avatarTargetY = ly;
+                                command("explore_destination", extra("x", lx, "y", ly), false);
+                                invalidate();
                             }
                         }
                     }

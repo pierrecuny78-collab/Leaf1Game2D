@@ -1,3 +1,52 @@
+# LeafDragons 11.0.0 — variété, menu podium, index décoré, guilde vivante (C++ natif, sans Godot)
+
+## Nouveautés 11.0.0 (versionCode 110, sauvegarde schéma 12, migration sans perte)
+- **Variété pets** : couche maillée supplémentaire par graine — 6 matériaux
+  (écaille, cristal, fourrure, plume, métal doré, brume), 9 accessoires
+  (nœud bébé, collier gemme, écharpe, épaulière, fleur, halo, médaille,
+  brassard runique, cape), 8 mutations (aile supplémentaire, gemme frontale,
+  cristaux dorsaux, nageoires de joue, double corne, orbe compagnon, anneaux
+  d'aura, barbilles), 6 visages (sourcil, cils, pupille étoile, langue,
+  croc, joue), teinte de palette propre à la graine et rareté ressentie.
+  Toujours uniquement des triangles GL_TRIANGLES clippés : aucun carré.
+  2 000 signatures distinctes prouvées, aperçu comparatif régénérable avec
+  `tools/CreaturePreview.java`.
+- **Menu façon idle-RPG original** : héros et pets sur podium central,
+  ressources en haut, cartes latérales événement/quêtes avec notifications
+  (quêtes prêtes, œufs prêts), village de bâtiments cliquables autour,
+  barre de navigation claire (Menu, Royaume, Inventaire, Index, Œufs,
+  Équipe, Îles, Combat, Guilde). Aucun asset copié.
+- **Index de dingue décoré** : livre de collection, anneaux de progression
+  (vues / possédées / types), étoiles de rareté, indices pour silhouettes
+  (ère, élément, source), tri catalogue/rareté/nom/puissance/ère, filtres
+  et recherche conservés, récompenses de complétion, cartes premium.
+- **Arbre de vie / reproduction** : généalogie persistante (parents,
+  grands-parents, descendants, génération), compatibilité %, traits hérités
+  avec chances, lignée affichée, suggestions de couples, historique des
+  œufs de lignée. Chances des bébés : total exactement 100 %, aperçu =
+  tirage réel.
+- **Archipel supprimé** : remplacé par la **route structurée des 25 îles
+  finies** (chemin serpentant, île actuelle/prochaine/verrouillée, voyage
+  par la route). Déplacement joueur : joystick + toucher destination
+  (marqueur, marche automatique), chemins de pierres, mini-carte (toi,
+  dresseurs simulés, destination), retour menu, bâtiments/NPC interactifs.
+- **Dresseurs simulés vivants** : style, objectif, préférence, deck visible,
+  collection, humeur, présence en ligne, progression % vers le niveau
+  suivant, gains récents, contribution, dialogues, aide/cadeau/défi/trade/
+  enchères, journal d'activité. Toujours annoncés simulés hors ligne.
+- **Guilde visible** : hall dédié, bannière personnalisable (12), membres
+  avec avatar/rôle/niveau/contribution/présence/aide, chat simulé avec
+  réponses, boss, guerre simulée, quêtes coopératives, boutique de guilde,
+  classement des guildes.
+- **Schéma 12** : généalogie, guilde vivante, journal, historique de lignée,
+  destination avatar ; migration depuis schéma 11 et anciennes sauvegardes
+  sans perte, installation par-dessus sans désinstaller.
+- **Preuves** : tests C++ (dont cas 11.0 généalogie/guilde/dresseurs/route/
+  destination/migration), `tools/CreatureMeshTest.java` (2 000 signatures),
+  `tools/verify_layout_11.py`, porte Debug/Release 0 classe manquante,
+  LeafStudio2D intact. Le rendu final reste à valider sur le Samsung de
+  Pierre.
+
 # LeafDragons 10.1.0 — créatures maillées OpenGL, correction graphique définitive (C++ natif, sans Godot)
 
 ## Nouveautés 10.1.0 (versionCode 101, sauvegarde schéma 11 inchangée)
