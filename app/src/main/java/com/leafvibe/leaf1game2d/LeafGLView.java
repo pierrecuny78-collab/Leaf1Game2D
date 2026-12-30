@@ -18,7 +18,7 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * LeafDragons 9.0 — fond OpenGL ES 2.0 opaque DERRIÈRE le Canvas (jamais d'overlay sur l'UI).
+ * LeafDragons 10.0 — créatures et œufs OpenGL ES 2.0 en overlay TRANSPARENT au-dessus du Canvas.
  *
  * <p>Aucune texture, aucun asset : fond, créatures 2.5D en relief, œufs, auras
  * et portails sont entièrement procéduraux (SDF dans les fragment shaders).
@@ -622,9 +622,9 @@ public final class LeafGLView extends GLSurfaceView {
         super(context);
         try {
             setEGLContextClientVersion(2);
-            setEGLConfigChooser(8, 8, 8, 0, 0, 0); // RGB888 opaque, pas de depth/stencil
-            getHolder().setFormat(PixelFormat.OPAQUE);
-            setZOrderOnTop(false); // 9.0 : fond seulement, le Canvas dessine devant
+            setEGLConfigChooser(8, 8, 8, 8, 0, 0); // RGBA8888 : alpha réel, pas de depth/stencil
+            getHolder().setFormat(PixelFormat.TRANSLUCENT);
+            setZOrderOnTop(true); // 10.0 : sprites créatures/œufs devant, fond 100% transparent
             setClickable(false);
             setFocusable(false);
             setFocusableInTouchMode(false);
@@ -821,7 +821,7 @@ public final class LeafGLView extends GLSurfaceView {
                 GLES20.glEnable(GLES20.GL_BLEND);
                 // Sorties prémultipliées dans les shaders.
                 GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
-                GLES20.glClearColor(0.05f, 0.17f, 0.12f, 1f);
+                GLES20.glClearColor(0f, 0f, 0f, 0f); // transparent : aucun carré, aucun voile
 
                 float[] verts = {-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f};
                 ByteBuffer bb = ByteBuffer.allocateDirect(verts.length * 4);
@@ -830,10 +830,10 @@ public final class LeafGLView extends GLSurfaceView {
                 quad.put(verts);
                 quad.position(0);
 
-                bgProgram = buildProgram(VERTEX_SHADER, BACKGROUND_FRAGMENT_SHADER);
+                bgProgram = null; // 10.0 : aucun fond plein écran GL, le Canvas garde les décors
                 spriteProgram = buildProgram(VERTEX_SHADER, FRAGMENT_SHADER);
                 lastFrameMs = SystemClock.uptimeMillis();
-                ready = bgProgram.valid() && spriteProgram.valid();
+                ready = spriteProgram.valid();
                 if (!ready) {
                     Log.w(TAG, "Shaders non liés, fallback Canvas");
                 }
@@ -867,11 +867,8 @@ public final class LeafGLView extends GLSurfaceView {
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
                 if (!ready || quad == null) return;
 
-                int bgMode = s.mode;
-                if (bgMode == 0 && s.hatchProgress >= 0f) bgMode = 4;
-                if (bgMode != 0 && bgProgram.valid()) {
-                    drawBackground(s, bgMode);
-                }
+                // 10.0 : pas de fond GL du tout. Clear alpha 0 + sprites
+                // SDF avec discard alpha faible = ni carré ni voile.
                 if (spriteProgram.valid()) {
                     // Auras et portails d'abord (derrière), puis créatures et œufs.
                     for (Sprite sp : s.sprites) {
@@ -886,26 +883,13 @@ public final class LeafGLView extends GLSurfaceView {
                 // Jamais de crash depuis le thread GL : on efface et on continue.
                 ready = false;
                 try {
-                    GLES20.glClearColor(0.05f, 0.17f, 0.12f, 1f);
+                    GLES20.glClearColor(0f, 0f, 0f, 0f); // transparent : aucun carré, aucun voile
                     GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
                 } catch (Throwable ignored) {
                     // contexte perdu : onSurfaceCreated reconstruira
                 }
                 Log.w(TAG, "onDrawFrame en échec, fallback Canvas", t);
             }
-        }
-
-        private void drawBackground(State s, int mode) {
-            GlProgram p = bgProgram;
-            GLES20.glUseProgram(p.id);
-            GLES20.glUniform2f(p.uCenter, 0f, 0f);
-            GLES20.glUniform2f(p.uHalfSize, 1f, 1f);
-            GLES20.glUniform1f(p.uTime, animTime);
-            GLES20.glUniform1f(p.uMode, mode);
-            GLES20.glUniform1f(p.uQuality, s.quality);
-            GLES20.glUniform1f(p.uCalm, s.calm ? 1f : 0f);
-            GLES20.glUniform1f(p.uAspect, (float) surfaceW / (float) surfaceH);
-            drawQuad(p);
         }
 
         private void drawHatch(State s) {

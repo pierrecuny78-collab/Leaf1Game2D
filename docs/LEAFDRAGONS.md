@@ -1,4 +1,50 @@
-# LeafDragons 9.0.0 — menu, royaume isométrique, affichage corrigé (C++ natif, sans Godot)
+# LeafDragons 10.0.0 — village-menu, 25 îles libres, créatures OpenGL (C++ natif, sans Godot)
+
+## Nouveautés 10.0.0 (versionCode 100, sauvegarde schéma 11, migration sans perte)
+- **25 îles finies** : catalogue fixe 0-24, progression séquentielle, niveau
+  requis, coût en gemmes gagnables, thème/dimensions/bonus propres, archipel
+  borné à 25 nœuds. Anciennes îles au-delà de 25 : placements conservés sur la
+  dernière île, rien perdu.
+- **Placement libre sans quadrillage** : habitats/bâtiments/décors en
+  coordonnées libres fx/fy 0..1000, collision douce par distance, rotation,
+  ranger/vendre protégés. Migration grille x/y -> fx/fy automatique, anciens
+  payloads x/y toujours acceptés.
+- **Créatures et œufs OpenGL ES** : overlay transparent (RGBA, clear alpha 0,
+  discard alpha faible, aucun fond plein écran), une seule source visible par
+  créature/œuf, Canvas garde décors/cartes/texte. Si OpenGL n'est pas prêt ou
+  échoue : repli Canvas complet et jouable, jamais les deux à la fois.
+- **2 000 créatures, arbre visible pour chacune** : 5 stades petit -> jeune ->
+  adulte -> ancien majestueux -> transcendant (échelle, style, classe, rareté,
+  % de chance), 6 branches avec cible/style/classe/rareté et résultats
+  succès/partiel/instable/reste somme 100 %, pitié et garantie après 5 échecs,
+  créature jamais perdue. Graine visuelle unique par espèce.
+- **40 œufs** : ères, îles, éléments, décors, événements (jour/semaine/saison/
+  festival/nuit), exclusifs (donjon/guilde/tournoi), secret du Cœur Leaf.
+  Chacun avec catégorie et fond de décor propre, chances exactes somme 100 %,
+  pitié épique+ 30e / légendaire-secret 100e, shiny/géant, x1/x3/x10.
+- **Trade actualisable et recherchable** : bouton Actualiser (nouveaux
+  dresseurs simulés), recherche par mot/élément/rareté, tri par valeur/niveau,
+  offres cohérentes avec le niveau du joueur, double acceptation + compte à
+  rebours + confirmation, favoris/compagnons/verrouillés/équipés protégés.
+  Bots, marché, guilde et classements restent simulés hors ligne.
+- **Main menu village** : bâtiments cliquables étiquetés (boutique équipements,
+  arène, tour de défense, forge, ferme, portail d'œufs, bibliothèque, marché
+  d'échanges, guilde, donjon, habitats, élevage, port des 25 îles, atelier
+  deck), HUD minimal, Retour/Menu/Repasser conservés.
+- **Mécaniques inspirées des jeux de Pierre (269 h), originales, aucun asset
+  ni nom copié** : héros idle/campagne (Heroes Wars, Idle Heroes, Tap Heroes),
+  deck de cartes (Black Deck, Phobies), city builder libre (Elvenar, Monster
+  Legends), ferme/merge (Idle PokePet Farm, DragonSky), arène en lignes
+  (Clash Royale, Summoners War), invocation/portail (Summoners Era, Magic
+  Rush), tower defense (Castle Clash, Arcane Arena, The Tower), survie/post-apo
+  et pixel RPG (Days After, Rune Sands, Soul Knight), collection/évolutions
+  (Coromon, Mutants, Dragon Village), trade/guilde simulés (Adopt Me),
+  œufs événement/exclusifs (Bubble Gum Simulator). Tout est accessible depuis
+  les bâtiments du village, sans écran inutile.
+- Aucun achat réel, aucune publicité, aucune lootbox payante : monnaies
+  gagnables en jeu. LeafStudio2D intact. Installation par-dessus sans
+  désinstaller (même certificat) pour garder la sauvegarde.
+
 
 ## Nouveautés 9.0.0 (versionCode 90, sauvegarde schéma 10 inchangée)
 - **Correction affichage (retour Samsung 30 déc.)** : cause des superpositions
