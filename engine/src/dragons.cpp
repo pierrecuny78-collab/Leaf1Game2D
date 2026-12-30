@@ -436,7 +436,7 @@ struct Island { int id=0, theme=2, level=1; std::string name; std::vector<Placem
 struct Expedition { int dragon_id = -1; int64_t ends_at = 0; int kind = 0; };
 
 struct Game {
-  int schema = 12;
+  int schema = 13;
   std::string profile = "Royaume";
   int64_t gold = 1500, food = 300, gems = 25;
   int player_level = 1, player_xp = 0;
@@ -459,7 +459,7 @@ struct Game {
   bool tutorial_done = false, migrated_old = false;
   uint64_t rng_state = 88172645463325252ULL;
   int next_id = 1;
-  int schema_v2 = 12;
+  int schema_v2 = 13;
   int64_t orbs = 5;
   int universal_fragments = 0;
   std::array<int,10> element_fragments{};
@@ -527,6 +527,17 @@ struct Game {
   int guild_banner=0; std::vector<std::string> guild_chat, guild_quests_claimed;
   std::vector<std::string> trainer_journal, breed_history;
   double avatar_tx=-1, avatar_ty=-1;
+  // LeafDragons 12.0 (schéma 13) : stratégie, chantiers, simulations.
+  std::map<std::string,int64_t> construction_finish;
+  std::map<std::string,std::string> layouts;
+  std::array<int,6> formation_dragons{{-1,-1,-1,-1,-1,-1}};
+  std::array<std::string,6> formation_roles{{"Tank","Dégâts","Dégâts","Soin","Contrôle","Invocation"}};
+  std::map<std::string,int> skill_levels;
+  std::string ai_mode="Équilibrée";
+  int64_t sim_day=0; std::vector<std::string> sim_journal, battle_replay;
+  std::map<std::string,int> market_prices;
+  int defense_tests=0, defense_test_wins=0;
+  std::string season_choice="Équilibre";
 };
 
 Game g;
@@ -614,6 +625,139 @@ int kingdom_power(){
   p+=g.hero_level*8+g.hero_talent*12+g.hero_equipment*10+g.hero_rune*10+g.museum_level*5;
   for(int e=0;e<10;++e) if(g.tower_dragon[e]>=0) p+=15+g.tower_level[e]*3;
   return p;
+}
+
+// ---- LeafDragons 12.0 : paliers visuels, stratégie, simulations ----
+int dragon_power(const Dragon& d);
+int bot_level(const BotInfo& b,int64_t now);
+void journal_push(const std::string& line);
+int building_tier(int level){ return level<=0?0:level<3?1:level<6?2:level<10?3:level<15?4:5; }
+const char* building_tier_name(int level){
+  static const char* n[]={"Terrain","Bois","Pierre","Marbre coloré","Cristal royal","Légende dorée"};
+  return n[building_tier(level)];
+}
+int construction_seconds(int level){ return 30+std::min(3600,level*level*20+level*45); }
+int worker_count(){ return std::clamp(2+kingdom_level("hotel_ville")/5,2,5); }
+void complete_constructions(int64_t now){
+  for(auto it=g.construction_finish.begin();it!=g.construction_finish.end();){
+    if(it->second<=now){ g.kingdom_levels[it->first]=kingdom_level(it->first)+1;
+      it=g.construction_finish.erase(it); }
+    else ++it;
+  }
+}
+struct SkillInfo{const char* id;const char* name;const char* kind;const char* desc;int base_cost;};
+constexpr std::array<SkillInfo,12> kSkills12={{
+ {"mur_vivant","Mur vivant","Tank passif","Réduit les dégâts reçus par la première ligne.",400},
+ {"charge_braise","Charge de braise","Actif dégâts","Frappe ciblée, recharge courte.",500},
+ {"pluie_soin","Pluie de soin","Actif soin","Soigne l'allié le plus faible.",500},
+ {"voile_brume","Voile de brume","Contrôle","Ralentit et aveugle les attaquants.",650},
+ {"appel_familier","Appel du familier","Invocation","Invoque un familier élémentaire temporaire.",800},
+ {"rune_foudre","Rune de foudre","Rune","Critiques et vitesse de l'équipe.",700},
+ {"crete_gardien","Crête du gardien","Crête","Bouclier de début de combat.",700},
+ {"artefact_soleil","Artefact solaire","Artefact","Énergie de départ supplémentaire.",900},
+ {"talent_chasseur","Talent chasseur","Talent","Dégâts contre boss et donjons.",600},
+ {"synergie_faction","Synergie de faction","Faction","Bonus si trois rôles différents sont présents.",750},
+ {"monture_vent","Monture de vent","Monture","Déplacement et esquive en exploration.",650},
+ {"transcendance","Transcendance Leaf","Transcendance","Aura, titres et puissance des pets anciens.",1500}}};
+int skill_level12(const std::string& id){ auto it=g.skill_levels.find(id); return it==g.skill_levels.end()?0:it->second; }
+int64_t skill_cost12(const SkillInfo& sk,int level){
+  return int64_t(std::min(50000000.0,sk.base_cost*std::pow(1.55,level)*(1.0+level*0.12)));
+}
+int formation_power12(){
+  int power=kingdom_power(); std::vector<int> elements; std::vector<std::string> roles;
+  for(int i=0;i<6;++i){ Dragon* d=find_dragon(g.formation_dragons[i]); if(!d) continue;
+    power+=dragon_power(*d)/3; const Species* sp=find_species(d->species);
+    if(sp&&std::find(elements.begin(),elements.end(),sp->element)==elements.end())elements.push_back(sp->element);
+    if(std::find(roles.begin(),roles.end(),g.formation_roles[i])==roles.end())roles.push_back(g.formation_roles[i]);
+  }
+  power+=int(elements.size())*45+int(roles.size())*60;
+  for(auto& sk:kSkills12)power+=skill_level12(sk.id)*28;
+  return power;
+}
+json strategy12_json(int64_t now){
+  json buildings=json::array();
+  for(auto& b:kKingdomBuildings){int lvl=kingdom_level(b.id);int tier=building_tier(lvl);
+    int64_t finish=g.construction_finish.count(b.id)?g.construction_finish.at(b.id):0;
+    buildings.push_back({{"id",b.id},{"name",b.name},{"desc",b.desc},{"level",lvl},
+      {"tier",tier},{"tier_name",building_tier_name(lvl)},
+      {"next_tier_name",building_tier_name(lvl+1)},
+      {"visual_scale_pct",82+tier*17},{"visual_height_pct",80+tier*34},
+      {"next_visual_scale_pct",82+building_tier(lvl+1)*17},
+      {"cost",kingdom_upgrade_cost(b,lvl)},{"build_seconds",construction_seconds(lvl)},
+      {"building",finish>now},{"ready_in",std::max<int64_t>(0,finish-now)},
+      {"speedup_gems",finish>now?std::max(1,int((finish-now+299)/300)):0},
+      {"production",lvl*b.power},{"defense",lvl*(b.power+4)},{"range",2+tier},
+      {"damage",lvl*b.power*2},{"storage",1000+lvl*lvl*250}});}
+  json formation=json::array();
+  static const char* pos[]={"Avant gauche","Avant centre","Avant droite","Arrière gauche","Arrière centre","Arrière droite"};
+  for(int i=0;i<6;++i){Dragon* d=find_dragon(g.formation_dragons[i]);
+    formation.push_back({{"slot",i},{"position",pos[i]},{"role",g.formation_roles[i]},
+      {"dragon_id",g.formation_dragons[i]},{"dragon_name",d?d->name:"— vide —"},
+      {"species",d?d->species:""},{"power",d?dragon_power(*d):0}});}
+  json skills=json::array();
+  for(auto& sk:kSkills12){int lvl=skill_level12(sk.id);
+    skills.push_back({{"id",sk.id},{"name",sk.name},{"kind",sk.kind},{"desc",sk.desc},
+      {"level",lvl},{"cost",skill_cost12(sk,lvl)},{"energy",2+(lvl>5?1:0)},
+      {"cooldown",std::max(1,5-lvl/4)},{"effect_pct",lvl*4}});}
+  json layouts=json::array();
+  for(auto& kv:g.layouts)layouts.push_back({{"name",kv.first},{"saved",true}});
+  json recommendations=json::array();
+  bool has_tank=false,has_heal=false;
+  for(auto& r:g.formation_roles){has_tank=has_tank||r=="Tank";has_heal=has_heal||r=="Soin";}
+  if(!has_tank)recommendations.push_back("Ajoute un Tank en première ligne pour protéger tes dégâts.");
+  if(!has_heal)recommendations.push_back("Un rôle Soin rend les vagues et boss beaucoup plus stables.");
+  if(g.construction_finish.empty())recommendations.push_back("Un ouvrier est libre : lance un chantier de bâtiment.");
+  recommendations.push_back("Mélange éléments et rôles : chaque diversité ajoute de la puissance de synergie.");
+  return {{"buildings",buildings},{"workers",worker_count()},
+    {"workers_busy",int(g.construction_finish.size())},{"formation",formation},
+    {"formation_power",formation_power12()},{"skills",skills},{"layouts",layouts},
+    {"ai_mode",g.ai_mode},{"recommendations",recommendations},
+    {"defense_tests",g.defense_tests},{"defense_test_wins",g.defense_test_wins},
+    {"battle_replay",g.battle_replay},
+    {"mechanics",json::array({"habitats/reproduction/œufs/index/deck","factions idle","runes/crêtes/artefacts",
+      "tours/cartes de stratégie","ville de production","titans/héros","trade d'âge de pets",
+      "œufs pity","types/évolutions","guildes/événements/saisons","expéditions/forge/enchantement",
+      "fusion/éveil/transcendance","reliques/familiers/montures/skins/maison/déco"})}};
+}
+json simulation12_json(int64_t now){
+  int64_t day=now/86400+g.sim_day;
+  static const char* seasons[]={"Printemps Leaf","Été de braise","Automne doré","Hiver de givre"};
+  static const char* weathers[]={"Clair","Pluie douce","Neige légère","Vent de migration","Aurore","Brume dorée"};
+  static const char* migrations[]={"Dragons nature vers la forêt","Pets eau vers le lac miroir",
+    "Wyvernes feu vers le volcan","Licornes lumière vers la capitale","Krakens vers le port des marées"};
+  json prices=json::array();
+  static const char* goods[]={"Or","Nourriture","Fragments","Minerai astral","Cartes","Reliques"};
+  for(int i=0;i<6;++i){int base=100+i*35;int drift=int(hash64(uint64_t(day*97+i*131))%41)-20;
+    int stored=g.market_prices.count(goods[i])?g.market_prices.at(goods[i]):0;
+    prices.push_back({{"name",goods[i]},{"index",std::clamp(base+drift+stored,45,240)},
+      {"trend",drift+stored>4?"hausse":drift+stored<-4?"baisse":"stable"}});}
+  json kingdoms=json::array();
+  for(size_t i=0;i<bot_catalog().size()&&i<8;++i){auto& b=bot_catalog()[i];int lv=bot_level(b,now);
+    kingdoms.push_back({{"name",std::string("Royaume de ")+b.name},{"owner",b.name},
+      {"simulated",true},{"level",lv},{"power",kingdom_power()/3+lv*80+int(hash64(uint64_t(day*31+i*17))%240)},
+      {"activity",i%4==0?"Améliore ses murs":i%4==1?"Prépare un raid":i%4==2?"Commerce au marché":"Aide sa guilde"}});}
+  return {{"simulated",true},{"day",day},{"season",seasons[(day/30)%4]},
+    {"weather",weathers[day%6]},{"migration",migrations[day%5]},
+    {"season_choice",g.season_choice},{"market",prices},{"kingdoms",kingdoms},
+    {"journal",g.sim_journal},
+    {"note","Dresseurs, guildes, royaumes, marché et enchères simulés hors ligne : aucun faux multijoueur."}};
+}
+void simulation_advance12(int days,int64_t now){
+  days=std::clamp(days,1,30); g.sim_day+=days;
+  static const char* events[]={"Le marché a bougé, les dresseurs simulés ont échangé des pets.",
+    "Une guilde simulée a repoussé son boss et décoré son hall.",
+    "Migration de créatures : de nouveaux visiteurs près des habitats.",
+    "Les royaumes voisins ont amélioré murs et tours.",
+    "Saison et météo ont changé les prix et les rencontres."};
+  for(int i=0;i<std::min(days,5);++i){
+    std::string line=fmt::format("Jour simulé +{} : {}",g.sim_day,events[(g.sim_day+i)%5]);
+    g.sim_journal.push_back(line);
+  }
+  if(g.sim_journal.size()>30)g.sim_journal.erase(g.sim_journal.begin(),g.sim_journal.end()-30);
+  for(auto& kv:g.market_prices)kv.second=std::clamp(kv.second+int(hash64(uint64_t(g.sim_day*71+kv.first.size()))%9)-4,-30,30);
+  int gold=days*(120+g.player_level*12); g.gold+=gold; g.food+=days*45;
+  journal_push(fmt::format("Simulation du monde avancée de {} jour(s) : +{} or de commerce simulé",days,gold));
+  (void)now;
 }
 int era_required_level(int era){ return 1+era*3; }
 int64_t era_unlock_cost(int era){ return era<=0?0:600LL*era*era; }
@@ -1024,6 +1168,7 @@ void new_game(int64_t now) {
 // Offline / elapsed production, capped at 8 hours.
 void tick(int64_t now) {
   if (!g_started) new_game(now);
+  complete_constructions(now);
   if (g.last_seen == 0) g.last_seen = now;
   int64_t elapsed = std::clamp<int64_t>(now - g.last_seen, 0, 8 * 3600);
   if (elapsed >= 60) {
@@ -1324,7 +1469,7 @@ json save_json() {
   j["migrated_old"] = g.migrated_old;
   j["rng_state"] = g.rng_state;
   j["next_id"] = g.next_id;
-  j["schema"]=12; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
+  j["schema"]=13; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
   j["element_fragments"]=g.element_fragments; j["species_fragments"]=g.species_fragments;
   j["decor_inventory"]=g.decor_inventory; j["current_island"]=g.current_island;
   j["avatar"]={{"x",g.avatar_x},{"y",g.avatar_y},{"steps",g.explore_steps}};
@@ -1380,6 +1525,12 @@ json save_json() {
   j["guild_live"]={{"banner",g.guild_banner},{"chat",g.guild_chat},{"quests_claimed",g.guild_quests_claimed}};
   j["trainer_journal"]=g.trainer_journal; j["breed_history"]=g.breed_history;
   j["avatar_target"]={{"x",g.avatar_tx},{"y",g.avatar_ty}};
+  j["strategy12"]={{"construction_finish",g.construction_finish},{"layouts",g.layouts},
+    {"formation_dragons",g.formation_dragons},{"formation_roles",g.formation_roles},
+    {"skill_levels",g.skill_levels},{"ai_mode",g.ai_mode},{"sim_day",g.sim_day},
+    {"sim_journal",g.sim_journal},{"battle_replay",g.battle_replay},
+    {"market_prices",g.market_prices},{"defense_tests",g.defense_tests},
+    {"defense_test_wins",g.defense_test_wins},{"season_choice",g.season_choice}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -1484,7 +1635,7 @@ bool load_json(const json& j) {
     ng.rng_state = j.value("rng_state", uint64_t(88172645463325252ULL));
     if (ng.rng_state == 0) ng.rng_state = 88172645463325252ULL;
     ng.next_id = j.value("next_id", 1);
-    ng.schema=12; ng.schema_v2=12; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
+    ng.schema=13; ng.schema_v2=13; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
     auto ef=j.value("element_fragments",json::array()); for(size_t i=0;i<std::min<size_t>(ef.size(),10);++i) ng.element_fragments[i]=ef[i].get<int>();
     ng.species_fragments=j.value("species_fragments",std::map<std::string,int>{});
     ng.decor_inventory=j.value("decor_inventory",std::map<std::string,int>{});
@@ -1616,6 +1767,23 @@ bool load_json(const json& j) {
     if(ng.breed_history.size()>40) ng.breed_history.erase(ng.breed_history.begin(),ng.breed_history.end()-40);
     { auto at=j.value("avatar_target",json::object());
       ng.avatar_tx=at.value("x",-1.0); ng.avatar_ty=at.value("y",-1.0); }
+    { auto st=j.value("strategy12",json::object());
+      ng.construction_finish=st.value("construction_finish",std::map<std::string,int64_t>{});
+      ng.layouts=st.value("layouts",std::map<std::string,std::string>{});
+      auto fd=st.value("formation_dragons",json::array());
+      for(size_t i=0;i<std::min<size_t>(fd.size(),6);++i)ng.formation_dragons[i]=fd[i].get<int>();
+      auto fr=st.value("formation_roles",json::array());
+      for(size_t i=0;i<std::min<size_t>(fr.size(),6);++i)ng.formation_roles[i]=fr[i].get<std::string>();
+      ng.skill_levels=st.value("skill_levels",std::map<std::string,int>{});
+      for(auto& kv:ng.skill_levels)kv.second=std::clamp(kv.second,0,999);
+      ng.ai_mode=st.value("ai_mode",std::string("Équilibrée"));
+      ng.sim_day=std::max<int64_t>(0,st.value("sim_day",int64_t(0)));
+      ng.sim_journal=st.value("sim_journal",std::vector<std::string>{});
+      ng.battle_replay=st.value("battle_replay",std::vector<std::string>{});
+      ng.market_prices=st.value("market_prices",std::map<std::string,int>{});
+      ng.defense_tests=std::max(0,st.value("defense_tests",0));
+      ng.defense_test_wins=std::max(0,st.value("defense_test_wins",0));
+      ng.season_choice=st.value("season_choice",std::string("Équilibre")); }
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
     if(ng.visited_nodes.empty()) ng.visited_nodes.push_back("0,0");
@@ -1624,6 +1792,8 @@ bool load_json(const json& j) {
     if (ng.dragons.empty() && ng.eggs.empty()) return false;
     g = ng;
     sanitize_deck();
+    { bool empty=true; for(int id:g.formation_dragons)empty=empty&&id<0;
+      if(empty){auto deck=deck_dragons(); for(size_t i=0;i<std::min<size_t>(6,deck.size());++i)g.formation_dragons[i]=deck[i]->id;} }
     if(deck_dragons().empty()&&!g.dragons.empty()) auto_deck(); // migration 9 -> 10 : deck initial sans perte
     ensure_islands();
     for(auto& d:g.dragons) discover_species(d.species);
@@ -2139,9 +2309,11 @@ json snapshot(int64_t now, bool full=false) {
                    {"dungeons",16},{"archetypes",1000},{"creature_kinds",50},{"eras",8},
                    {"kingdom_buildings",10},{"rival_kingdoms",int(bot_catalog().size())},{"decor_types",int(decor_catalog().size())},{"events",int(event_catalog().size())},
                    {"bots",int(bot_catalog().size())},{"interiors",int(decor_catalog().size())+16},
-                   {"route_islands",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","11.0.0"},{"egg_types",40},{"islands_total",25},{"placement","libre sans quadrillage"},{"creature_renderer","OpenGL maillage triangule"},{"deck_slots",6},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
+                   {"route_islands",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","12.0.0"},{"egg_types",40},{"islands_total",25},{"placement","libre sans quadrillage"},{"creature_renderer","OpenGL maillage triangule"},{"deck_slots",6},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
                    {"body_plans",16},{"mesh_materials",6},{"mesh_accessories",9},{"mesh_mutations",8},{"mesh_face_variants",6},{"families",500},{"variants",4},{"themed_islands",8},{"guardian_towers",10},
-                   {"world_zones",12},{"structure_types",52},{"orientation","landscape"}};
+                   {"world_zones",12},{"structure_types",52},{"orientation","landscape"},
+                   {"renderer","OpenGL ES vraie 3D low-poly"},{"building_tiers",6},
+                   {"strategy_skills",12},{"formation_slots",6},{"simulated_kingdoms",int(bot_catalog().size())}};
   s["orbs"]=g.orbs;
   s["fragments"]={{"universal",g.universal_fragments},{"elements",g.element_fragments},{"species",g.species_fragments}};
   s["decor_inventory"]=g.decor_inventory;
@@ -2478,7 +2650,10 @@ json snapshot(int64_t now, bool full=false) {
   for(auto& b:kKingdomBuildings){ int lvl=kingdom_level(b.id);
     s["kingdom"]["buildings"].push_back({{"id",b.id},{"name",b.name},{"desc",b.desc},{"level",lvl},
       {"cost",kingdom_upgrade_cost(b,lvl)},{"power",lvl*b.power},{"next_power",b.power},
-      {"era_skin",era_names()[g.current_era]},{"unbounded",true}}); }
+      {"era_skin",era_names()[g.current_era]},{"unbounded",true},
+      {"tier",building_tier(lvl)},{"tier_name",building_tier_name(lvl)},
+      {"visual_scale_pct",82+building_tier(lvl)*17},
+      {"visual_height_pct",80+building_tier(lvl)*34}}); }
   s["rival_kingdoms"]=json::array();
   for(size_t i=0;i<bot_catalog().size();++i){ auto& b=bot_catalog()[i]; int lv=bot_level(b,now);
     int era=int((i+lv)%8); int defense=180+lv*55+int(i%7)*35+(g.bot_xp.count(b.id)?g.bot_xp.at(b.id)/4:0);
@@ -2501,6 +2676,8 @@ json snapshot(int64_t now, bool full=false) {
         {"silhouette",a.silhouette},{"signature",a.signature},{"favorite",a.favorite},
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
+  s["strategy12"]=strategy12_json(now);
+  s["simulation12"]=simulation12_json(now);
   s["trade_board"]=trade_board_json(now); s["village_buildings"]=village_buildings_json();
   s["deck"]=deck_json(); s["egg_shop"]=egg_shop_json(now); s["index_progress"]=index_progress_json();
   s["breed_preview"]=breed_preview_json(g.breed_preview_a,g.breed_preview_b);
@@ -4092,17 +4269,118 @@ std::string handle_command(const std::string& command_json) {
       int gold=total*350; g.gold+=gold; gain_player_xp(total*20);
       return respond(true,fmt::format("{} artefact(s) exposés au musée : +{} or, musée niveau {}",total,gold,g.museum_level),now).dump();
     }
-    if(op=="kingdom_upgrade"){
+    if(op=="strategy_formation"){
+      int slot=std::clamp(cmd.value("slot",0),0,5);
+      if(cmd.contains("role")){
+        static const char* roles[]={"Tank","Dégâts","Soin","Contrôle","Invocation","Vitesse"};
+        std::string role=cmd.value("role",std::string("Tank")); bool valid=false;
+        for(auto* r:roles)valid=valid||role==r;
+        if(!valid)return respond(false,"Rôle de formation inconnu",now).dump();
+        g.formation_roles[slot]=role;
+        return respond(true,fmt::format("Position {} : rôle {}",slot+1,role),now).dump();
+      }
+      // Cycle vers le prochain dragon non déjà placé (bouton UI simple).
+      std::vector<int> ids; for(auto& d:g.dragons)ids.push_back(d.id);
+      if(ids.empty())return respond(false,"Aucun dragon à placer",now).dump();
+      int current=g.formation_dragons[slot]; size_t start=0;
+      for(size_t i=0;i<ids.size();++i)if(ids[i]==current)start=i+1;
+      for(size_t k=0;k<ids.size();++k){int id=ids[(start+k)%ids.size()];bool used=false;
+        for(int i=0;i<6;++i)if(i!=slot&&g.formation_dragons[i]==id)used=true;
+        if(!used){g.formation_dragons[slot]=id;Dragon* d=find_dragon(id);
+          return respond(true,fmt::format("{} placé en position {} ({})",d?d->name:"Dragon",slot+1,g.formation_roles[slot]),now).dump();}}
+      return respond(false,"Tous tes dragons sont déjà en formation",now).dump();
+    }
+    if(op=="strategy_ai"){
+      static const char* modes[]={"Équilibrée","Agressive","Défensive","Soin d'abord","Contrôle"};
+      int idx=0; for(int i=0;i<5;++i)if(g.ai_mode==modes[i])idx=i;
+      g.ai_mode=modes[(idx+1)%5];
+      return respond(true,"IA de combat réglée : "+g.ai_mode,now).dump();
+    }
+    if(op=="skill_upgrade"){
+      std::string id=cmd.value("id",std::string("mur_vivant")); const SkillInfo* found=nullptr;
+      for(auto& sk:kSkills12)if(id==sk.id)found=&sk;
+      if(!found)return respond(false,"Compétence inconnue",now).dump();
+      int lvl=skill_level12(id); if(lvl>=999)return respond(false,"Compétence au maximum pratique",now).dump();
+      int64_t cost=skill_cost12(*found,lvl);
+      if(g.gold<cost)return respond(false,fmt::format("Il faut {} or pour {} niveau {}",cost,found->name,lvl+1),now).dump();
+      g.gold-=cost; g.skill_levels[id]=lvl+1; gain_player_xp(18+lvl);
+      return respond(true,fmt::format("{} niveau {} • effet +{}% • puissance formation {}",found->name,lvl+1,(lvl+1)*4,formation_power12()),now).dump();
+    }
+    if(op=="layout_save"||op=="layout_load"){
+      std::string name=cmd.value("name",std::string("Défense"));
+      if(name!="Défense"&&name!="Attaque"&&name!="Beauté")
+        return respond(false,"Layout inconnu : Défense, Attaque ou Beauté",now).dump();
+      Island* isl=find_island(g.current_island); if(!isl)return respond(false,"Île introuvable",now).dump();
+      if(op=="layout_save"){
+        json arr=json::array();
+        for(auto& pl:isl->placements)arr.push_back({{"uid",pl.uid},{"fx",placement_fx(pl)},{"fy",placement_fy(pl)},{"rot",pl.rot}});
+        g.layouts[name]=arr.dump();
+        return respond(true,fmt::format("Layout {} sauvegardé ({} éléments, île {})",name,int(isl->placements.size()),isl->name),now).dump();
+      }
+      auto it=g.layouts.find(name);
+      if(it==g.layouts.end())return respond(false,"Aucun layout "+name+" sauvegardé",now).dump();
+      try{auto arr=json::parse(it->second);int moved=0;
+        for(auto& pj:arr)for(auto& pl:isl->placements)if(pl.uid==pj.value("uid",-1)){
+          pl.fx=pj.value("fx",placement_fx(pl));pl.fy=pj.value("fy",placement_fy(pl));
+          pl.rot=std::clamp(pj.value("rot",0),0,3);normalize_placement_free(pl);moved++;}
+        return respond(true,fmt::format("Layout {} appliqué : {} éléments replacés",name,moved),now).dump();
+      }catch(...){return respond(false,"Layout illisible, rien n'a été déplacé",now).dump();}
+    }
+    if(op=="defense_test"){
+      int wave=1+g.defense_tests%10;
+      int enemy=420+wave*260+g.player_level*35;
+      int mine=formation_power12()+kingdom_power();
+      bool won=mine>=enemy; g.defense_tests++; if(won)g.defense_test_wins++;
+      std::string line=fmt::format("Test défense vague {} : ta puissance {} contre {} — {}",
+          wave,mine,enemy,won?"victoire, portes et tours ont tenu":"défaite simulée, rien n'est détruit");
+      g.battle_replay.push_back(line);
+      if(g.battle_replay.size()>20)g.battle_replay.erase(g.battle_replay.begin(),g.battle_replay.end()-20);
+      if(won){int gold=300+wave*90;g.gold+=gold;gain_player_xp(25);
+        return respond(true,line+fmt::format(" • +{} or",gold),now).dump();}
+      return respond(true,line+" • renforce murs, tours, Tank et Soin",now).dump();
+    }
+    if(op=="simulation_advance"){
+      int days=std::clamp(cmd.value("days",1),1,30);
+      simulation_advance12(days,now);
+      auto sim=simulation12_json(now);
+      return respond(true,fmt::format("Monde simulé avancé de {} jour(s) : {}, {}, {}",
+          days,sim.value("season",std::string("")),sim.value("weather",std::string("")),
+          sim.value("migration",std::string(""))),now).dump();
+    }
+    if(op=="season_choice"){
+      static const char* choices[]={"Équilibre","Production","Combat","Collection","Commerce"};
+      int idx=0;for(int i=0;i<5;++i)if(g.season_choice==choices[i])idx=i;
+      g.season_choice=choices[(idx+1)%5];
+      return respond(true,"Priorité de saison : "+g.season_choice+" (les simulations s'y adaptent)",now).dump();
+    }
+    if(op=="building_speedup"){
+      std::string id=cmd.value("id",std::string("murs"));
+      auto it=g.construction_finish.find(id);
+      if(it==g.construction_finish.end())return respond(false,"Aucun chantier en cours sur ce bâtiment",now).dump();
+      int gems=std::max(1,int((it->second-now+299)/300));
+      if(g.gems<gems)return respond(false,fmt::format("Il faut {} gemmes gagnées en jeu pour finir tout de suite",gems),now).dump();
+      g.gems-=gems; it->second=now; complete_constructions(now);
+      return respond(true,fmt::format("Chantier terminé avec {} gemme(s) : bâtiment niveau {} ({})",
+          gems,kingdom_level(id),building_tier_name(kingdom_level(id))),now).dump();
+    }
+    if(op=="kingdom_upgrade"||op=="building_start_upgrade"){
       std::string id=cmd.value("id",std::string("murs")); const KingdomBuildingInfo* found=nullptr;
       for(auto& b:kKingdomBuildings) if(id==b.id) found=&b;
       if(!found) return respond(false,"Bâtiment du royaume inconnu",now).dump();
+      if(g.construction_finish.count(id))
+        return respond(false,fmt::format("{} est déjà en chantier ({} s restantes)",found->name,
+            std::max<int64_t>(0,g.construction_finish.at(id)-now)),now).dump();
+      if(int(g.construction_finish.size())>=worker_count())
+        return respond(false,fmt::format("Tous tes {} ouvriers sont occupés : attends ou accélère un chantier",worker_count()),now).dump();
       int lvl=kingdom_level(id);
       if(id!="hotel_ville"&&lvl>=kingdom_level("hotel_ville")+5)
         return respond(false,"Améliore d'abord l'Hôtel de ville Leaf pour continuer ce bâtiment",now).dump();
       int64_t cost=kingdom_upgrade_cost(*found,lvl);
       if(g.gold<cost) return respond(false,fmt::format("Il faut {} or pour {} niveau {}",cost,found->name,lvl+1),now).dump();
-      g.gold-=cost; g.kingdom_levels[id]=lvl+1; gain_player_xp(20+lvl);
-      return respond(true,fmt::format("{} niveau {} • puissance du royaume {}",found->name,lvl+1,kingdom_power()),now).dump();
+      g.gold-=cost; int secs=construction_seconds(lvl);
+      g.construction_finish[id]=now+secs; gain_player_xp(20+lvl);
+      return respond(true,fmt::format("Chantier lancé : {} niveau {} dans {} s • palier {} → {} (plus grand, couleurs et toit changent)",
+          found->name,lvl+1,secs,building_tier_name(lvl),building_tier_name(lvl+1)),now).dump();
     }
     if(op=="hero_upgrade"){
       std::string kind=cmd.value("kind",std::string("level"));

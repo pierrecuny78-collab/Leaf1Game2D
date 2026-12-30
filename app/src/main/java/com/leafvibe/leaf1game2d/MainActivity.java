@@ -82,10 +82,11 @@ public class MainActivity extends Activity {
             SCR_INTERIOR = 11, SCR_TITLES = 12, SCR_EVOLUTION = 13,
             SCR_SHOP = 14, SCR_CUSTOMIZE = 15, SCR_THEMED = 16, SCR_TOWERS = 17,
             SCR_STRUCTURES = 18, SCR_TRADE = 19, SCR_EVO_INDEX = 20, SCR_AGES = 21,
-            SCR_INVENTORY = 22, SCR_EGGS = 23, SCR_TEAM = 24, SCR_MENU = 25, SCR_GUILD = 26; // 11.0 hall de guilde
-    private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🎒 Inventaire", "📖 Index",
+            SCR_INVENTORY = 22, SCR_EGGS = 23, SCR_TEAM = 24, SCR_MENU = 25, SCR_GUILD = 26,
+            SCR_WORLD3D = 27, SCR_STRATEGY = 28; // 12.0 vraie 3D + stratégie
+    private static final String[] NAV = {"☰ Menu", "🏰 Royaume 3D", "🎒 Inventaire", "📖 Index",
             "🥚 Œufs", "🃏 Équipe", "🏝️ Îles", "⚔️ Combat", "🛡️ Guilde"};
-    private static final int[] NAV_SCREENS = {SCR_MENU, SCR_KINGDOM, SCR_INVENTORY, SCR_INDEX,
+    private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_INVENTORY, SCR_INDEX,
             SCR_EGGS, SCR_TEAM, SCR_ISLANDS, SCR_BATTLE, SCR_GUILD};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
             "tour", "nid", "portail_decor", "cristal", "ruine", "phare"};
@@ -140,6 +141,11 @@ public class MainActivity extends Activity {
     private int profileSlot = 1;
     private GameView view;
     private LeafGLView glView;
+    private World3DView world3DView;
+    private int world3dIsland = -999;
+    private boolean world3dMoveMode = false;
+    private long world3dLastSync = 0;
+    private int strategyTab = 0;
     private long hatchAnimStart = 0;
     private String selectedEggId = "oeuf_era_0";
     private int invRarity = -1, invElement = -1, invSort = 0, invPage = 0;
@@ -183,6 +189,11 @@ public class MainActivity extends Activity {
             glView = new LeafGLView(this);
             root.addView(glView, new FrameLayout.LayoutParams(-1, -1));
         } catch (Throwable ignored) { glView = null; } // repli Canvas si OpenGL indisponible
+        try {
+            world3DView = new World3DView(this);
+            world3DView.setVisibility(View.GONE);
+            root.addView(world3DView, new FrameLayout.LayoutParams(-1, -1));
+        } catch (Throwable ignored) { world3DView = null; }
         root.addView(view, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         handler.postDelayed(new Runnable() {
@@ -303,6 +314,97 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    /** 12.0 : placements/habitats/tours/pets de l'île -> scène 3D. */
+    private void syncWorld3D(boolean force) {
+        if (world3DView == null || state == null) return;
+        long nowMs = System.currentTimeMillis();
+        if (!force && nowMs - world3dLastSync < 650) return;
+        world3dLastSync = nowMs;
+        int islandId = state.optInt("current_island");
+        JSONObject island = null;
+        JSONArray islands = arr("islands");
+        for (int i = 0; i < islands.length(); i++) {
+            JSONObject isl = islands.optJSONObject(i);
+            if (isl != null && isl.optInt("id") == islandId) island = isl;
+        }
+        java.util.Map<String,Integer> kingdomLevels = new HashMap<>();
+        JSONObject strat = state.optJSONObject("strategy12");
+        JSONArray sbuild = strat == null ? null : strat.optJSONArray("buildings");
+        if (sbuild != null) for (int i = 0; i < sbuild.length(); i++) {
+            JSONObject b = sbuild.optJSONObject(i);
+            if (b != null) kingdomLevels.put(b.optString("id"), b.optInt("level"));
+        }
+        java.util.Map<String,Integer> plainLevels = new HashMap<>();
+        JSONArray builds = arr("buildings");
+        for (int i = 0; i < builds.length(); i++) {
+            JSONObject b = builds.optJSONObject(i);
+            if (b != null) plainLevels.put(b.optString("id"), b.optInt("level"));
+        }
+        List<World3DGeometry.Entity> entities = new ArrayList<>();
+        JSONArray placements = island == null ? new JSONArray() : island.optJSONArray("placements");
+        if (placements != null) for (int i = 0; i < placements.length(); i++) {
+            JSONObject pl = placements.optJSONObject(i);
+            if (pl == null) continue;
+            String kind = pl.optString("kind", "decor"), item = pl.optString("item", "arbre");
+            int element = 2, level = 1;
+            if (("habitat".equals(kind) || "tower".equals(kind)) && item.length() > 0
+                    && Character.isDigit(item.charAt(item.length() - 1))) {
+                element = item.charAt(item.length() - 1) - '0';
+                JSONArray habs = arr("habitats");
+                if ("habitat".equals(kind) && element < habs.length() && habs.optJSONObject(element) != null)
+                    level = Math.max(1, habs.optJSONObject(element).optInt("level"));
+                JSONArray towers = arr("guardian_towers");
+                if ("tower".equals(kind) && element < towers.length() && towers.optJSONObject(element) != null)
+                    level = Math.max(1, towers.optJSONObject(element).optInt("level"));
+            } else if ("building".equals(kind)) {
+                level = Math.max(1, plainLevels.containsKey(item) ? plainLevels.get(item) : 1);
+                element = Math.abs(item.hashCode()) % 10;
+            }
+            float fx = (float) pl.optDouble("fx", 500), fy = (float) pl.optDouble("fy", 500);
+            entities.add(new World3DGeometry.Entity(pl.optInt("uid"), kind, item,
+                    pl.optString("label", item), (fx / 1000f - 0.5f) * 48f,
+                    (fy / 1000f - 0.5f) * 40f, level, element, pl.optInt("rot")));
+        }
+        // Bâtiments du royaume stratégique visibles en 3D (paliers/couleurs),
+        // en couronne autour du cœur, sans toucher aux placements libres.
+        String[] crown = {"hotel_ville","murs","portes","tours_defense","caserne",
+                "autel_heros","entrepot_or","entrepot_nourriture","laboratoire","musee"};
+        for (int i = 0; i < crown.length; i++) {
+            double a = i * Math.PI * 2 / crown.length + 0.31;
+            int lvl = kingdomLevels.containsKey(crown[i]) ? kingdomLevels.get(crown[i]) : 0;
+            if (lvl <= 0) continue;
+            entities.add(new World3DGeometry.Entity(90000 + i,
+                    crown[i].contains("tours") ? "tower" : "building", crown[i], crown[i],
+                    (float) Math.cos(a) * 21f, (float) Math.sin(a) * 18f, lvl, i % 10, i % 4));
+        }
+        List<World3DGeometry.Pet> pets = new ArrayList<>();
+        JSONArray dragons = arr("dragons");
+        for (int i = 0; i < dragons.length() && pets.size() < 22; i++) {
+            JSONObject d = dragons.optJSONObject(i);
+            if (d == null) continue;
+            JSONObject sp = speciesOf(d.optString("species"));
+            double a = i * 2.399963;
+            float px = (float) Math.cos(a) * (6f + (i % 5) * 2.6f);
+            float pz = (float) Math.sin(a) * (5f + (i % 4) * 2.4f);
+            World3DGeometry.Pet pet = new World3DGeometry.Pet(
+                    sp.optInt("visual_seed", sp.optInt("seed", i + 1)) ^ d.optInt("id") * 131,
+                    sp.optInt("element"), d.optInt("stage"), bodyPlanOf(sp), px, pz);
+            pet.shiny = d.optBoolean("shiny");
+            if (d.optInt("size_tier") > 0) pet.scale *= 1.45f;
+            pets.add(pet);
+        }
+        int theme = island == null ? 2 : island.optInt("theme", 2);
+        world3DView.setScene(entities, pets, selectedPlacementUid, theme, glQuality(), calmMode());
+        if (world3dIsland != islandId) {
+            world3dIsland = islandId;
+            JSONObject avatar = state.optJSONObject("avatar");
+            float ax = avatar == null ? 0 : (avatar.optInt("x", 50) / 100f - 0.5f) * 44f;
+            float az = avatar == null ? 8 : (avatar.optInt("y", 55) / 100f - 0.5f) * 40f;
+            world3DView.setAvatar(ax, az);
+            world3DView.recenter();
+        }
+    }
+
     private String screenName(int scr) {
         switch (scr) {
             case SCR_MENU: return "Menu"; case SCR_KINGDOM: return "Royaume";
@@ -318,6 +420,7 @@ public class MainActivity extends Activity {
             case SCR_TRADE: return "Trade"; case SCR_EVO_INDEX: return "Évolutions";
             case SCR_AGES: return "Âges"; case SCR_INVENTORY: return "Inventaire";
             case SCR_EGGS: return "Œufs"; case SCR_TEAM: return "Équipe"; case SCR_GUILD: return "Guilde";
+            case SCR_WORLD3D: return "Royaume 3D"; case SCR_STRATEGY: return "Stratégie";
             default: return "LeafDragons";
         }
     }
@@ -350,9 +453,11 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (glView != null) try { glView.onResume(); } catch (Throwable ignored) {}
+        if (world3DView != null) try { world3DView.onResume(); } catch (Throwable ignored) {}
     }
     @Override protected void onPause() {
         if (glView != null) try { glView.onPause(); } catch (Throwable ignored) {}
+        if (world3DView != null) try { world3DView.onPause(); } catch (Throwable ignored) {}
         super.onPause();
         command("tick", null, false);
         persist();
@@ -2247,7 +2352,7 @@ public class MainActivity extends Activity {
             touch(right - 24, 43, 21, 13, () -> goScreen(SCR_BREED, "Nurserie", "Œufs, généalogie et reproduction…", "🥚"));
             // Titre + profil/ressources
             textCenter(c, "🐉 LeafDragons", 50, 10.5f, 7.5f, Color.WHITE, true);
-            textCenter(c, "11.0 • Ton héros et tes pets au centre, bâtiments autour",
+            textCenter(c, "12.0 • Vraie 3D, stratégie, bâtiments qui grandissent",
                     50, 16, 3.4f, 0xFFFFE58A, true);
             card(c, left + 3, 19, 34, 12, 0xE6123B2A);
             text(c, "👤 " + state.optString("profile", "Royaume") + "  Niv." + state.optInt("player_level"),
@@ -2289,8 +2394,10 @@ public class MainActivity extends Activity {
                 touch(cx - bw * 0.48f, cy - 13f, bw * 0.96f, 21f,
                         () -> goScreen(target, label, "Tu entres dans le bâtiment…", "🐉"));
             }
-            button(c, right - 24, 19, 21, 8, "▶ Mon royaume", 0xFF43A047,
-                    () -> goScreen(SCR_KINGDOM, "Ton royaume", "Îles libres, habitats et dragons…", "🏰"));
+            button(c, right - 24, 19, 21, 8, "▶ Royaume 3D", 0xFF43A047,
+                    () -> goScreen(SCR_WORLD3D, "Royaume 3D", "Vraie 3D : caméra, joueur, bâtiments qui grandissent…", "🏰"));
+            button(c, left + 3, 47, 34, 8, "♟️ Stratégie & simulations", 0xFF6A1B9A,
+                    () -> goScreen(SCR_STRATEGY, "Stratégie", "Formations, compétences, chantiers, monde simulé…", "♟️"));
             textCenter(c, "Touche un bâtiment du village • Retour / Menu / Repasser en haut des pages",
                     50, hU - 10.5f, 3.0f, 0xFFE8F5E9, false);
         }
@@ -3006,12 +3113,34 @@ public class MainActivity extends Activity {
             glActiveThisFrame = glReady();
             float leftU = -ox() / u(), rightU = leftU + w / u(), hU = h / u();
             setGLClipScreen(leftU, 0, rightU, hU);
-            Paint bg = new Paint();
-            bg.setShader(new LinearGradient(0, 0, 0, h, 0xFF0D2B1F, 0xFF1B4D3E, Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, w, h, bg);
+            boolean world3dActive = screen == SCR_WORLD3D && world3DView != null
+                    && state != null && System.currentTimeMillis() >= transitionUntil
+                    && state.optBoolean("tutorial_done", false);
+            if (world3DView != null)
+                world3DView.setVisibility(world3dActive ? View.VISIBLE : View.GONE);
+            if (!world3dActive) {
+                Paint bg = new Paint();
+                bg.setShader(new LinearGradient(0, 0, 0, h, 0xFF0D2B1F, 0xFF1B4D3E, Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, w, h, bg);
+            }
             c.save(); c.translate(ox(), 0);
             if (state == null || System.currentTimeMillis() - loadingStart < (loadingMode() == 2 ? 250 : loadingMode() == 0 ? 900 : 1800)) {
                 drawLoading(c);
+                flushGL(true);
+                c.restore();
+                return;
+            }
+            if (world3dActive) {
+                syncWorld3D(false);
+                suppressGLFrame = true;
+                drawHeader(c);
+                drawWorld3DHUD(c);
+                drawNav(c);
+                float bottom3 = h / u() - 9;
+                if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
+                    card(c, 4, bottom3 - 11, 92, 9, 0xEE263238);
+                    textCenter(c, toastMsg, 50, bottom3 - 5.2f, 3.6f, 0xFFFFE58A, true);
+                }
                 flushGL(true);
                 c.restore();
                 return;
@@ -3073,6 +3202,8 @@ public class MainActivity extends Activity {
                 case SCR_INVENTORY: y = drawInventory(c, y); break;
                 case SCR_EGGS: y = drawEggShop(c, y); break;
                 case SCR_TEAM: y = drawTeam(c, y); break;
+                case SCR_STRATEGY: y = drawStrategy(c, y); break;
+                case SCR_WORLD3D: y = drawKingdom(c, y); break; // repli 2.5D si GL absent
                 default: y = drawMore(c, y); break;
             }
             contentHeight = y - top;
@@ -3092,6 +3223,275 @@ public class MainActivity extends Activity {
             flushGL(System.currentTimeMillis() < transitionUntil);
             c.restore();
         }
+        // ---- 12.0 HUD Royaume 3D (Canvas par-dessus la vraie 3D) ----
+        private JSONObject selectedPlacement() {
+            JSONArray islands = arr("islands");
+            for (int i = 0; i < islands.length(); i++) {
+                JSONObject isl = islands.optJSONObject(i);
+                if (isl == null || isl.optInt("id") != state.optInt("current_island")) continue;
+                JSONArray pls = isl.optJSONArray("placements");
+                if (pls != null) for (int k = 0; k < pls.length(); k++) {
+                    JSONObject pl = pls.optJSONObject(k);
+                    if (pl != null && pl.optInt("uid") == selectedPlacementUid) return pl;
+                }
+            }
+            return null;
+        }
+        private void drawWorld3DHUD(Canvas c) {
+            float hU = viewH(), left = -ox() / u(), right = left + getWidth() / u();
+            JSONObject strat = state.optJSONObject("strategy12");
+            card(c, left + 2, 11, 31, 15, 0xD9123B2A);
+            text(c, "🏰 Royaume 3D", left + 4, 16, 4.0f, Color.WHITE, true);
+            text(c, "Glisse : caméra • pince : zoom", left + 4, 20.5f, 2.8f, 0xFFB9F6CA, false);
+            text(c, world3dMoveMode ? "Touche le sol : déplacer ici"
+                    : "Touche sol : destination joueur", left + 4, 24.5f, 2.8f, 0xFFFFE58A, false);
+            if (world3DView != null && !world3DView.isReady()) {
+                card(c, 28, hU * 0.42f, 44, 13, 0xEE263238);
+                textCenter(c, "3D en démarrage… si elle échoue,", 50, hU * 0.42f + 5.5f, 3.4f, Color.WHITE, true);
+                textCenter(c, "le Royaume 2.5D reste disponible.", 50, hU * 0.42f + 10.5f, 3.4f, 0xFFFFE58A, false);
+            }
+            String[] labels = {"♟️ Stratégie", "🗺️ Royaume 2.5D", "🎯 Recentrer",
+                    "🌦️ Météo", world3DView != null && world3DView.night() ? "☀️ Jour" : "🌙 Nuit", "✨ Qualité"};
+            for (int i = 0; i < labels.length; i++) {
+                final int idx = i;
+                button(c, right - 23, 11 + i * 8.2f, 21, 7.2f, labels[i], 0xD91B4D3E, () -> {
+                    if (idx == 0) goScreen(SCR_STRATEGY, "Stratégie", "Formations, compétences, chantiers…", "♟️");
+                    else if (idx == 1) goScreen(SCR_KINGDOM, "Royaume 2.5D", "Repli habitats et dragons…", "🏰");
+                    else if (idx == 2 && world3DView != null) world3DView.recenter();
+                    else if (idx == 3 && world3DView != null) { world3DView.cycleWeather(); syncWorld3D(true); }
+                    else if (idx == 4 && world3DView != null) world3DView.toggleNight();
+                    else if (idx == 5) {
+                        int q = (glQuality() + 1) % 3;
+                        prefs.edit().putInt("gl_quality", q).apply();
+                        toast("Qualité 3D : " + (q == 0 ? "Calme" : q == 1 ? "Équilibrée" : "Élevée"));
+                        syncWorld3D(true);
+                    }
+                    invalidate();
+                });
+            }
+            // Joystick joueur (bas gauche), caméra au glisser ailleurs.
+            float jx = left + 13, jy = hU - 24;
+            paint.setColor(0xAA123B2A);
+            c.drawCircle(jx * u(), jy * u(), 10.5f * u(), paint);
+            paint.setColor(0xCC43A047);
+            c.drawCircle((jx + joyDx * 6f) * u(), (jy + joyDy * 6f) * u(), 5.2f * u(), paint);
+            textCenter(c, "🕹️", jx + joyDx * 6f, jy + joyDy * 6f + 1.7f, 4.6f, Color.WHITE, true);
+            textCenter(c, "Joueur", jx, jy + 13.5f, 2.8f, Color.WHITE, true);
+            JSONObject sel = selectedPlacement();
+            if (sel != null) {
+                float px = 34, pw = 38, py = hU - 34;
+                card(c, px, py, pw, 23, 0xE6123B2A);
+                text(c, fit(sel.optString("label", "Élément"), pw - 4, 3.8f), px + 2, py + 5.5f, 3.8f, Color.WHITE, true);
+                text(c, sel.optString("kind") + " • touche Déplacer puis le sol", px + 2, py + 10, 2.9f, 0xFFB9F6CA, false);
+                final int uid = sel.optInt("uid"), islandId = state.optInt("current_island");
+                button(c, px + 2, py + 12, 11, 8, world3dMoveMode ? "✓ Sol…" : "↔️ Déplacer",
+                        world3dMoveMode ? 0xFFAD1457 : 0xFFEF6C00,
+                        () -> { world3dMoveMode = !world3dMoveMode; invalidate(); });
+                button(c, px + 14, py + 12, 11, 8, "↻ Tourner", 0xFF3949AB,
+                        () -> { command("rotate_structure", extra("island_id", islandId, "uid", uid), true); syncWorld3D(true); });
+                button(c, px + 26, py + 12, 10, 8, "🏠 Entrer", 0xFF00897B,
+                        () -> command("enter_place", extra("island_id", islandId, "uid", uid), true));
+                button(c, px + 2, py + 21.5f, 17, 1.1f, "", 0x00000000, () -> {});
+            } else if (strat != null) {
+                card(c, 34, hU - 24, 38, 13, 0xCC123B2A);
+                textCenter(c, "♟️ Puissance formation " + strat.optInt("formation_power"), 53, hU - 18.5f, 3.4f, Color.WHITE, true);
+                textCenter(c, "Ouvriers " + strat.optInt("workers_busy") + "/" + strat.optInt("workers")
+                        + " • touche un bâtiment", 53, hU - 14, 3.0f, 0xFFFFE58A, false);
+            }
+            button(c, right - 34, hU - 24, 9, 8, "＋", 0xD91B4D3E,
+                    () -> { if (world3DView != null) world3DView.zoom(1.25f); });
+            button(c, right - 34, hU - 15, 9, 8, "－", 0xD91B4D3E,
+                    () -> { if (world3DView != null) world3DView.zoom(0.8f); });
+        }
+
+        // ---- 12.0 Stratégie, chantiers, simulations énormes ----
+        private float drawStrategy(Canvas c, float y) {
+            JSONObject strat = state.optJSONObject("strategy12");
+            JSONObject sim = state.optJSONObject("simulation12");
+            text(c, "♟️ Stratégie & simulations", 3, y + 5, 5.4f, Color.WHITE, true);
+            button(c, 72, y, 25, 9, "🏰 Royaume 3D", 0xFF43A047,
+                    () -> goScreen(SCR_WORLD3D, "Royaume 3D", "Bâtiments en vraie 3D…", "🏰"));
+            y += 12;
+            String[] tabs = {"🏗️ Bâtiments", "🃏 Formation", "✨ Compétences", "🌍 Simulations"};
+            for (int i = 0; i < tabs.length; i++) {
+                final int tab = i;
+                button(c, 2 + i * 24.5f, y, 23.5f, 9, tabs[i],
+                        strategyTab == i ? 0xFFAD1457 : 0xFF37474F,
+                        () -> { strategyTab = tab; scroll = 0; invalidate(); });
+            }
+            y += 12;
+            if (strat == null) { text(c, "Stratégie en chargement…", 3, y + 6, 4, Color.WHITE, false); return y + 12; }
+            if (strategyTab == 0) {
+                text(c, "Ouvriers " + strat.optInt("workers_busy") + "/" + strat.optInt("workers")
+                        + " • chaque palier : plus grand, plus haut, nouvelles couleurs/toit/bannière",
+                        3, y + 5, 3.5f, 0xFFFFE58A, true);
+                y += 9;
+                JSONArray buildings = strat.optJSONArray("buildings");
+                if (buildings != null) for (int i = 0; i < buildings.length(); i++) {
+                    JSONObject b = buildings.optJSONObject(i); if (b == null) continue;
+                    float x = (i % 2 == 0) ? 3 : 51;
+                    if (i % 2 == 0 && i > 0) y += 25;
+                    card(c, x, y, 46, 23, b.optBoolean("building") ? 0xFF4A148C : 0xFF245C40);
+                    text(c, fit(b.optString("name") + " • Niv." + b.optInt("level"), 42, 3.9f),
+                            x + 3, y + 6, 3.9f, Color.WHITE, true);
+                    text(c, fit("Palier " + b.optString("tier_name") + " → " + b.optString("next_tier_name")
+                            + " • taille " + b.optInt("visual_scale_pct") + "%→"
+                            + b.optInt("next_visual_scale_pct") + "%", 42, 3.0f),
+                            x + 3, y + 11, 3.0f, 0xFFB9F6CA, false);
+                    text(c, "Prod " + b.optInt("production") + " • Déf " + b.optInt("defense")
+                            + " • Portée " + b.optInt("range") + " • Dégâts " + b.optInt("damage"),
+                            x + 3, y + 15.5f, 2.9f, 0xFFFFE58A, false);
+                    final String bid = b.optString("id");
+                    if (b.optBoolean("building")) {
+                        button(c, x + 3, y + 17, 40, 5.5f,
+                                "🏗️ " + fmtTime(b.optLong("ready_in")) + " • finir " + b.optInt("speedup_gems") + "💎",
+                                0xFF8E24AA, () -> command("building_speedup", extra("id", bid), true));
+                    } else {
+                        button(c, x + 3, y + 17, 40, 5.5f,
+                                "⬆ Chantier " + b.optLong("cost") + "🪙 • " + fmtTime(b.optLong("build_seconds")),
+                                0xFF43A047, () -> command("building_start_upgrade", extra("id", bid), true));
+                    }
+                    if (i == buildings.length() - 1) y += 25;
+                }
+                y += 3;
+                String[] layouts = {"Défense", "Attaque", "Beauté"};
+                for (int i = 0; i < layouts.length; i++) {
+                    final String name = layouts[i];
+                    button(c, 3 + i * 32, y, 15, 9, "💾 " + name, 0xFF3949AB,
+                            () -> command("layout_save", extra("name", name), true));
+                    button(c, 19 + i * 32, y, 15, 9, "▶ " + name, 0xFF00897B,
+                            () -> { command("layout_load", extra("name", name), true); syncWorld3D(true); });
+                }
+                y += 12;
+                button(c, 3, y, 46, 10, "🛡️ Tester ma défense (vagues)", 0xFFEF6C00,
+                        () -> command("defense_test", null, true));
+                button(c, 51, y, 46, 10, "⚔️ Vague réelle du royaume", 0xFFAD1457,
+                        () -> command("defense_wave", null, true));
+                y += 13;
+                JSONArray replay = strat.optJSONArray("battle_replay");
+                if (replay != null) for (int i = Math.max(0, replay.length() - 3); i < replay.length(); i++) {
+                    text(c, fit("• " + replay.optString(i), 92, 3.1f), 4, y + 4, 3.1f, 0xFFC8E6C9, false);
+                    y += 6;
+                }
+                return y + 4;
+            }
+            if (strategyTab == 1) {
+                text(c, "Puissance formation " + strat.optInt("formation_power")
+                        + " • IA : " + strat.optString("ai_mode"), 3, y + 5, 4.0f, 0xFFFFE58A, true);
+                button(c, 74, y, 23, 9, "🤖 Changer IA", 0xFF5E35B1,
+                        () -> command("strategy_ai", null, true));
+                y += 12;
+                JSONArray formation = strat.optJSONArray("formation");
+                if (formation != null) for (int i = 0; i < formation.length(); i++) {
+                    JSONObject f = formation.optJSONObject(i); if (f == null) continue;
+                    float x = 3 + (i % 3) * 32;
+                    if (i % 3 == 0 && i > 0) y += 31;
+                    card(c, x, y, 30, 29, i < 3 ? 0xFF6A1B2A : 0xFF245C40);
+                    JSONObject sp = speciesOf(f.optString("species"));
+                    if (f.optInt("dragon_id") >= 0) drawDragonEx(c, x + 15, y + 10, 7, sp, 2, false, null);
+                    textCenter(c, fit(f.optString("position"), 28, 3.0f), x + 15, y + 19, 3.0f, 0xFFB9F6CA, false);
+                    textCenter(c, fit(f.optString("dragon_name") + " • " + f.optInt("power"), 28, 3.4f),
+                            x + 15, y + 23, 3.4f, Color.WHITE, true);
+                    final int slot = f.optInt("slot");
+                    button(c, x + 2, y + 24.5f, 12.5f, 4.2f, "🔁 Dragon", 0xFF3949AB,
+                            () -> command("strategy_formation", extra("slot", slot), true));
+                    String[] roles = {"Tank", "Dégâts", "Soin", "Contrôle", "Invocation", "Vitesse"};
+                    int ri = 0; for (int k = 0; k < roles.length; k++) if (roles[k].equals(f.optString("role"))) ri = k;
+                    final String nextRole = roles[(ri + 1) % roles.length];
+                    button(c, x + 15.5f, y + 24.5f, 12.5f, 4.2f, f.optString("role"), 0xFFAD1457,
+                            () -> command("strategy_formation", extra("slot", slot, "role", nextRole), true));
+                    if (i == formation.length() - 1) y += 31;
+                }
+                y += 3;
+                JSONArray recs = strat.optJSONArray("recommendations");
+                if (recs != null) for (int i = 0; i < recs.length(); i++) {
+                    text(c, fit("💡 " + recs.optString(i), 92, 3.3f), 4, y + 4, 3.3f, 0xFFFFE58A, false);
+                    y += 6.5f;
+                }
+                return y + 4;
+            }
+            if (strategyTab == 2) {
+                text(c, "Actives, passives, talents, runes, crêtes, artefacts, familiers, montures, transcendance",
+                        3, y + 5, 3.5f, 0xFFFFE58A, true);
+                y += 9;
+                JSONArray skills = strat.optJSONArray("skills");
+                if (skills != null) for (int i = 0; i < skills.length(); i++) {
+                    JSONObject sk = skills.optJSONObject(i); if (sk == null) continue;
+                    float x = (i % 2 == 0) ? 3 : 51;
+                    if (i % 2 == 0 && i > 0) y += 22;
+                    card(c, x, y, 46, 20, 0xFF263238);
+                    text(c, fit(sk.optString("name") + " • Niv." + sk.optInt("level"), 42, 3.8f),
+                            x + 3, y + 6, 3.8f, Color.WHITE, true);
+                    text(c, fit(sk.optString("kind") + " • " + sk.optString("desc"), 42, 2.9f),
+                            x + 3, y + 11, 2.9f, 0xFFC8E6C9, false);
+                    text(c, "Énergie " + sk.optInt("energy") + " • recharge " + sk.optInt("cooldown")
+                            + " • effet +" + sk.optInt("effect_pct") + "%", x + 3, y + 15, 2.9f, 0xFFFFE58A, false);
+                    final String sid = sk.optString("id");
+                    button(c, x + 27, y + 12.5f, 16, 6, "⬆ " + sk.optLong("cost") + "🪙", 0xFF43A047,
+                            () -> command("skill_upgrade", extra("id", sid), true));
+                    if (i == skills.length() - 1) y += 22;
+                }
+                return y + 4;
+            }
+            // Simulations énormes hors ligne.
+            if (sim != null) {
+                card(c, 3, y, 94, 20, 0xFF4A148C);
+                text(c, fit("🌍 " + sim.optString("season") + " • " + sim.optString("weather")
+                        + " • " + sim.optString("migration"), 90, 3.8f), 6, y + 7, 3.8f, Color.WHITE, true);
+                text(c, fit(sim.optString("note"), 90, 3.1f), 6, y + 13, 3.1f, 0xFFFFE58A, false);
+                text(c, "Priorité de saison : " + sim.optString("season_choice"), 6, y + 17.5f, 3.2f, 0xFFB9F6CA, false);
+                y += 23;
+            }
+            button(c, 3, y, 30, 10, "⏩ +1 jour simulé", 0xFFEF6C00,
+                    () -> command("simulation_advance", extra("days", 1), true));
+            button(c, 35, y, 30, 10, "⏩ +7 jours", 0xFFAD1457,
+                    () -> command("simulation_advance", extra("days", 7), true));
+            button(c, 67, y, 30, 10, "🌱 Priorité saison", 0xFF00897B,
+                    () -> command("season_choice", null, true));
+            y += 13;
+            text(c, "📈 Marché simulé", 3, y + 5, 4.4f, Color.WHITE, true); y += 8;
+            JSONArray market = sim == null ? null : sim.optJSONArray("market");
+            if (market != null) for (int i = 0; i < market.length(); i++) {
+                JSONObject m = market.optJSONObject(i); if (m == null) continue;
+                float x = 3 + (i % 3) * 32;
+                if (i % 3 == 0 && i > 0) y += 16;
+                card(c, x, y, 30, 14, 0xFF263238);
+                textCenter(c, m.optString("name"), x + 15, y + 6, 3.5f, Color.WHITE, true);
+                textCenter(c, m.optInt("index") + " • " + m.optString("trend"), x + 15, y + 11, 3.2f, 0xFFFFE58A, false);
+                if (i == market.length() - 1) y += 16;
+            }
+            y += 3;
+            text(c, "👑 Royaumes simulés qui progressent", 3, y + 5, 4.4f, Color.WHITE, true); y += 8;
+            JSONArray kingdoms = sim == null ? null : sim.optJSONArray("kingdoms");
+            if (kingdoms != null) for (int i = 0; i < kingdoms.length(); i++) {
+                JSONObject k = kingdoms.optJSONObject(i); if (k == null) continue;
+                float x = (i % 2 == 0) ? 3 : 51;
+                if (i % 2 == 0 && i > 0) y += 17;
+                card(c, x, y, 46, 15, 0xFF245C40);
+                text(c, fit(k.optString("name") + " • Niv." + k.optInt("level"), 42, 3.6f),
+                        x + 3, y + 6, 3.6f, Color.WHITE, true);
+                text(c, fit("Puissance " + k.optInt("power") + " • " + k.optString("activity"), 42, 3.0f),
+                        x + 3, y + 11.5f, 3.0f, 0xFFB9F6CA, false);
+                if (i == kingdoms.length() - 1) y += 17;
+            }
+            y += 3;
+            JSONArray journal = sim == null ? null : sim.optJSONArray("journal");
+            if (journal != null) for (int i = Math.max(0, journal.length() - 5); i < journal.length(); i++) {
+                text(c, fit("• " + journal.optString(i), 92, 3.1f), 4, y + 4, 3.1f, 0xFFC8E6C9, false);
+                y += 6;
+            }
+            JSONArray mechanics = strat.optJSONArray("mechanics");
+            if (mechanics != null) {
+                y += 2;
+                text(c, "Mécaniques intégrées (originales) :", 3, y + 4, 3.6f, Color.WHITE, true); y += 7;
+                for (int i = 0; i < mechanics.length(); i++) {
+                    text(c, fit("• " + mechanics.optString(i), 92, 3.0f), 4, y + 4, 3.0f, 0xFFB9F6CA, false);
+                    y += 5.5f;
+                }
+            }
+            return y + 4;
+        }
+
         private void drawLoading(Canvas c) {
             float hUnits = getHeight() / u();
             Paint sky = new Paint();
@@ -3112,7 +3512,7 @@ public class MainActivity extends Activity {
                 drawDragonEx(c, 20+i*20, 24+bob+(i%2)*5, 11, sp, d==null?2:d.optInt("stage"), i%2==1, d);
             }
             textCenter(c, "🐉 LeafDragons", 50, 12, 7, Color.WHITE, true);
-            textCenter(c, "10.1 • Village-menu, 25 îles libres, créatures maillées", 50, 18, 3.8f, 0xFFFFE58A, true);
+            textCenter(c, "12.0 • Royaume 3D, stratégie et simulations énormes", 50, 18, 3.8f, 0xFFFFE58A, true);
             float p = Math.min(1f, (System.currentTimeMillis()-loadingStart)/(loadingMode() == 2 ? 250f : loadingMode() == 0 ? 900f : 1800f));
             bar(c, 24, hUnits-10, 52, 3.2f, p, 0xFFFFD166);
             String[] tips={"Astuce : touche les bulles d'or sur les habitats.",
@@ -7143,18 +7543,19 @@ public class MainActivity extends Activity {
                 }
             }
             y += 4;
-            textCenter(c, "LeafDragons 11.0.0 — menu podium, index décoré, guilde vivante, route des 25 îles, aucun achat réel, aucune pub.",
+            textCenter(c, "LeafDragons 12.0.0 — vraie 3D, stratégie, chantiers, simulations, aucun achat réel, aucune pub.",
                     50, y + 4, 3.4f, 0xFF81C784, false);
             return y + 9;
         }
 
         private boolean joystickTouch(MotionEvent event) {
             // Le joystick est prioritaire sur le défilement dans Explorer.
-            if (screen != SCR_EXPLORE || state == null) return false;
+            if ((screen != SCR_EXPLORE && screen != SCR_WORLD3D) || state == null) return false;
             JSONObject encounter = state.optJSONObject("encounter");
-            if (encounter != null && !encounter.isNull("species")) return false;
+            if (screen == SCR_EXPLORE && encounter != null && !encounter.isNull("species")) return false;
             float hUnits = getHeight() / u();
-            float jx = 18, jy = hUnits - 30;
+            float jx = screen == SCR_WORLD3D ? -ox() / u() + 13 : 18;
+            float jy = screen == SCR_WORLD3D ? hUnits - 24 : hUnits - 30;
             float tx = (event.getX() - ox()) / u(), ty = event.getY() / u();
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
@@ -7163,20 +7564,31 @@ public class MainActivity extends Activity {
                 joyActive = true;
                 dragged = true; // empêche le clic et le scroll
                 updateJoystick(tx - jx, ty - jy);
+                if (screen == SCR_WORLD3D && world3DView != null)
+                    world3DView.setJoystick(joyDx, joyDy);
                 invalidate();
                 return true;
             }
             if (!joyActive) return false;
             if (action == MotionEvent.ACTION_MOVE) {
                 updateJoystick(tx - jx, ty - jy);
+                if (screen == SCR_WORLD3D && world3DView != null)
+                    world3DView.setJoystick(joyDx, joyDy);
                 invalidate();
                 return true;
             }
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 joyActive = false;
                 joyDx = 0; joyDy = 0;
-                // Position finale envoyée à l'arrêt du joystick.
-                command("explore_move", extra("x", avatarLocalX, "y", avatarLocalY), false);
+                if (screen == SCR_WORLD3D && world3DView != null) {
+                    world3DView.setJoystick(0, 0);
+                    float px = world3DView.avatarX() / 44f * 100f + 50f;
+                    float py = world3DView.avatarZ() / 40f * 100f + 50f;
+                    command("explore_move", extra("x", px, "y", py), false);
+                } else {
+                    // Position finale envoyée à l'arrêt du joystick.
+                    command("explore_move", extra("x", avatarLocalX, "y", avatarLocalY), false);
+                }
                 invalidate();
                 return true;
             }
@@ -7203,20 +7615,25 @@ public class MainActivity extends Activity {
                             && yUnits >= islandSceneTop - scroll && yUnits <= islandSceneBottom - scroll;
                     return true;
                 case MotionEvent.ACTION_POINTER_DOWN:
-                    if (screen == SCR_KINGDOM && event.getPointerCount() >= 2) {
+                    if ((screen == SCR_KINGDOM || screen == SCR_WORLD3D) && event.getPointerCount() >= 2) {
                         pinchDist = (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
                         dragged = true;
                     }
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    if (screen == SCR_KINGDOM && event.getPointerCount() >= 2 && pinchDist > 0) {
+                    if ((screen == SCR_KINGDOM || screen == SCR_WORLD3D) && event.getPointerCount() >= 2 && pinchDist > 0) {
                         float nd = (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
-                        camZoom = Math.max(0.55f, Math.min(2.6f, camZoom * nd / pinchDist));
+                        if (screen == SCR_WORLD3D && world3DView != null) world3DView.zoom(nd / pinchDist);
+                        else camZoom = Math.max(0.55f, Math.min(2.6f, camZoom * nd / pinchDist));
                         pinchDist = nd; dragged = true; invalidate(); return true;
                     }
                     float dy = (lastY - y) / u();
                     if (Math.abs(y - downY) > 14 || Math.abs(x - downX) > 14) dragged = true;
-                    if (dragged && islandPan) {
+                    if (dragged && screen == SCR_WORLD3D && world3DView != null) {
+                        // Glisser = orbite caméra ; deux doigts = zoom.
+                        world3DView.orbit(x - lastX, y - lastY);
+                        invalidate();
+                    } else if (dragged && islandPan) {
                         camX = Math.max(-55f, Math.min(55f, camX + (x - lastX) / u()));
                         camY = Math.max(-45f, Math.min(45f, camY + (y - lastY) / u()));
                         invalidate();
@@ -7239,6 +7656,30 @@ public class MainActivity extends Activity {
                                 hit = true;
                                 break;
                             }
+                        }
+                        if (!hit && screen == SCR_WORLD3D && world3DView != null && state != null) {
+                            float[] ground = world3DView.groundPoint(x, y);
+                            if (world3dMoveMode && selectedPlacementUid > 0 && ground != null) {
+                                float fx = (ground[0] / 48f + 0.5f) * 1000f;
+                                float fy = (ground[1] / 40f + 0.5f) * 1000f;
+                                command("move_structure", extra("island_id", state.optInt("current_island"),
+                                        "uid", selectedPlacementUid, "fx", fx, "fy", fy), true);
+                                world3dMoveMode = false;
+                                syncWorld3D(true);
+                            } else {
+                                World3DGeometry.Entity picked = world3DView.pick(x, y);
+                                if (picked != null && picked.uid < 90000) {
+                                    selectedPlacementUid = picked.uid;
+                                    syncWorld3D(true);
+                                } else if (ground != null) {
+                                    world3DView.setDestination(ground[0], ground[1]);
+                                    float px = ground[0] / 44f * 100f + 50f;
+                                    float py = ground[1] / 40f * 100f + 50f;
+                                    command("explore_destination", extra("x", px, "y", py), false);
+                                    syncWorld3D(true);
+                                }
+                            }
+                            invalidate();
                         }
                         if (!hit && screen == SCR_EXPLORE && state != null) {
                             float tx = (x - ox()) / u();

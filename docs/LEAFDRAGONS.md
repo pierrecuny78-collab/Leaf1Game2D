@@ -523,3 +523,32 @@ signature, s'arrêter et envoyer une capture.
   rôle, stats, titres, conditions, calcul base + bonus = chance plafonnée,
   résultats sommant à 100 %, shiny/forme X/Y/Z, sécuriser/muter avec objets,
   pitié et garantie après 5 échecs, échec sans perte, historique.
+
+## LeafDragons 12.0.0 — vraie 3D, stratégie, simulations énormes
+
+- **Vraie 3D OpenGL ES** (`World3DGeometry` + `World3DView`) : île en relief,
+  eau animée, murs/portes, bâtiments/habitats/tours/arbres/rochers, pets et
+  héros en volumes low-poly originaux, caméra perspective orbite/inclinaison/
+  zoom, déplacement joueur joystick + destination avec collision douce,
+  sélection et déplacement d'éléments au sol, lumière directionnelle, brouillard,
+  ombres simples, particules, météo, jour/nuit, qualité réglable et repli
+  Royaume 2.5D si le contexte 3D échoue.
+- **Bâtiments type stratégie** : 6 paliers visuels (Terrain, Bois, Pierre,
+  Marbre coloré, Cristal royal, Légende dorée) — taille, hauteur, couleurs,
+  toit, bannière, extension, tour et cristaux changent avec le niveau ;
+  chantiers temporisés, 2 à 5 ouvriers selon l'Hôtel de ville, accélération en
+  gemmes gagnables, production/défense/portée/dégâts/stockage, layouts
+  Défense/Attaque/Beauté, test de défense en vagues avec replay.
+- **Stratégie** : formation 6 positions, rôles Tank/Dégâts/Soin/Contrôle/
+  Invocation/Vitesse, synergies, IA de combat réglable, 12 compétences
+  (actives, passives, talents, runes, crêtes, artefacts, familier, monture,
+  transcendance), recommandations sans jouer à la place du joueur.
+- **Simulations énormes hors ligne** : saisons, météo, migrations, marché
+  6 biens, royaumes simulés qui progressent, journal du monde, priorité de
+  saison, avance 1/7 jours. Dresseurs, guildes, royaumes, marché et enchères
+  sont simulés hors ligne : aucun faux multijoueur.
+- **Sauvegarde schéma 13** : migration 12 → 13 sans perte (dragons, titres,
+  deck, généalogie, guilde conservés), aller-retour export/import testé.
+- Limites honnêtes : low-poly procédural original, aucun asset/nom/musique des
+  jeux d'inspiration ; shaders non compilés sur un vrai contexte graphique
+  dans la VM, le téléphone reste le juge du rendu final.
