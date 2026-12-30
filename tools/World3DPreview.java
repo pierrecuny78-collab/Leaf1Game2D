@@ -12,12 +12,12 @@ import java.util.List;
 import javax.imageio.ImageIO;
 
 /**
- * Aperçu 3D LeafDragons 12.0 : rastérise hors ligne la VRAIE géométrie
+ * Aperçu 3D LeafDragons 15.0 : rastérise hors ligne la VRAIE géométrie
  * World3DGeometry (terrain, bâtiments par palier, pets volumiques).
  */
 public final class World3DPreview {
     private static double[] project(float x, float y, float z, int w, int h) {
-        double yaw = 0.65, pitch = 0.78, dist = 54;
+        double yaw = 0.65, pitch = 0.78, dist = 104;
         double eyeX = Math.sin(yaw) * Math.cos(pitch) * dist;
         double eyeY = 2 + Math.sin(pitch) * dist;
         double eyeZ = Math.cos(yaw) * Math.cos(pitch) * dist;
@@ -40,7 +40,7 @@ public final class World3DPreview {
     }
 
     public static void main(String[] args) throws Exception {
-        String out = args.length > 0 ? args[0] : "LeafDragons-3d-apercu.png";
+        String out = args.length > 0 ? args[0] : "LeafOfLegend-3d-apercu.png";
         int W = 1600, H = 900;
         List<World3DGeometry.Entity> entities = new ArrayList<>();
         int[] levels = {1, 3, 6, 10, 15};
@@ -50,18 +50,24 @@ public final class World3DPreview {
                     names[i], -20 + i * 10, -10, levels[i], i * 2, 0));
         entities.add(new World3DGeometry.Entity(200, "tower", "tower_0", "Tour feu", -14, 2, 10, 0, 0));
         entities.add(new World3DGeometry.Entity(201, "tower", "tower_4", "Tour foudre", 15, 1, 6, 4, 0));
-        entities.add(new World3DGeometry.Entity(202, "habitat", "habitat_2", "Habitat nature", -7, 9, 6, 2, 0));
-        entities.add(new World3DGeometry.Entity(203, "habitat", "habitat_1", "Habitat eau", 8, 10, 3, 1, 0));
+        entities.add(new World3DGeometry.Entity(202, "habitat", "habitat_2", "Abri nature", -7, 9, 6, 2, 0));
+        entities.add(new World3DGeometry.Entity(203, "habitat", "habitat_1", "Abri eau", 8, 10, 3, 1, 0));
         entities.add(new World3DGeometry.Entity(204, "decor", "fontaine", "Fontaine", 0, 4, 1, 1, 0));
         entities.add(new World3DGeometry.Entity(205, "decor", "portail_decor", "Portail", 20, 10, 1, 4, 0));
         List<World3DGeometry.Pet> pets = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
             World3DGeometry.Pet pet = new World3DGeometry.Pet(1000 + i * 137, i % 10,
                     i % 5, i % 16, -16 + i * 3.6f, 9 - (i % 3) * 2.5f);
-            pet.shiny = i == 4;
+            pet.shiny = i == 4; pet.bubble = false; pet.variant = i % 5; pet.bubbleSize = 0f;
             pets.add(pet);
         }
-        float[] mesh = World3DGeometry.buildScene(entities, pets, 0, 14, 6, 10, 103, 2, 2, 0);
+        for (int i = 0; i < 10; i++) {
+            double a = 2.35 + i * 0.30;
+            entities.add(new World3DGeometry.Entity(96000 + i, "building",
+                    "village_maison", "Village", (float) Math.cos(a) * 44f,
+                    (float) Math.sin(a) * 40f, 2 + i % 4, (i + 2) % 10, i % 4));
+        }
+        float[] mesh = World3DGeometry.buildScene(entities, pets, 0, 14, 6, 10, 103, 2, 2, 0, 6, 6);
         System.out.println("triangles=" + World3DGeometry.triangleCount(mesh)
                 + " finite=" + World3DGeometry.finite(mesh));
         if (!World3DGeometry.finite(mesh)) throw new IllegalStateException("mesh non fini");
@@ -109,13 +115,13 @@ public final class World3DPreview {
             g.fillPolygon(xs, ys, 3);
         }
         g.setColor(new Color(10, 36, 26, 215));
-        g.fillRoundRect(24, 20, 980, 92, 18, 18);
+        g.fillRoundRect(24, 20, 1050, 92, 18, 18);
         g.setColor(Color.WHITE);
         g.setFont(new Font("SansSerif", Font.BOLD, 34));
-        g.drawString("LeafDragons 12.0 — vraie 3D low-poly (géométrie réelle)", 44, 62);
+        g.drawString("Leaf of Legend 15.0 — monde ouvert 3D", 44, 62);
         g.setFont(new Font("SansSerif", Font.PLAIN, 20));
         g.setColor(new Color(255, 229, 138));
-        g.drawString("Bâtiments Niv.1 → 15 : plus grands, plus hauts, couleurs/toit/bannière par palier", 44, 92);
+        g.drawString("Îles achetées sur place • pets sauvages • forge • cartes • fluidité VBO/LOD", 44, 92);
         g.setFont(new Font("SansSerif", Font.BOLD, 19));
         for (int i = 0; i < 5; i++) {
             double[] pr = project(-20 + i * 10, 8.5f, -10, W, H);
@@ -126,6 +132,16 @@ public final class World3DPreview {
             g.fillRoundRect((int)pr[0]-tw/2-8, (int)pr[1]-24, tw+16, 30, 10, 10);
             g.setColor(Color.WHITE);
             g.drawString(label, (int)pr[0]-tw/2, (int)pr[1]-3);
+        }
+        String[] nav = {"Menu", "Royaume", "Œufs (Index)", "Combat"};
+        for (int i = 0; i < 4; i++) {
+            int bx = 24 + i * ((W - 48) / 4), bw = (W - 48) / 4 - 12;
+            g.setColor(new Color(27, 77, 62, 235));
+            g.fillRoundRect(bx, H - 84, bw, 60, 16, 16);
+            g.setColor(Color.WHITE);
+            g.setFont(new Font("SansSerif", Font.BOLD, 28));
+            int tw = g.getFontMetrics().stringWidth(nav[i]);
+            g.drawString(nav[i], bx + (bw - tw) / 2, H - 44);
         }
         g.dispose();
         ImageIO.write(img, "png", new File(out));

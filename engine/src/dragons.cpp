@@ -436,7 +436,7 @@ struct Island { int id=0, theme=2, level=1; std::string name; std::vector<Placem
 struct Expedition { int dragon_id = -1; int64_t ends_at = 0; int kind = 0; };
 
 struct Game {
-  int schema = 13;
+  int schema = 16;
   std::string profile = "Royaume";
   int64_t gold = 1500, food = 300, gems = 25;
   int player_level = 1, player_xp = 0;
@@ -459,7 +459,7 @@ struct Game {
   bool tutorial_done = false, migrated_old = false;
   uint64_t rng_state = 88172645463325252ULL;
   int next_id = 1;
-  int schema_v2 = 13;
+  int schema_v2 = 16;
   int64_t orbs = 5;
   int universal_fragments = 0;
   std::array<int,10> element_fragments{};
@@ -538,6 +538,44 @@ struct Game {
   std::map<std::string,int> market_prices;
   int defense_tests=0, defense_test_wins=0;
   std::string season_choice="Équilibre";
+  // LeafDragons 13.0 (schéma 15) : pets bulle, grand royaume, attaques monde.
+  int64_t bubble_gum=0; int bubble_size=10, bubble_world=0, bubble_best=10;
+  std::map<std::string,int> bubble_enchants, bubble_potions;
+  int64_t bubble_boost_until=0, bubble_blows=0;
+  int districts_unlocked=1, army_level=1;
+  std::map<std::string,int> spell_levels;
+  int league_points=0, raid_stars=0, war_attack_points=0;
+  int64_t raid_loot_gold=0;
+  std::vector<std::string> revenge_targets, diagnostic_log;
+  // LeafDragons 14.0 (schéma 15) : île agrandissable, idle XP, village, modes.
+  int64_t wood=260, stone=160, tools=20;
+  int island_ring=0;
+  std::map<std::string,int> terraform_levels;
+  int idle_stage=1, idle_wave=1, prestige_count=0, reputation=0;
+  bool idle_auto=false;
+  std::map<std::string,int> gear_levels, talent_levels;
+  int64_t offline_last_claim=0, daily14_day=-1, idle_boss_wins=0;
+  std::map<std::string,int> village_counts, village_jobs;
+  int villagers=8;
+  int64_t village_last_collect=0, village_collected=0;
+  std::map<std::string,int> mode_levels, mode_wins, mode_extra;
+  int64_t mode_plays=0;
+  // LeafDragons 15.0 (schéma 16) : navigation 4 boutons, monde ouvert 3D.
+  int adventure_chapter=1, adventure_node=1;
+  std::map<std::string,int> adventure15_stars;
+  std::string wild_species; int wild_level=1, wild_hp=0, wild_max_hp=0;
+  std::string wild_animation="repos"; int64_t wild_captures=0, wild_wins=0;
+  int openworld_islands_bought=0;
+  std::map<std::string,int> forge15_levels;
+  int character_style=0, character_color=0, character_title=0;
+  int td15_level=1, arena_card15_level=1;
+  int tournament15_wins=0, boss_war15_damage=0, kingdom_visits15=0;
+  std::vector<std::string> replays15;
+  int breed_relaunch_count=0;
+  int crowns15=0, chest_opens15=0, summons15=0, clan_attacks_used15=0;
+  bool chest_ready15=false; std::vector<std::string> chest_rewards15;
+  std::map<std::string,int> card_collection15;
+  int siege15_level=1, emblem15=0, relics15=0;
 };
 
 Game g;
@@ -717,7 +755,9 @@ json strategy12_json(int64_t now){
     {"mechanics",json::array({"habitats/reproduction/œufs/index/deck","factions idle","runes/crêtes/artefacts",
       "tours/cartes de stratégie","ville de production","titans/héros","trade d'âge de pets",
       "œufs pity","types/évolutions","guildes/événements/saisons","expéditions/forge/enchantement",
-      "fusion/éveil/transcendance","reliques/familiers/montures/skins/maison/déco"})}};
+      "fusion/éveil/transcendance","reliques/familiers/montures/skins/maison/déco",
+      "île agrandissable anneaux/terraformage","idle stages/forge/prestige/hors ligne",
+      "village métiers/chaînes de production","capture/TD/alchimie/cartes/quiz/pêche/roguelike/lane"})}};
 }
 json simulation12_json(int64_t now){
   int64_t day=now/86400+g.sim_day;
@@ -758,6 +798,324 @@ void simulation_advance12(int days,int64_t now){
   int gold=days*(120+g.player_level*12); g.gold+=gold; g.food+=days*45;
   journal_push(fmt::format("Simulation du monde avancée de {} jour(s) : +{} or de commerce simulé",days,gold));
   (void)now;
+}
+
+// ---- LeafDragons 13.0 : pets bulle, districts, attaques guilde/mondial ----
+std::vector<const Dragon*> deck_dragons();
+int deck_multiplier_x100(const std::string& kind);
+void diag_push(const std::string& line){
+  g.diagnostic_log.push_back(line);
+  if(g.diagnostic_log.size()>40) g.diagnostic_log.erase(g.diagnostic_log.begin(),g.diagnostic_log.end()-40);
+}
+struct BubbleWorldInfo{const char* name;const char* desc;int req_size;int mult_pct;int secret_pct;};
+constexpr std::array<BubbleWorldInfo,8> kBubbleWorlds={{
+ {"Prairie Bonbon","Herbes douces, premiers pets bulle et bulles faciles.",0,100,1},
+ {"Forêt Guimauve","Arbres roses, pets nature et œufs cachés.",60,140,2},
+ {"Plage Soda","Vagues pétillantes, pets eau et bulles géantes.",140,190,3},
+ {"Volcan Caramel","Chaleur, pets feu et multiplicateurs brûlants.",260,260,4},
+ {"Grotte Cristal","Cristaux, pets secrets et enchantements rares.",420,360,6},
+ {"Ciel Barbapapa","Nuages sucrés, pets volants dorés.",650,500,8},
+ {"Océan Arc-en-ciel","Variantes arc-en-ciel et œufs énormes.",950,700,10},
+ {"Lune Chewing-Gum","Zone secrète : pets géants et titres exclusifs.",1400,1000,14}}};
+struct BubbleEnchantInfo{const char* id;const char* name;const char* desc;int base_cost;};
+constexpr std::array<BubbleEnchantInfo,6> kBubbleEnchants={{
+ {"souffle","Souffle renforcé","+15% de chewing-gum par bulle et niveau.",120},
+ {"taille","Bulles géantes","Ta bulle grandit plus vite, zones débloquées plus tôt.",180},
+ {"chance","Poudre de chance","+1% d'œuf secret par niveau (plafonné).",260},
+ {"vitesse","Ailes bonbon","Pets suiveurs plus rapides, +8% gains.",200},
+ {"or","Paillettes d'or","Les bulles rapportent aussi de l'or.",300},
+ {"arc","Aura arc-en-ciel","Variantes dorées/arc-en-ciel plus visibles, +10% gains.",450}}};
+int bubble_enchant_level(const std::string& id){auto it=g.bubble_enchants.find(id);return it==g.bubble_enchants.end()?0:it->second;}
+int bubble_multiplier_pct(int64_t now){
+  int pct=kBubbleWorlds[std::clamp(g.bubble_world,0,7)].mult_pct;
+  pct+=bubble_enchant_level("souffle")*15+bubble_enchant_level("vitesse")*8+bubble_enchant_level("arc")*10;
+  pct=pct*deck_multiplier_x100("gold")/100;
+  if(g.bubble_boost_until>now)pct*=2;
+  return std::clamp(pct,50,20000);
+}
+json bubble13_json(int64_t now){
+  json worlds=json::array();
+  for(int i=0;i<8;++i){auto& w=kBubbleWorlds[i];
+    worlds.push_back({{"id",i},{"name",w.name},{"desc",w.desc},{"req_size",w.req_size},
+      {"mult_pct",w.mult_pct},{"secret_pct",w.secret_pct},
+      {"unlocked",g.bubble_best>=w.req_size},{"current",g.bubble_world==i}});}
+  json ench=json::array();
+  for(auto& e:kBubbleEnchants){int lvl=bubble_enchant_level(e.id);
+    ench.push_back({{"id",e.id},{"name",e.name},{"desc",e.desc},{"level",lvl},
+      {"cost_gum",int64_t(e.base_cost)*std::pow(1.6,std::min(lvl,40))}});}
+  json team=json::array();
+  for(auto* d:deck_dragons()){const Species* sp=find_species(d->species);
+    team.push_back({{"dragon_id",d->id},{"name",d->name},{"species",d->species},
+      {"element",sp?sp->element:0},{"shiny",d->shiny},{"size_tier",d->size_tier},
+      {"variant",d->size_tier>=2?4:d->form>0?3:d->shiny?1:0}});}
+  json ranking=json::array();
+  for(size_t i=0;i<bot_catalog().size()&&i<6;++i){auto& b=bot_catalog()[i];
+    ranking.push_back({{"name",b.name},{"simulated",true},
+      {"bubble_size",120+bot_level(b,now)*37+int(hash64(uint64_t(i*91+7))%180)},
+      {"collection",40+bot_level(b,now)*3}});}
+  ranking.push_back({{"name",g.profile+" (toi)"},{"simulated",false},
+    {"bubble_size",g.bubble_best},{"collection",int(g.discovered.size())}});
+  std::sort(ranking.begin(),ranking.end(),[](const json& a,const json& b){
+    return a.value("bubble_size",0)>b.value("bubble_size",0);});
+  return {{"gum",g.bubble_gum},{"size",g.bubble_size},{"best",g.bubble_best},
+    {"world",g.bubble_world},{"world_name",kBubbleWorlds[std::clamp(g.bubble_world,0,7)].name},
+    {"multiplier_pct",bubble_multiplier_pct(now)},{"blows",g.bubble_blows},
+    {"boost_active",g.bubble_boost_until>now},{"boost_ready_in",std::max<int64_t>(0,g.bubble_boost_until-now)},
+    {"worlds",worlds},{"enchants",ench},{"team",team},{"ranking",ranking},
+    {"potions",{{"boost",g.bubble_potions.count("boost")?g.bubble_potions.at("boost"):0},
+                {"chance",g.bubble_potions.count("chance")?g.bubble_potions.at("chance"):0}}},
+    {"note","Pets bulle originaux qui te suivent en 3D ; classement simulé hors ligne."}};
+}
+struct DistrictInfo{const char* name;const char* desc;int req_level;int64_t cost_gold;int cost_gems;int bonus_pct;};
+constexpr std::array<DistrictInfo,7> kDistricts={{
+ {"Cœur Leaf","Hôtel de ville, habitats et murs du royaume.",1,0,0,0},
+ {"Quartier des Forgerons","Caserne, forge et armée de compagnons.",3,4000,0,8},
+ {"Port des Marées","Commerce, marché et entrepôts protégés.",5,9000,5,12},
+ {"Jardins Bonbon","Pets bulle, fontaines et production douce.",7,16000,8,16},
+ {"Citadelle des Tours","Tours, pièges et défense en profondeur.",9,28000,12,22},
+ {"Académie des Sorts","Sorts, familiers et héros renforcés.",12,45000,18,28},
+ {"Capitale Céleste","District légendaire : bannières, cristaux, ligues.",16,80000,30,40}}};
+int district_bonus_pct(){int n=std::clamp(g.districts_unlocked,1,7);return kDistricts[n-1].bonus_pct;}
+struct SpellInfo{const char* id;const char* name;const char* desc;int base_cost;};
+constexpr std::array<SpellInfo,6> kSpells13={{
+ {"meteore","Météore Leaf","Frappe une zone de la base adverse.",600},
+ {"gel","Gel des tours","Ralentit tours et défenseurs adverses.",550},
+ {"soin_royaume","Soin du royaume","Soigne ton armée pendant l'attaque.",500},
+ {"rage","Rage des pets","Tes pets bulle frappent plus fort.",700},
+ {"bouclier_sort","Bouclier astral","Protège ton déploiement quelques secondes.",650},
+ {"portal","Portail de renfort","Invoque des renforts de guilde simulés.",900}}};
+int spell_level13(const std::string& id){auto it=g.spell_levels.find(id);return it==g.spell_levels.end()?0:it->second;}
+int attack_power13(){
+  int p=formation_power12()+g.army_level*45+district_bonus_pct()*6+bubble_multiplier_pct(0)/10;
+  for(auto& sp:kSpells13)p+=spell_level13(sp.id)*35;
+  return p;
+}
+const char* league_name13(int pts){
+  return pts<300?"Bronze Leaf":pts<800?"Argent Leaf":pts<1600?"Or Leaf":
+         pts<3000?"Cristal Leaf":pts<5500?"Légende Leaf":"Champion du Monde Leaf";
+}
+json kingdom13_json(int64_t now){
+  json districts=json::array();
+  for(int i=0;i<7;++i){auto& d=kDistricts[i];
+    districts.push_back({{"id",i},{"name",d.name},{"desc",d.desc},
+      {"unlocked",i<g.districts_unlocked},{"next",i==g.districts_unlocked},
+      {"req_level",d.req_level},{"cost_gold",d.cost_gold},{"cost_gems",d.cost_gems},
+      {"bonus_pct",d.bonus_pct}});}
+  json spells=json::array();
+  for(auto& sp:kSpells13){int lvl=spell_level13(sp.id);
+    spells.push_back({{"id",sp.id},{"name",sp.name},{"desc",sp.desc},{"level",lvl},
+      {"cost",int64_t(sp.base_cost)*std::pow(1.55,std::min(lvl,40))}});}
+  json opponents=json::array();
+  for(size_t i=0;i<bot_catalog().size();++i){auto& b=bot_catalog()[i];int lv=bot_level(b,now);
+    int defense=260+lv*62+int(i%7)*45+(g.bot_xp.count(b.id)?g.bot_xp.at(b.id)/4:0);
+    opponents.push_back({{"bot_id",b.id},{"name",std::string("Royaume de ")+b.name},
+      {"owner",b.name},{"guild",b.guild},{"simulated",true},{"level",lv},
+      {"defense_power",defense},{"loot_gold",600+lv*110},{"loot_food",150+lv*30},
+      {"loot_gum",80+lv*18},{"trophies",12+lv},
+      {"shield_active",((now/3600+int(i))%17)==0},
+      {"scouted",g.scouted_kingdom==b.id},
+      {"revenge",std::find(g.revenge_targets.begin(),g.revenge_targets.end(),std::string(b.id))!=g.revenge_targets.end()},
+      {"win_chance_pct",std::clamp(50+(attack_power13()-defense)/18,5,97)}});}
+  json guilds=json::array();
+  for(auto* gn:{"Ailes de Jade","Gardiens du Ciel","Ordre Cristal"}){
+    int members=0,power=0;for(size_t i=0;i<bot_catalog().size();++i)
+      if(std::string(bot_catalog()[i].guild)==gn){members++;power+=bot_level(bot_catalog()[i],now)*90;}
+    guilds.push_back({{"name",gn},{"simulated",true},{"members",members},{"power",power},
+      {"war_points",int(hash64(uint64_t(now/86400+members*31))%900)}});}
+  return {{"districts",districts},{"districts_unlocked",g.districts_unlocked},
+    {"district_bonus_pct",district_bonus_pct()},{"army_level",g.army_level},
+    {"army_cost_food",200+g.army_level*120},{"spells",spells},
+    {"attack_power",attack_power13()},{"league_points",g.league_points},
+    {"league",league_name13(g.league_points)},{"raid_stars",g.raid_stars},
+    {"raid_loot_gold",g.raid_loot_gold},{"war_attack_points",g.war_attack_points},
+    {"shield_active",g.shield_until>now},{"shield_ready_in",std::max<int64_t>(0,g.shield_until-now)},
+    {"opponents",opponents},{"guild_rivals",guilds},{"revenge_targets",g.revenge_targets},
+    {"note","Adversaires, guildes et ligues simulés hors ligne : aucun vrai joueur attaqué."}};
+}
+
+// ---- LeafDragons 14.0 : île agrandissable, idle XP, village, modes captures ----
+struct IslandRingInfo{const char* name;const char* desc;int req_level;int64_t gold,wood,stone;int size_pct;};
+constexpr std::array<IslandRingInfo,7> kIslandRings={{
+ {"Cœur Leaf","Ton île actuelle, habitats et royaume.",1,0,0,0,100},
+ {"Plage Dorée","Anneau de sable, parcelles et palmiers.",3,800,120,60,118},
+ {"Baie des Ponts","Ponts de bois vers de nouvelles parcelles.",6,2500,300,180,136},
+ {"Falaises Leaf","Falaises, cascades et habitats en hauteur.",10,7000,700,500,155},
+ {"Rivière Cristal","Rivière traversante, moulins et pêche.",15,16000,1500,1100,175},
+ {"Parcelles Royales","Grands quartiers, routes et jardins.",22,38000,3200,2400,196},
+ {"Île Géante Capitale","Anneau immense : capitale, port et merveilles.",30,90000,7000,5500,220}}};
+struct TerraformInfo{const char* id;const char* name;const char* desc;int64_t gold,wood,stone;int bonus_pct;};
+constexpr std::array<TerraformInfo,6> kTerraform={{
+ {"plage","🏖️ Plage","Sable fin : bonheur village +production.",300,20,0,2},
+ {"falaise","⛰️ Falaise","Hauteurs défensives et cascades.",500,0,80,3},
+ {"pont","🌉 Pont","Relie les anneaux, visiteurs plus nombreux.",450,90,20,3},
+ {"riviere","🏞️ Rivière","Eau vive : fermes et pêche renforcées.",600,40,60,4},
+ {"parcelle","🧱 Parcelle","Terrain plat prêt à bâtir.",350,30,30,2},
+ {"foret","🌲 Forêt","Arbres plantés : bois et pets nature.",400,0,0,3}}};
+int terraform_level(const std::string& id){auto it=g.terraform_levels.find(id);return it==g.terraform_levels.end()?0:it->second;}
+int island_bonus_pct(){int b=g.island_ring*4;for(auto& t:kTerraform)b+=terraform_level(t.id)*t.bonus_pct;return b;}
+json island14_json(){
+  json rings=json::array();
+  for(int i=0;i<7;++i){auto& r=kIslandRings[i];
+    rings.push_back({{"id",i},{"name",r.name},{"desc",r.desc},{"req_level",r.req_level},
+      {"cost_gold",r.gold},{"cost_wood",r.wood},{"cost_stone",r.stone},{"size_pct",r.size_pct},
+      {"unlocked",i<=g.island_ring},{"next",i==g.island_ring+1}});}
+  json terra=json::array();
+  for(auto& t:kTerraform){int lvl=terraform_level(t.id);
+    terra.push_back({{"id",t.id},{"name",t.name},{"desc",t.desc},{"level",lvl},
+      {"cost_gold",int64_t(t.gold*std::pow(1.7,std::min(lvl,30)))},
+      {"cost_wood",int64_t(t.wood*std::pow(1.6,std::min(lvl,30)))},
+      {"cost_stone",int64_t(t.stone*std::pow(1.6,std::min(lvl,30)))},
+      {"bonus_pct",t.bonus_pct}});}
+  return {{"ring",g.island_ring},{"ring_name",kIslandRings[std::clamp(g.island_ring,0,6)].name},
+    {"size_pct",kIslandRings[std::clamp(g.island_ring,0,6)].size_pct},
+    {"bonus_pct",island_bonus_pct()},{"wood",g.wood},{"stone",g.stone},{"tools",g.tools},
+    {"rings",rings},{"terraform",terra},
+    {"note","Anneaux déblocables en séquence : l'île grandit visiblement en 3D, bâtiments déplaçables dans les nouvelles zones."}};
+}
+struct GearInfo{const char* id;const char* name;const char* desc;int64_t base_cost;};
+constexpr std::array<GearInfo,6> kGear={{
+ {"arme","⚔️ Arme du héros","Dégâts de formation et stages.",250},
+ {"armure","🛡️ Armure Leaf","Vie et défense du royaume.",220},
+ {"casque","⛑️ Casque cristal","Contrôle et résistance.",180},
+ {"bottes","🥾 Bottes de vent","Vitesse, esquive, exploration.",160},
+ {"anneau","💍 Anneau d'aura","Critiques et auras pets.",300},
+ {"amulette","📿 Amulette étoile","XP, chance et récompenses idle.",320}}};
+struct TalentInfo{const char* id;const char* name;const char* desc;};
+constexpr std::array<TalentInfo,6> kTalents={{
+ {"force","💪 Force","Puissance stages et raids."},
+ {"vie","❤️ Vitalité","Défense et survie des vagues."},
+ {"vitesse","💨 Vitesse","Actions plus rapides, esquive."},
+ {"chance","🍀 Chance","Butin, œufs secrets, critiques."},
+ {"sagesse","📚 Sagesse","XP héros et pets."},
+ {"charisme","👑 Charisme","Village, visiteurs, réputation."}}};
+int gear_level(const std::string& id){auto it=g.gear_levels.find(id);return it==g.gear_levels.end()?0:it->second;}
+int talent_level(const std::string& id){auto it=g.talent_levels.find(id);return it==g.talent_levels.end()?0:it->second;}
+const char* gear_rarity(int lvl){static const char* r[]={"Commun","Rare","Épique","Légendaire","Mythique","Transcendant"};
+  return r[std::clamp(lvl/5,0,5)];}
+int idle_power14(){
+  int gear=0;for(auto& e:kGear)gear+=gear_level(e.id);
+  int tal=0;for(auto& t:kTalents)tal+=talent_level(t.id);
+  return formation_power12()+gear*22+tal*14+g.prestige_count*180+g.reputation*6
+      +g.player_level*12+island_bonus_pct()*3;
+}
+int idle_enemy_power(){int base=120+g.idle_stage*55+g.idle_wave*20;
+  return g.idle_wave>=5?base*16/10:base;}
+int64_t offline_pending_gold(int64_t now){
+  int64_t elapsed=g.offline_last_claim<=0?3600:std::max<int64_t>(0,now-g.offline_last_claim);
+  int64_t hours=std::min<int64_t>(12,elapsed/3600);
+  if(elapsed>=900&&hours==0)hours=1;
+  int64_t rate=60+g.idle_stage*9+g.player_level*6+island_bonus_pct()*2;
+  return hours*rate*(100+g.reputation)/100;
+}
+json idle14_json(int64_t now){
+  json gear=json::array();
+  for(auto& e:kGear){int lvl=gear_level(e.id);
+    gear.push_back({{"id",e.id},{"name",e.name},{"desc",e.desc},{"level",lvl},
+      {"rarity",gear_rarity(lvl)},{"next_rarity",gear_rarity(lvl+1)},
+      {"cost",int64_t(e.base_cost*std::pow(1.55,std::min(lvl,40)))}});}
+  json talents=json::array();
+  for(auto& t:kTalents){int lvl=talent_level(t.id);
+    talents.push_back({{"id",t.id},{"name",t.name},{"desc",t.desc},{"level",lvl},
+      {"cost",int64_t(180*std::pow(1.6,std::min(lvl,40)))}});}
+  int mine=idle_power14(), enemy=idle_enemy_power();
+  int win=std::clamp(50+(mine-enemy)/14,5,97);
+  return {{"stage",g.idle_stage},{"wave",g.idle_wave},{"boss",g.idle_wave>=5},
+    {"auto",g.idle_auto},{"power",mine},{"enemy_power",enemy},{"win_chance_pct",win},
+    {"prestige",g.prestige_count},{"reputation",g.reputation},
+    {"prestige_ready",g.idle_stage>=30},{"boss_wins",g.idle_boss_wins},
+    {"offline_gold",offline_pending_gold(now)},
+    {"daily_ready",g.daily14_day!=now/86400},
+    {"gear",gear},{"talents",talents},
+    {"note","Stages/vagues/boss, XP héros et pets, forge d'équipements par rareté, coffre hors ligne (plafond 12 h), prestige dès le stage 30 sans perdre dragons ni titres."}};
+}
+struct VillageInfo{const char* id;const char* name;const char* desc;int64_t gold,wood,stone;};
+constexpr std::array<VillageInfo,8> kVillage={{
+ {"maison","🏠 Maison","Loge +4 villageois, métiers ouverts.",300,60,20},
+ {"ferme","🌾 Ferme","Nourriture chaque collecte, récoltes de saison.",350,50,10},
+ {"atelier","🔨 Atelier","Transforme le bois en outils.",500,80,40},
+ {"marche","🏪 Marché","Or des visiteurs et villageois.",600,70,50},
+ {"route","🛤️ Route","Relie les quartiers, bonheur +.",200,30,30},
+ {"deco","🌸 Décoration","Jardins, fontaines, bonheur village.",250,20,20},
+ {"puits","⛲ Puits","Eau fraîche, fermes renforcées.",300,10,60},
+ {"ecole","🏫 École","Savoir : XP et métiers efficaces.",700,90,70}}};
+int village_count(const std::string& id){auto it=g.village_counts.find(id);return it==g.village_counts.end()?0:it->second;}
+int village_job(const std::string& id){auto it=g.village_jobs.find(id);return it==g.village_jobs.end()?0:it->second;}
+int village_capacity(){return 8+village_count("maison")*4;}
+int village_happiness(){
+  int h=52+village_count("deco")*3+village_count("puits")*3+village_count("route")*2
+      +village_count("ecole")*4+terraform_level("plage")*2+talent_level("charisme")*2;
+  h-=std::max(0,g.villagers-village_capacity())*4;
+  return std::clamp(h,5,100);
+}
+json village14_json(int64_t now){
+  json buildings=json::array();
+  for(auto& v:kVillage){int n=village_count(v.id);
+    buildings.push_back({{"id",v.id},{"name",v.name},{"desc",v.desc},{"count",n},
+      {"cost_gold",int64_t(v.gold*std::pow(1.45,std::min(n,30)))},
+      {"cost_wood",int64_t(v.wood*std::pow(1.4,std::min(n,30)))},
+      {"cost_stone",int64_t(v.stone*std::pow(1.4,std::min(n,30)))}});}
+  static const char* jobs[]={"fermier","bucheron","mineur","artisan","marchand"};
+  static const char* job_names[]={"🌾 Fermiers","🪓 Bûcherons","⛏️ Mineurs","🔨 Artisans","🏪 Marchands"};
+  json job_arr=json::array();int assigned=0;
+  for(int i=0;i<5;++i){assigned+=village_job(jobs[i]);
+    job_arr.push_back({{"id",jobs[i]},{"name",job_names[i]},{"count",village_job(jobs[i])}});}
+  int64_t elapsed=g.village_last_collect<=0?3600:std::max<int64_t>(0,now-g.village_last_collect);
+  return {{"villagers",g.villagers},{"capacity",village_capacity()},
+    {"happiness",village_happiness()},{"assigned",assigned},
+    {"visitors",village_happiness()/12+village_count("marche")*2+terraform_level("pont")},
+    {"wood",g.wood},{"stone",g.stone},{"tools",g.tools},
+    {"collect_ready_min",int(std::min<int64_t>(480,elapsed/60))},
+    {"collected",g.village_collected},{"buildings",buildings},{"jobs",job_arr},
+    {"note","Village vivant : métiers, chaînes bois/pierre/nourriture/outils, bonheur, visiteurs, récoltes de saison. Collecte plafonnée à 8 h."}};
+}
+struct ModeInfo{const char* id;const char* name;const char* desc;int req_power;};
+constexpr std::array<ModeInfo,23> kModes14={{
+ {"capture","🎯 Capture monde ouvert","Approche, vise, capture sans blesser : évolutions et index.",120},
+ {"oeufs_village","🥚 Œufs du village","Collection d'œufs du village, éclosions et habitats.",100},
+ {"construction","🧱 Construction libre","Blocs, maison et déco du royaume.",90},
+ {"survie","🌙 Survie de base","Ressources le jour, défense la nuit.",260},
+ {"clans","🛡️ Clans idle","Missions de clan et progression collective simulée.",180},
+ {"roi","👑 Chemin du roi","Choix de règne : bonheur, trésor ou armée.",150},
+ {"td","🏹 Défense en lignes","Vagues en ligne, tours et sorts placés.",300},
+ {"alchimie","⚗️ Alchimie merge","Fusionne éléments, découvre des recettes.",110},
+ {"cartes","🃏 Cartes de deck","Duels de cartes, combos et raretés.",220},
+ {"minijeux","🎲 Mini-jeux salon","Dés, mémoire et réflexes contre dresseurs simulés.",80},
+ {"histoire","📖 Histoire à choix","Décisions textuelles, conséquences et trésors.",100},
+ {"quiz","🌍 Quiz du monde","Capitales, animaux, éléments : réponds juste.",60},
+ {"peche","🎣 Pêche collection","Poissons, records de taille, lac de la rivière.",90},
+ {"roguelike","🗝️ Donjon roguelike","Choix de salles, reliques, boss final.",380},
+ {"defense_magique","🔮 Défense magique","Sorts en chaîne contre les vagues sombres.",340},
+ {"pixel","🕹️ Héros pixel","Aventure pixel, niveaux et trésors cachés.",200},
+ {"mmo","🧭 Zones MMO","PNJ, quêtes de zone, dresseurs simulés présents.",240},
+ {"cache","🙈 Cache-cache","Explore et retrouve les pets cachés.",70},
+ {"clicker","👆 Clicker monstres","Tape, combo, boss minute et multiplicateurs.",130},
+ {"donjon_idle","😈 Donjon idle","Monstres, pièges et salles qui produisent.",280},
+ {"tour_conquete","♜ Tour conquête","Monte la tour, étage par étage.",320},
+ {"factions","⚖️ Factions héros","Alliances, bonus de faction et rivalités.",260},
+ {"lane","🐾 Lane battle pets","Pets en ligne, timing et contre-éléments.",300}}};
+int mode_level(const std::string& id){auto it=g.mode_levels.find(id);return it==g.mode_levels.end()?0:it->second;}
+json modes14_json(int64_t now){
+  json modes=json::array();
+  for(auto& m:kModes14){int lvl=mode_level(m.id);
+    modes.push_back({{"id",m.id},{"name",m.name},{"desc",m.desc},{"level",lvl},
+      {"wins",g.mode_wins.count(m.id)?g.mode_wins.at(m.id):0},
+      {"req_power",m.req_power+lvl*35},
+      {"win_chance_pct",std::clamp(55+(idle_power14()-(m.req_power+lvl*35))/16,5,97)},
+      {"cost_food",15+lvl*4}});}
+  static const char* questions[]={
+    "Quelle est la capitale de la France ?","Quel élément éteint le feu ?",
+    "Combien de pattes a une araignée ?","Quel animal pond des œufs et vole ?",
+    "Quelle planète est la plus proche du Soleil ?","Combien font 7 x 8 ?"};
+  static const char* choices[][3]={{"Paris","Lyon","Nice"},{"Eau","Terre","Vent"},
+    {"6","8","10"},{"La poule","Le chat","Le poisson"},{"Vénus","Mercure","Mars"},{"54","56","64"}};
+  int qi=int((now/3600+g.mode_plays)%6);
+  return {{"modes",modes},{"plays",g.mode_plays},
+    {"quiz_question",questions[qi]},
+    {"quiz_choices",json::array({choices[qi][0],choices[qi][1],choices[qi][2]})},
+    {"fish_caught",g.mode_extra.count("poissons")?g.mode_extra.at("poissons"):0},
+    {"fish_record_cm",g.mode_extra.count("poisson_record")?g.mode_extra.at("poisson_record"):0},
+    {"recipes",g.mode_extra.count("recettes")?g.mode_extra.at("recettes"):0},
+    {"note","Modes originaux inspirés de tes jeux, intégrés au royaume : aucun asset ni nom copié, adversaires simulés hors ligne."}};
 }
 int era_required_level(int era){ return 1+era*3; }
 int64_t era_unlock_cost(int era){ return era<=0?0:600LL*era*era; }
@@ -824,7 +1182,7 @@ std::vector<const Dragon*> deck_dragons(){
   std::sort(out.begin(),out.end(),[](const Dragon* a,const Dragon* b){return a->deck_slot<b->deck_slot;});
   return out;
 }
-int deck_multiplier_x100(const std::string& kind="gold"){
+int deck_multiplier_x100(const std::string& kind){
   int bonus=0; for(auto* d:deck_dragons()) bonus+=pet_multiplier_x100(*d)-100;
   double factor=kind=="gems"?0.22:kind=="xp"?0.38:kind=="combat"?0.30:0.50;
   return std::clamp(100+int(bonus*factor),100,kind=="gems"?260:kind=="xp"?420:kind=="combat"?380:650);
@@ -1419,6 +1777,165 @@ json deck_json(){
                     {"xp",deck_multiplier_x100("xp")},{"combat",deck_multiplier_x100("combat")}}}};
 }
 
+
+// ---- LeafDragons 15.0 : monde ouvert, aventure méthodique, forge, cartes ----
+int adventure15_total_stars(){int t=0;for(auto& kv:g.adventure15_stars)t+=kv.second;return t;}
+json adventure15_json(){
+  json chapters=json::array();
+  int start=std::max(1,g.adventure_chapter-2);
+  for(int ch=start;ch<start+6;++ch){json nodes=json::array();int cs=0;
+    for(int n=1;n<=12;++n){std::string key=fmt::format("{}-{}",ch,n);
+      int st=g.adventure15_stars.count(key)?g.adventure15_stars.at(key):0;cs+=st;
+      bool unlocked=(ch<g.adventure_chapter)||(ch==g.adventure_chapter&&n<=g.adventure_node);
+      nodes.push_back({{"chapter",ch},{"node",n},{"stars",st},{"unlocked",unlocked},
+        {"boss",n%4==0},{"power",180+ch*95+n*38},{"reward_gold",160+ch*55+n*22}});}
+    chapters.push_back({{"chapter",ch},{"name",fmt::format("Chapitre {} — {}",ch,
+      ch%6==1?"Prairies Mythiques":ch%6==2?"Forêt Multiverse":ch%6==3?"Volcans Anciens":
+      ch%6==4?"Abysses Cristal":ch%6==5?"Cimes Célestes":"Royaume des Titans")},
+      {"stars",cs},{"max_stars",36},{"nodes",nodes}});}
+  return {{"chapter",g.adventure_chapter},{"node",g.adventure_node},
+    {"total_stars",adventure15_total_stars()},{"visible_max_stars",216},
+    {"chapters",chapters},{"quasi_infinite",true},
+    {"note","Grille méthodique chapitres x 12 noeuds, étoiles sans plafond pratique."}};
+}
+json openworld15_json(int64_t now){
+  const Species* wild=g.wild_species.empty()?nullptr:find_species(g.wild_species);
+  int next_id=int(g.islands.size());
+  json islands=json::array();
+  for(int i=0;i<25;++i){bool owned=false;for(auto& isl:g.islands)if(isl.id==i)owned=true;
+    islands.push_back({{"id",i},{"name",island_name_for(i)},{"owned",owned},
+      {"next",i==next_id},{"cost_gems",island_gem_cost(i)},
+      {"req_level",1+i*2},{"theme",island_info(i).theme}});}
+  return {{"wild_species",g.wild_species},{"wild_name",wild?wild->name:"Aucun pet sauvage"},
+    {"wild_element",wild?wild->element:-1},{"wild_level",g.wild_level},
+    {"wild_hp",g.wild_hp},{"wild_max_hp",g.wild_max_hp},
+    {"wild_animation",g.wild_animation},{"captures",g.wild_captures},{"wins",g.wild_wins},
+    {"capture_chance_pct",wild?std::clamp(72-g.wild_level-(g.wild_max_hp?g.wild_hp*35/std::max(1,g.wild_max_hp):0),8,95):0},
+    {"islands",islands},{"islands_owned",int(g.islands.size())},{"islands_total",25},
+    {"openworld_bought",g.openworld_islands_bought},
+    {"note","Monde ouvert 3D : pets sauvages animés, capture, compagnons et achat d'îles sur place, sans port."}};
+}
+json forge15_json(){
+  static const char* ids[]={"pet","arme","armure","amulette","monture","familier"};
+  static const char* names[]={"Forge de pet","Arme du héros","Armure du héros","Amulette mythique","Monture","Familier"};
+  json items=json::array();int power=0;
+  for(int i=0;i<6;++i){int lvl=g.forge15_levels.count(ids[i])?g.forge15_levels.at(ids[i]):0;power+=lvl*(i==0?55:38);
+    items.push_back({{"id",ids[i]},{"name",names[i]},{"level",lvl},
+      {"cost_gold",int64_t(350*std::pow(1.65,std::min(lvl,40)))},
+      {"cost_tools",4+lvl*2},{"power",lvl*(i==0?55:38)}});}
+  static const char* styles[]={"Chevalier Leaf","Dresseur sauvage","Mage cristal","Capitaine ciel","Gardien forêt","Prince multiverse","Forgeron royal","Chasseur mythique","Oracle étoiles","Pirate des nuages","Titan apprenti","Légende Leaf"};
+  static const char* colors[]={"Vert Leaf","Bleu ciel","Rouge volcan","Violet cristal","Or royal","Noir ombre","Rose bonbon","Turquoise abysses","Blanc céleste","Orange soleil","Argent lune","Arc-en-ciel"};
+  static const char* titles[]={"Nouveau dresseur","Ami des pets","Gardien du royaume","Maître des îles","Champion de guilde","Héros du monde","Forgeron légendaire","Domptteur mythique","Roi des tournois","Légende vivante","Souverain multiverse","Leaf Éternel"};
+  return {{"items",items},{"power",power},{"character_style",g.character_style},
+    {"character_style_name",styles[g.character_style]},{"character_color",g.character_color},
+    {"character_color_name",colors[g.character_color]},{"character_title",g.character_title},
+    {"character_title_name",titles[g.character_title]},
+    {"note","Forge pets/équipements et personnage personnalisable, niveau royaume et guilde."}};
+}
+json cards15_json(){
+  return {{"td_level",g.td15_level},{"td_power",formation_power12()+g.td15_level*70},
+    {"arena_level",g.arena_card15_level},{"arena_power",formation_power12()+g.arena_card15_level*75},
+    {"tournament_wins",g.tournament15_wins},{"boss_war_damage",g.boss_war15_damage},
+    {"kingdom_visits",g.kingdom_visits15},{"replays",g.replays15},
+    {"note","Tower defense et arène à cartes simulées hors ligne, déploiement par cartes."}};
+}
+json breed_catalog15_json(int64_t now){
+  json combos=json::array();
+  // Index des combinaisons par éléments + événements actifs (chances affichées).
+  for(int a=0;a<10;++a)for(int b=a;b<10;++b){
+    int rare=std::clamp(4+((a*7+b*11)%18)+(a==b?3:0),3,28);
+    combos.push_back({{"element_a",a},{"element_b",b},
+      {"label",fmt::format("{} x {}",kElements[a].name,kElements[b].name)},
+      {"common_pct",100-rare},{"rare_pct",rare},
+      {"event_bonus_pct",((now/86400+a+b)%5==0)?8:0},
+      {"required",fmt::format("Parents {} et {}, niveau 5+, lien 30+",kElements[a].name,kElements[b].name)}});}
+  json events=json::array();
+  for(auto* e:active_events(now))events.push_back({{"name",e->name},{"kind",e->kind},
+    {"desc",e->desc},{"bonus_pct",std::string(e->kind)=="breed"?8:0}});
+  return {{"combos",combos},{"events",events},{"relaunch_count",g.breed_relaunch_count},
+    {"note","Index des combinaisons : résultats et chances avant de lancer, événements selon parents."}};
+}
+
+json extras15_json(int64_t now){
+  int64_t day=now/86400;
+  static const char* kinds[]={"Raids","Ombre (shadow)","Méga-raid","Heure de raid","Spotlight","Découvertes du jour","Festival"};
+  json cal=json::array();
+  for(int i=0;i<7;++i)cal.push_back({{"day_offset",i},{"kind",kinds[(day+i)%7]},
+    {"label",fmt::format("{} {}",i==0?"Aujourd'hui":i==1?"Demain":fmt::format("J+{}",i),kinds[(day+i)%7])},
+    {"bonus_pct",10+int((day+i)%5)*5}});
+  json lanes=json::array();
+  static const char* lane_names[]={"Voie gauche","Voie centrale","Voie droite"};
+  for(int i=0;i<3;++i)lanes.push_back({{"name",lane_names[i]},{"tower_hp",900+g.arena_card15_level*60+i*120},
+    {"enemy_power",240+g.arena_card15_level*48+i*35}});
+  json hand=json::array();
+  static const char* card_names[]={"Gardien Leaf","Éclair vif","Bélier cristal","Soigneuse lune","Dragonnet feu","Mur vivant","Fée des brumes","Titan apprenti"};
+  static const char* rar[]={"Commun","Rare","Épique","Légendaire"};
+  for(int i=0;i<8;++i){int idx=int((day*3+i)%8);
+    hand.push_back({{"id",fmt::format("carte{}",idx)},{"name",card_names[idx]},
+      {"rarity",rar[idx%4]},{"cost",1+idx%5},{"owned",g.card_collection15.count(fmt::format("carte{}",idx))?g.card_collection15.at(fmt::format("carte{}",idx)):0},
+      {"price_gold",180+idx*90}});}
+  json shop=json::array();
+  for(int i=0;i<6;++i){int idx=int((day+i*2)%8);
+    shop.push_back({{"id",fmt::format("carte{}",idx)},{"name",card_names[idx]},{"rarity",rar[idx%4]},
+      {"price_gold",180+idx*90},{"quantity",1+i%3}});}
+  json war=json::array();
+  for(int i=0;i<10;++i)war.push_back({{"node",i+1},{"stars",i<4?3:i<7?2:i<9?1:0},
+    {"power",300+i*85},{"scouted",i<6}});
+  json leagues=json::array();
+  static const char* divs[]={"Bronze","Argent","Or","Cristal","Légende"};
+  for(int i=0;i<5;++i)leagues.push_back({{"name",divs[i]},{"division",3-i%3},
+    {"loot_bonus_pct",i*12},{"points_needed",i*400}});
+  json roster=json::array();
+  for(auto* d:deck_dragons()){const Species* sp=find_species(d->species);
+    roster.push_back({{"id",d->id},{"name",d->name},{"species",sp?sp->name:""},
+      {"level",d->level},{"medals",std::min(12,d->level/4+(d->shiny?2:0))},
+      {"rank",d->rank},{"grade",d->grade},{"slot",d->deck_slot}});}
+
+  json relics=json::array();
+  static const char* relic_names[]={"Corne ancienne","Écaille soleil","Plume tempête","Cristal abysses","Œil de titan","Griffe comète","Cœur de forêt","Larme de lune","Rune du vent","Sceau royal","Fleur éternelle","Dent de volcan","Perle des marées","Aile d'argent","Pierre d'étoile","Masque multiverse","Clé des îles","Couronne Leaf"};
+  static const char* relic_groups[]={"Dragons","Éléments","Mythologie","Royaume"};
+  for(int i=0;i<18;++i)relics.push_back({{"name",relic_names[i]},{"group",relic_groups[i%4]},
+    {"rarity",rar[i%4]},{"stat_bonus_pct",2+i},{"owned",i<g.relics15%19},
+    {"effect",fmt::format("+{}% puissance, effet original Leaf",2+i)},
+    {"lore","Relique originale du royaume Leaf, lore à découvrir en jouant."}});
+  static const char* emblems[]={"Dragon Leaf","Aile cristal","Couronne forêt","Flamme douce","Lune des marées","Étoile multiverse","Gardien titan","Fée des brumes","Volcan royal","Rivière argent","Soleil levant","Souverain Leaf"};
+  return {{"calendar",cal},{"lanes",lanes},{"hand",hand},{"next_card",hand[0]},
+    {"elixir",10},{"hero",{{"level",g.hero_level},{"power",formation_power12()+g.hero_level*40},
+      {"hp",800+g.hero_level*90},{"attack",90+g.hero_level*14},{"defense",60+g.hero_level*10},
+      {"skills",json::array({{{"name","Frappe Leaf"},{"level",1+g.hero_level/5}},
+        {{"name","Bouclier cristal"},{"level",1+g.hero_level/7}},
+        {{"name","Soin de lune"},{"level",1+g.hero_level/9}}})}}},
+    {"altar",{{"cost_x1_gems",12},{"cost_x3_gems",32},
+      {"chances",json::array({{{"rarity","Rare"},{"pct",62}},{{"rarity","Épique"},{"pct",28}},
+        {{"rarity","Légendaire"},{"pct",9}},{{"rarity","Mythique"},{"pct",1}}})},
+      {"summons",g.summons15}}},
+    {"clan_war",{{"map",war},{"attacks_left",std::max(0,2-g.clan_attacks_used15%3)},
+      {"stars_total",21},{"note","Guerre de clan simulée hors ligne : scout, attaques et replays."}}},
+    {"card_shop",shop},{"leagues",leagues},{"roster",roster},
+    {"chest",{{"crowns",g.crowns15},{"ready",g.chest_ready15},{"opens",g.chest_opens15},
+      {"rewards",g.chest_rewards15},
+      {"preview","Cartes x3-x8, or, gemmes selon couronnes"}}},
+    {"elite_defense",{{"name","Tour élite Leaf"},{"level",g.td15_level},
+      {"hp",1200+g.td15_level*140},{"dps",85+g.td15_level*16},{"zone","Zone centrale"},
+      {"speed","Rapide"},{"targets","Sol + air"},{"range",6+g.td15_level/3}}},
+    {"siege",{{"name","Machine de siège Leaf"},{"level",g.siege15_level},
+      {"hp_before",900+g.siege15_level*160},{"hp_after",900+(g.siege15_level+1)*160},
+      {"dps_before",70+g.siege15_level*18},{"dps_after",70+(g.siege15_level+1)*18},
+      {"cost_gold",500+g.siege15_level*220},{"time_seconds",60+g.siege15_level*30},
+      {"hammer_cost",2+g.siege15_level}}},
+    {"reward_choice",json::array({
+      {{"id","carte1"},{"name","Éclair vif"},{"rarity","Rare"},{"progress","Nouvelle carte"}},
+      {{"id","carte3"},{"name","Soigneuse lune"},{"rarity","Épique"},{"progress","Progression +2"}}})},
+    {"arena_field",{{"towers",4},{"bridges",2},{"river",true},{"elixir",10},
+      {"timer_seconds",180},{"note","Tours, ponts et rivière : déploie tes cartes par lanes."}}},
+    {"relics",relics},{"emblem_name",emblems[g.emblem15]},
+    {"village_dense",{{"walls",24},{"defenses",8},{"gold_rate",120+g.player_level*6},
+      {"food_rate",90+g.player_level*5},{"note","Village dense : murs, défenses et ressources, boutons Attaquer et Magasin."}}},
+    {"lobby",{{"chest_slots",4},{"chest_timers",json::array({"Prêt","12 min","1 h","3 h"})},
+      {"buttons",json::array({"Battle","Store","Cards"})}}},
+    {"note","Calendrier, lanes, autel, guerre de clan, magasin de cartes et ligues simulés hors ligne, aucun asset copié."}};
+}
+
 // ---------------------------------------------------------------- save
 json save_json() {
   json j;
@@ -1469,7 +1986,7 @@ json save_json() {
   j["migrated_old"] = g.migrated_old;
   j["rng_state"] = g.rng_state;
   j["next_id"] = g.next_id;
-  j["schema"]=13; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
+  j["schema"]=16; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
   j["element_fragments"]=g.element_fragments; j["species_fragments"]=g.species_fragments;
   j["decor_inventory"]=g.decor_inventory; j["current_island"]=g.current_island;
   j["avatar"]={{"x",g.avatar_x},{"y",g.avatar_y},{"steps",g.explore_steps}};
@@ -1531,6 +2048,40 @@ json save_json() {
     {"sim_journal",g.sim_journal},{"battle_replay",g.battle_replay},
     {"market_prices",g.market_prices},{"defense_tests",g.defense_tests},
     {"defense_test_wins",g.defense_test_wins},{"season_choice",g.season_choice}};
+  j["bubble13"]={{"gum",g.bubble_gum},{"size",g.bubble_size},{"best",g.bubble_best},
+    {"world",g.bubble_world},{"enchants",g.bubble_enchants},{"potions",g.bubble_potions},
+    {"boost_until",g.bubble_boost_until},{"blows",g.bubble_blows}};
+  j["kingdom13"]={{"districts_unlocked",g.districts_unlocked},{"army_level",g.army_level},
+    {"spell_levels",g.spell_levels},{"league_points",g.league_points},
+    {"raid_stars",g.raid_stars},{"raid_loot_gold",g.raid_loot_gold},
+    {"war_attack_points",g.war_attack_points},{"revenge_targets",g.revenge_targets},
+    {"diagnostic_log",g.diagnostic_log}};
+  j["v14"]={{"wood",g.wood},{"stone",g.stone},{"tools",g.tools},
+    {"island_ring",g.island_ring},{"terraform",g.terraform_levels},
+    {"idle_stage",g.idle_stage},{"idle_wave",g.idle_wave},{"idle_auto",g.idle_auto},
+    {"prestige",g.prestige_count},{"reputation",g.reputation},
+    {"gear",g.gear_levels},{"talents",g.talent_levels},
+    {"offline_last_claim",g.offline_last_claim},{"daily14_day",g.daily14_day},
+    {"idle_boss_wins",g.idle_boss_wins},
+    {"village_counts",g.village_counts},{"village_jobs",g.village_jobs},
+    {"villagers",g.villagers},{"village_last_collect",g.village_last_collect},
+    {"village_collected",g.village_collected},
+    {"mode_levels",g.mode_levels},{"mode_wins",g.mode_wins},
+    {"mode_extra",g.mode_extra},{"mode_plays",g.mode_plays}};
+  j["v15"]={{"adventure_chapter",g.adventure_chapter},{"adventure_node",g.adventure_node},
+    {"adventure_stars",g.adventure15_stars},{"wild_species",g.wild_species},
+    {"wild_level",g.wild_level},{"wild_hp",g.wild_hp},{"wild_max_hp",g.wild_max_hp},
+    {"wild_animation",g.wild_animation},{"wild_captures",g.wild_captures},{"wild_wins",g.wild_wins},
+    {"openworld_islands_bought",g.openworld_islands_bought},{"forge",g.forge15_levels},
+    {"character_style",g.character_style},{"character_color",g.character_color},
+    {"character_title",g.character_title},{"td_level",g.td15_level},
+    {"arena_card_level",g.arena_card15_level},{"tournament_wins",g.tournament15_wins},
+    {"boss_war_damage",g.boss_war15_damage},{"kingdom_visits",g.kingdom_visits15},
+    {"replays",g.replays15},{"breed_relaunch",g.breed_relaunch_count},
+    {"crowns",g.crowns15},{"chest_opens",g.chest_opens15},{"summons",g.summons15},
+    {"clan_attacks_used",g.clan_attacks_used15},{"chest_ready",g.chest_ready15},
+    {"chest_rewards",g.chest_rewards15},{"card_collection",g.card_collection15},
+    {"siege_level",g.siege15_level},{"emblem",g.emblem15},{"relics",g.relics15}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -1635,7 +2186,7 @@ bool load_json(const json& j) {
     ng.rng_state = j.value("rng_state", uint64_t(88172645463325252ULL));
     if (ng.rng_state == 0) ng.rng_state = 88172645463325252ULL;
     ng.next_id = j.value("next_id", 1);
-    ng.schema=13; ng.schema_v2=13; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
+    ng.schema=16; ng.schema_v2=16; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
     auto ef=j.value("element_fragments",json::array()); for(size_t i=0;i<std::min<size_t>(ef.size(),10);++i) ng.element_fragments[i]=ef[i].get<int>();
     ng.species_fragments=j.value("species_fragments",std::map<std::string,int>{});
     ng.decor_inventory=j.value("decor_inventory",std::map<std::string,int>{});
@@ -1784,6 +2335,100 @@ bool load_json(const json& j) {
       ng.defense_tests=std::max(0,st.value("defense_tests",0));
       ng.defense_test_wins=std::max(0,st.value("defense_test_wins",0));
       ng.season_choice=st.value("season_choice",std::string("Équilibre")); }
+    try{ auto bb=j.value("bubble13",json::object());
+      ng.bubble_gum=std::max<int64_t>(0,bb.value("gum",int64_t(0)));
+      ng.bubble_size=std::clamp(bb.value("size",10),1,100000);
+      ng.bubble_best=std::clamp(bb.value("best",ng.bubble_size),1,100000);
+      ng.bubble_world=std::clamp(bb.value("world",0),0,7);
+      ng.bubble_enchants=bb.value("enchants",std::map<std::string,int>{});
+      ng.bubble_potions=bb.value("potions",std::map<std::string,int>{});
+      for(auto& kv:ng.bubble_enchants)kv.second=std::clamp(kv.second,0,999);
+      for(auto& kv:ng.bubble_potions)kv.second=std::clamp(kv.second,0,9999);
+      ng.bubble_boost_until=bb.value("boost_until",int64_t(0));
+      ng.bubble_blows=std::max<int64_t>(0,bb.value("blows",int64_t(0)));
+    }catch(...){ /* champs bulle corrompus : valeurs par défaut, partie gardée */ }
+    try{ auto kk=j.value("kingdom13",json::object());
+      ng.districts_unlocked=std::clamp(kk.value("districts_unlocked",1),1,7);
+      ng.army_level=std::clamp(kk.value("army_level",1),1,999);
+      ng.spell_levels=kk.value("spell_levels",std::map<std::string,int>{});
+      for(auto& kv:ng.spell_levels)kv.second=std::clamp(kv.second,0,999);
+      ng.league_points=std::max(0,kk.value("league_points",0));
+      ng.raid_stars=std::max(0,kk.value("raid_stars",0));
+      ng.raid_loot_gold=std::max<int64_t>(0,kk.value("raid_loot_gold",int64_t(0)));
+      ng.war_attack_points=std::max(0,kk.value("war_attack_points",0));
+      ng.revenge_targets=kk.value("revenge_targets",std::vector<std::string>{});
+      if(ng.revenge_targets.size()>12)ng.revenge_targets.erase(ng.revenge_targets.begin(),ng.revenge_targets.end()-12);
+      ng.diagnostic_log=kk.value("diagnostic_log",std::vector<std::string>{});
+      if(ng.diagnostic_log.size()>40)ng.diagnostic_log.erase(ng.diagnostic_log.begin(),ng.diagnostic_log.end()-40);
+    }catch(...){ /* champs royaume corrompus : valeurs par défaut, partie gardée */ }
+    try{ auto v=j.value("v14",json::object());
+      ng.wood=std::max<int64_t>(0,v.value("wood",int64_t(260)));
+      ng.stone=std::max<int64_t>(0,v.value("stone",int64_t(160)));
+      ng.tools=std::max<int64_t>(0,v.value("tools",int64_t(20)));
+      ng.island_ring=std::clamp(v.value("island_ring",0),0,6);
+      ng.terraform_levels=v.value("terraform",std::map<std::string,int>{});
+      ng.idle_stage=std::clamp(v.value("idle_stage",1),1,100000);
+      ng.idle_wave=std::clamp(v.value("idle_wave",1),1,5);
+      ng.idle_auto=v.value("idle_auto",false);
+      ng.prestige_count=std::max(0,v.value("prestige",0));
+      ng.reputation=std::max(0,v.value("reputation",0));
+      ng.gear_levels=v.value("gear",std::map<std::string,int>{});
+      ng.talent_levels=v.value("talents",std::map<std::string,int>{});
+      ng.offline_last_claim=std::max<int64_t>(0,v.value("offline_last_claim",int64_t(0)));
+      ng.daily14_day=v.value("daily14_day",int64_t(-1));
+      ng.idle_boss_wins=std::max<int64_t>(0,v.value("idle_boss_wins",int64_t(0)));
+      ng.village_counts=v.value("village_counts",std::map<std::string,int>{});
+      ng.village_jobs=v.value("village_jobs",std::map<std::string,int>{});
+      ng.villagers=std::clamp(v.value("villagers",8),1,10000);
+      ng.village_last_collect=std::max<int64_t>(0,v.value("village_last_collect",int64_t(0)));
+      ng.village_collected=std::max<int64_t>(0,v.value("village_collected",int64_t(0)));
+      ng.mode_levels=v.value("mode_levels",std::map<std::string,int>{});
+      ng.mode_wins=v.value("mode_wins",std::map<std::string,int>{});
+      ng.mode_extra=v.value("mode_extra",std::map<std::string,int>{});
+      ng.mode_plays=std::max<int64_t>(0,v.value("mode_plays",int64_t(0)));
+      for(auto* m:{&ng.terraform_levels,&ng.gear_levels,&ng.talent_levels,
+          &ng.village_counts,&ng.village_jobs,&ng.mode_levels,&ng.mode_wins,&ng.mode_extra})
+        for(auto& kv:*m)kv.second=std::clamp(kv.second,0,100000);
+    }catch(...){ /* champs 14.0 corrompus : valeurs par défaut, partie gardée */ }
+    try{ auto v=j.value("v15",json::object());
+      ng.adventure_chapter=std::clamp(v.value("adventure_chapter",1),1,100000);
+      ng.adventure_node=std::clamp(v.value("adventure_node",1),1,12);
+      ng.adventure15_stars=v.value("adventure_stars",std::map<std::string,int>{});
+      for(auto& kv:ng.adventure15_stars)kv.second=std::clamp(kv.second,0,3);
+      ng.wild_species=v.value("wild_species",std::string(""));
+      if(!ng.wild_species.empty()&&!find_species(ng.wild_species))ng.wild_species="";
+      ng.wild_level=std::clamp(v.value("wild_level",1),1,999);
+      ng.wild_max_hp=std::clamp(v.value("wild_max_hp",0),0,1000000);
+      ng.wild_hp=std::clamp(v.value("wild_hp",0),0,std::max(0,ng.wild_max_hp));
+      ng.wild_animation=v.value("wild_animation",std::string("repos"));
+      ng.wild_captures=std::max<int64_t>(0,v.value("wild_captures",int64_t(0)));
+      ng.wild_wins=std::max<int64_t>(0,v.value("wild_wins",int64_t(0)));
+      ng.openworld_islands_bought=std::clamp(v.value("openworld_islands_bought",0),0,24);
+      ng.forge15_levels=v.value("forge",std::map<std::string,int>{});
+      for(auto& kv:ng.forge15_levels)kv.second=std::clamp(kv.second,0,999);
+      ng.character_style=std::clamp(v.value("character_style",0),0,11);
+      ng.character_color=std::clamp(v.value("character_color",0),0,11);
+      ng.character_title=std::clamp(v.value("character_title",0),0,11);
+      ng.td15_level=std::clamp(v.value("td_level",1),1,100000);
+      ng.arena_card15_level=std::clamp(v.value("arena_card_level",1),1,100000);
+      ng.tournament15_wins=std::max(0,v.value("tournament_wins",0));
+      ng.boss_war15_damage=std::max(0,v.value("boss_war_damage",0));
+      ng.kingdom_visits15=std::max(0,v.value("kingdom_visits",0));
+      ng.replays15=v.value("replays",std::vector<std::string>{});
+      if(ng.replays15.size()>30)ng.replays15.erase(ng.replays15.begin(),ng.replays15.end()-30);
+      ng.breed_relaunch_count=std::max(0,v.value("breed_relaunch",0));
+      ng.crowns15=std::max(0,v.value("crowns",0));
+      ng.chest_opens15=std::max(0,v.value("chest_opens",0));
+      ng.summons15=std::max(0,v.value("summons",0));
+      ng.clan_attacks_used15=std::max(0,v.value("clan_attacks_used",0));
+      ng.chest_ready15=v.value("chest_ready",false);
+      ng.chest_rewards15=v.value("chest_rewards",std::vector<std::string>{});
+      ng.card_collection15=v.value("card_collection",std::map<std::string,int>{});
+      ng.siege15_level=std::clamp(v.value("siege_level",1),1,100000);
+      ng.emblem15=std::clamp(v.value("emblem",0),0,11);
+      ng.relics15=std::max(0,v.value("relics",0));
+    }catch(...){ /* champs 15.0 corrompus : valeurs par défaut, partie gardée */ }
+    ng.schema=16; ng.schema_v2=16;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
     if(ng.visited_nodes.empty()) ng.visited_nodes.push_back("0,0");
@@ -2309,11 +2954,12 @@ json snapshot(int64_t now, bool full=false) {
                    {"dungeons",16},{"archetypes",1000},{"creature_kinds",50},{"eras",8},
                    {"kingdom_buildings",10},{"rival_kingdoms",int(bot_catalog().size())},{"decor_types",int(decor_catalog().size())},{"events",int(event_catalog().size())},
                    {"bots",int(bot_catalog().size())},{"interiors",int(decor_catalog().size())+16},
-                   {"route_islands",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","12.0.0"},{"egg_types",40},{"islands_total",25},{"placement","libre sans quadrillage"},{"creature_renderer","OpenGL maillage triangule"},{"deck_slots",6},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
+                   {"route_islands",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","15.0.0"},{"egg_types",40},{"islands_total",25},{"placement","libre sans quadrillage"},{"creature_renderer","OpenGL maillage triangule"},{"deck_slots",6},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
                    {"body_plans",16},{"mesh_materials",6},{"mesh_accessories",9},{"mesh_mutations",8},{"mesh_face_variants",6},{"families",500},{"variants",4},{"themed_islands",8},{"guardian_towers",10},
                    {"world_zones",12},{"structure_types",52},{"orientation","landscape"},
                    {"renderer","OpenGL ES vraie 3D low-poly"},{"building_tiers",6},
-                   {"strategy_skills",12},{"formation_slots",6},{"simulated_kingdoms",int(bot_catalog().size())}};
+                   {"strategy_skills",12},{"formation_slots",6},{"simulated_kingdoms",int(bot_catalog().size())},{"bubble_worlds",8},{"bubble_enchants",6},{"districts",7},{"spells",6},{"renderer_static_dynamic","VBO statique + dynamique uniform"},
+                   {"island_rings",7},{"terraform_types",6},{"gear_slots",6},{"talents",6},{"village_buildings14",8},{"modes14",23}};
   s["orbs"]=g.orbs;
   s["fragments"]={{"universal",g.universal_fragments},{"elements",g.element_fragments},{"species",g.species_fragments}};
   s["decor_inventory"]=g.decor_inventory;
@@ -2676,6 +3322,12 @@ json snapshot(int64_t now, bool full=false) {
         {"silhouette",a.silhouette},{"signature",a.signature},{"favorite",a.favorite},
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
+  s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now);
+  s["bubble13"]=bubble13_json(now);
+  s["kingdom13"]=kingdom13_json(now);
+  s["diagnostic"]={{"log",g.diagnostic_log},{"schema",16},
+    {"note","Journal diagnostic exportable : erreurs récupérables, aucune donnée personnelle."}};
   s["strategy12"]=strategy12_json(now);
   s["simulation12"]=simulation12_json(now);
   s["trade_board"]=trade_board_json(now); s["village_buildings"]=village_buildings_json();
@@ -2683,6 +3335,15 @@ json snapshot(int64_t now, bool full=false) {
   s["breed_preview"]=breed_preview_json(g.breed_preview_a,g.breed_preview_b);
   s["breed_suggestions"]=breed_suggestions_json();
   s["breed_history"]=g.breed_history;
+  s["nav15"]={{"bottom",json::array({"Menu","Royaume","Œufs (Index)","Combat"})},
+    {"bubble_taps_removed",true},{"islands_button_removed",true},
+    {"habitats_button_removed",true},{"port_removed",true},{"view_2d_removed",true}};
+  s["adventure15"]=adventure15_json();
+  s["openworld15"]=openworld15_json(now);
+  s["forge15"]=forge15_json();
+  s["cards15"]=cards15_json();
+  s["breed_catalog15"]=breed_catalog15_json(now);
+  s["extras15"]=extras15_json(now);
   // Last journal lines for the in-game journal screen.
   std::string log_text = g_log_stream.str();
   if (log_text.size() > 4000) log_text = log_text.substr(log_text.size() - 4000);
@@ -4396,6 +5057,527 @@ std::string handle_command(const std::string& command_json) {
       start_battle("defense",g.defense_wins*2+g.player_level,{});
       return respond(true,fmt::format("Vague de défense : tes murs, tours et héros (puissance {}) protègent le royaume",kingdom_power()),now).dump();
     }
+
+    if(op=="bubble_blow"){
+      int mult=bubble_multiplier_pct(now);
+      int64_t gum=std::max<int64_t>(1,(8+g.player_level*2+g.bubble_size/25)*mult/100);
+      int growth=1+bubble_enchant_level("taille")+(g.bubble_boost_until>now?2:0)+rng_int(3);
+      g.bubble_gum+=gum; g.bubble_size+=growth; g.bubble_blows++;
+      g.bubble_best=std::max(g.bubble_best,g.bubble_size);
+      int64_t gold_gain=bubble_enchant_level("or")*3;
+      if(gold_gain>0)g.gold+=gold_gain;
+      int secret_pct=kBubbleWorlds[std::clamp(g.bubble_world,0,7)].secret_pct
+          +std::min(5,bubble_enchant_level("chance"));
+      std::string extra_msg;
+      if(rng_int(1000)<secret_pct*3){ // œuf secret rare, chances affichées dans l'UI
+        Egg e;e.id=g.next_id++;e.species=catalog()[rng_int(int(catalog().size()))].id;
+        e.total=egg_seconds(find_species(e.species));e.ready_at=now+e.total;e.secret=true;
+        e.shiny=rng_chance(12);g.eggs.push_back(e);discover_species(e.species);
+        extra_msg=" • ŒUF SECRET trouvé dans la bulle !";
+      }
+      gain_player_xp(3);
+      return respond(true,fmt::format("Bulle soufflée : +{} chewing-gum (x{}%), taille {} cm{}{}",
+          gum,mult,g.bubble_size,gold_gain>0?fmt::format(" • +{} or",gold_gain):"",extra_msg),now).dump();
+    }
+    if(op=="bubble_world"){
+      int id=std::clamp(cmd.value("id",0),0,7); auto& w=kBubbleWorlds[id];
+      if(g.bubble_best<w.req_size)
+        return respond(false,fmt::format("Il faut une bulle de {} cm pour {} (record {})",w.req_size,w.name,g.bubble_best),now).dump();
+      g.bubble_world=id; event_bump("explore",now);
+      return respond(true,fmt::format("Bienvenue : {} • multiplicateur x{}% • œuf secret {}%",
+          w.name,w.mult_pct,w.secret_pct),now).dump();
+    }
+    if(op=="bubble_enchant"){
+      std::string id=cmd.value("id",std::string("souffle")); const BubbleEnchantInfo* found=nullptr;
+      for(auto& e:kBubbleEnchants)if(id==e.id)found=&e;
+      if(!found)return respond(false,"Enchantement bulle inconnu",now).dump();
+      int lvl=bubble_enchant_level(id);
+      int64_t cost=int64_t(found->base_cost*std::pow(1.6,std::min(lvl,40)));
+      if(g.bubble_gum<cost)return respond(false,fmt::format("Il faut {} chewing-gum pour {} niveau {}",cost,found->name,lvl+1),now).dump();
+      g.bubble_gum-=cost; g.bubble_enchants[id]=lvl+1; gain_player_xp(12+lvl);
+      return respond(true,fmt::format("{} niveau {} • multiplicateur bulle x{}%",found->name,lvl+1,bubble_multiplier_pct(now)),now).dump();
+    }
+    if(op=="bubble_potion"){
+      std::string kind=cmd.value("kind",std::string("boost"));
+      if(kind=="buy_boost"||kind=="buy_chance"){
+        int64_t cost=kind=="buy_boost"?350:500;
+        if(g.bubble_gum<cost)return respond(false,fmt::format("Il faut {} chewing-gum pour cette potion",cost),now).dump();
+        g.bubble_gum-=cost; g.bubble_potions[kind=="buy_boost"?"boost":"chance"]++;
+        return respond(true,"Potion bulle achetée et rangée",now).dump();
+      }
+      if(kind=="use_boost"){
+        if(g.bubble_potions["boost"]<=0)return respond(false,"Aucune potion boost : achète-en une avec du chewing-gum",now).dump();
+        g.bubble_potions["boost"]--; g.bubble_boost_until=now+600;
+        return respond(true,"Potion boost : gains bulle x2 pendant 10 minutes",now).dump();
+      }
+      if(kind=="use_chance"){
+        if(g.bubble_potions["chance"]<=0)return respond(false,"Aucune potion chance en réserve",now).dump();
+        g.bubble_potions["chance"]--; g.egg_luck_charges+=3;
+        return respond(true,"Potion chance : +3 charges de chance pour les œufs",now).dump();
+      }
+      return respond(false,"Potion bulle inconnue",now).dump();
+    }
+    if(op=="district_unlock"){
+      int id=std::clamp(cmd.value("id",g.districts_unlocked),0,6);
+      if(id<g.districts_unlocked)return respond(false,"District déjà débloqué",now).dump();
+      if(id>g.districts_unlocked)return respond(false,"Débloque d'abord le district précédent (royaume qui grandit pas à pas)",now).dump();
+      auto& d=kDistricts[id];
+      if(g.player_level<d.req_level)return respond(false,fmt::format("Niveau {} requis pour {}",d.req_level,d.name),now).dump();
+      if(g.gold<d.cost_gold||g.gems<d.cost_gems)
+        return respond(false,fmt::format("Il faut {} or et {} gemmes gagnées en jeu pour {}",d.cost_gold,d.cost_gems,d.name),now).dump();
+      g.gold-=d.cost_gold; g.gems-=d.cost_gems; g.districts_unlocked=id+1;
+      gain_player_xp(60+id*30); journal_push(fmt::format("District débloqué : {} (royaume agrandi, bonus {}%)",d.name,d.bonus_pct));
+      return respond(true,fmt::format("District débloqué : {} • ton royaume grandit en 3D • bonus global {}%",d.name,d.bonus_pct),now).dump();
+    }
+    if(op=="army_train"){
+      int64_t cost=200+g.army_level*120;
+      if(g.food<cost)return respond(false,fmt::format("Il faut {} nourriture pour entraîner l'armée niveau {}",cost,g.army_level+1),now).dump();
+      g.food-=cost; g.army_level++; gain_player_xp(25);
+      return respond(true,fmt::format("Armée de compagnons niveau {} • puissance d'attaque {}",g.army_level,attack_power13()),now).dump();
+    }
+    if(op=="spell_upgrade"){
+      std::string id=cmd.value("id",std::string("meteore")); const SpellInfo* found=nullptr;
+      for(auto& sp:kSpells13)if(id==sp.id)found=&sp;
+      if(!found)return respond(false,"Sort inconnu",now).dump();
+      int lvl=spell_level13(id);
+      int64_t cost=int64_t(found->base_cost*std::pow(1.55,std::min(lvl,40)));
+      if(g.gold<cost)return respond(false,fmt::format("Il faut {} or pour {} niveau {}",cost,found->name,lvl+1),now).dump();
+      g.gold-=cost; g.spell_levels[id]=lvl+1; gain_player_xp(20+lvl);
+      return respond(true,fmt::format("{} niveau {} • puissance d'attaque {}",found->name,lvl+1,attack_power13()),now).dump();
+    }
+    if(op=="raid_attack13"){
+      const BotInfo* bot=find_bot(cmd.value("bot_id",std::string("lina")));
+      if(!bot)return respond(false,"Adversaire simulé introuvable",now).dump();
+      std::string scope=cmd.value("scope",std::string("world"));
+      if(scope!="world"&&scope!="guild"&&scope!="revenge")
+        return respond(false,"Portée d'attaque inconnue : world, guild ou revenge",now).dump();
+      size_t bot_index=0;for(size_t i=0;i<bot_catalog().size();++i)if(bot_catalog()[i].id==bot->id)bot_index=i;
+      if(((now/3600+int(bot_index))%17)==0)
+        return respond(false,fmt::format("Le royaume simulé de {} a un bouclier de paix actif : choisis un autre adversaire",bot->name),now).dump();
+      int lv=bot_level(*bot,now);
+      int defense=260+lv*62+int(bot_index%7)*45+(g.bot_xp.count(bot->id)?g.bot_xp.at(bot->id)/4:0);
+      int mine=attack_power13();
+      int roll=rng_int(21)-10; // ±10% de bataille, annoncé dans le replay
+      int effective=mine*(100+roll)/100;
+      int stars=effective>=defense*13/10?3:effective>=defense?2:effective>=defense*3/4?1:0;
+      int64_t loot_gold=stars>0?(600+lv*110)*stars/3:0;
+      int64_t loot_food=stars>0?(150+lv*30)*stars/3:0;
+      int64_t loot_gum=stars>0?(80+lv*18)*stars/3:0;
+      int trophies=stars>0?8+lv+stars*4:-5;
+      g.gold+=loot_gold; g.food+=loot_food; g.bubble_gum+=loot_gum;
+      g.raid_loot_gold+=loot_gold; g.raid_stars+=stars;
+      g.trophies=std::max(0,g.trophies+trophies);
+      g.league_points=std::max(0,g.league_points+(stars>0?stars*18+lv:-8));
+      if(stars>0){g.raid_wins++;g.shield_until=now+4*3600;}else g.raid_losses++;
+      if(scope=="guild"){int wp=stars*40+lv*2;g.war_attack_points+=wp;g.guild_war_points+=wp;g.guild_xp+=stars*15;
+        if(stars>=2)g.guild_war_wins++;}
+      if(scope=="revenge"){
+        g.revenge_targets.erase(std::remove(g.revenge_targets.begin(),g.revenge_targets.end(),std::string(bot->id)),g.revenge_targets.end());
+      }else if(stars==0){
+        if(std::find(g.revenge_targets.begin(),g.revenge_targets.end(),std::string(bot->id))==g.revenge_targets.end())
+          g.revenge_targets.push_back(bot->id);
+        if(g.revenge_targets.size()>12)g.revenge_targets.erase(g.revenge_targets.begin());
+      }
+      std::string line=fmt::format("Attaque {} contre {} ({}) : puissance {} ({}%) vs défense {} — {} étoile(s), butin {} or/{} nourriture/{} chewing-gum (simulé)",
+          scope=="guild"?"de guerre de guilde":scope=="revenge"?"revanche":"mondiale",
+          bot->name,bot->guild,mine,roll,defense,stars,loot_gold,loot_food,loot_gum);
+      g.battle_replay.push_back(line);
+      if(g.battle_replay.size()>20)g.battle_replay.erase(g.battle_replay.begin(),g.battle_replay.end()-20);
+      g.raid_history.push_back(line);
+      if(g.raid_history.size()>30)g.raid_history.erase(g.raid_history.begin(),g.raid_history.end()-30);
+      gain_player_xp(stars>0?35:12); event_bump("battle",now);
+      return respond(stars>0,line+fmt::format(" • ligue {} ({} pts){}",league_name13(g.league_points),
+          g.league_points,stars>0?" • bouclier 4 h":" • revanche disponible, aucun dragon perdu"),now).dump();
+    }
+
+    if(op=="island_expand"){
+      int next=g.island_ring+1;
+      if(next>6)return respond(false,"Île déjà au maximum : Île Géante Capitale (220%)",now).dump();
+      auto& r=kIslandRings[next];
+      if(g.player_level<r.req_level)return respond(false,fmt::format("Niveau {} requis pour {} (tu es niveau {})",r.req_level,r.name,g.player_level),now).dump();
+      if(g.gold<r.gold||g.wood<r.wood||g.stone<r.stone)
+        return respond(false,fmt::format("Il faut {} or, {} bois et {} pierre pour {} (tu as {}/{}/{})",r.gold,r.wood,r.stone,r.name,g.gold,g.wood,g.stone),now).dump();
+      g.gold-=r.gold;g.wood-=r.wood;g.stone-=r.stone;g.island_ring=next;
+      gain_player_xp(80+next*40);
+      journal_push(fmt::format("Île agrandie : {} (taille {}%)",r.name,r.size_pct));
+      return respond(true,fmt::format("🏝️ Île agrandie : {} • taille {}% • nouvelles parcelles en 3D, déplace tes bâtiments librement",r.name,r.size_pct),now).dump();
+    }
+    if(op=="terraform"){
+      std::string id=cmd.value("id",std::string("plage"));const TerraformInfo* f=nullptr;
+      for(auto& t:kTerraform)if(id==t.id)f=&t;
+      if(!f)return respond(false,"Terraformage inconnu",now).dump();
+      int lvl=terraform_level(id);
+      int64_t cg=int64_t(f->gold*std::pow(1.7,std::min(lvl,30)));
+      int64_t cw=int64_t(f->wood*std::pow(1.6,std::min(lvl,30)));
+      int64_t cs=int64_t(f->stone*std::pow(1.6,std::min(lvl,30)));
+      if(g.gold<cg||g.wood<cw||g.stone<cs)
+        return respond(false,fmt::format("Il faut {} or, {} bois, {} pierre pour {} niveau {}",cg,cw,cs,f->name,lvl+1),now).dump();
+      g.gold-=cg;g.wood-=cw;g.stone-=cs;g.terraform_levels[id]=lvl+1;
+      gain_player_xp(15+lvl*2);
+      return respond(true,fmt::format("{} niveau {} • bonus île total {}%",f->name,lvl+1,island_bonus_pct()),now).dump();
+    }
+    if(op=="idle_fight"){
+      int mine=idle_power14(),enemy=idle_enemy_power();
+      int win=std::clamp(50+(mine-enemy)/14,5,97);
+      bool boss=g.idle_wave>=5;
+      bool victory=rng_int(100)<win;
+      int64_t gold=0,food=0;int xp=0;
+      if(victory){
+        gold=(90+g.idle_stage*22+g.idle_wave*15)*(boss?4:1)*(100+island_bonus_pct())/100;
+        food=(25+g.idle_stage*5)*(boss?3:1);
+        xp=(boss?60:18)+g.idle_stage/2+talent_level("sagesse")*2;
+        g.gold+=gold;g.food+=food;
+        if(boss){g.idle_boss_wins++;g.gems+=2+g.idle_stage/10;g.idle_stage++;g.idle_wave=1;}
+        else g.idle_wave++;
+        gain_player_xp(xp);event_bump("battle",now);
+        return respond(true,fmt::format("{} Stage {} vague {} gagnée ({}% annoncé) : +{} or, +{} nourriture, +{} XP{}",boss?"👑 BOSS VAINCU !":"⚔️",g.idle_stage,boss?5:g.idle_wave-1,win,gold,food,xp,boss?" • gemmes gagnées, stage suivant ouvert":""),now).dump();
+      }
+      gain_player_xp(6);
+      return respond(false,fmt::format("Vague repoussée ({}% annoncé, puissance {} vs {}) : forge ton équipement, monte tes talents ou reviens plus fort — aucun dragon perdu",win,mine,enemy),now).dump();
+    }
+    if(op=="idle_auto"){g.idle_auto=!g.idle_auto;
+      return respond(true,g.idle_auto?"Mode auto activé : tes pets enchaînent les vagues quand tu appuies sur Combattre":"Mode auto désactivé : tu choisis chaque vague",now).dump();}
+    if(op=="gear_forge"){
+      std::string id=cmd.value("id",std::string("arme"));const GearInfo* f=nullptr;
+      for(auto& e:kGear)if(id==e.id)f=&e;
+      if(!f)return respond(false,"Équipement inconnu",now).dump();
+      int lvl=gear_level(id);
+      int64_t cost=int64_t(f->base_cost*std::pow(1.55,std::min(lvl,40)));
+      if(g.gold<cost)return respond(false,fmt::format("Il faut {} or pour forger {} niveau {}",cost,f->name,lvl+1),now).dump();
+      g.gold-=cost;g.gear_levels[id]=lvl+1;gain_player_xp(14+lvl);
+      return respond(true,fmt::format("🔨 {} niveau {} ({}) • puissance idle {}",f->name,lvl+1,gear_rarity(lvl+1),idle_power14()),now).dump();
+    }
+    if(op=="talent14_up"){
+      std::string id=cmd.value("id",std::string("force"));const TalentInfo* f=nullptr;
+      for(auto& t:kTalents)if(id==t.id)f=&t;
+      if(!f)return respond(false,"Talent inconnu",now).dump();
+      int lvl=talent_level(id);
+      int64_t cost=int64_t(180*std::pow(1.6,std::min(lvl,40)));
+      if(g.gold<cost)return respond(false,fmt::format("Il faut {} or pour {} niveau {}",cost,f->name,lvl+1),now).dump();
+      g.gold-=cost;g.talent_levels[id]=lvl+1;gain_player_xp(12+lvl);
+      return respond(true,fmt::format("{} niveau {} • puissance idle {}",f->name,lvl+1,idle_power14()),now).dump();
+    }
+    if(op=="offline_claim"){
+      int64_t gold=offline_pending_gold(now);
+      if(gold<=0)return respond(false,"Coffre hors ligne vide : reviens dans au moins 15 minutes",now).dump();
+      int64_t food=gold/4;g.gold+=gold;g.food+=food;g.offline_last_claim=now;
+      gain_player_xp(20);
+      return respond(true,fmt::format("🎁 Coffre de retour : +{} or, +{} nourriture (plafond 12 h, aucun dragon perdu pendant ton absence)",gold,food),now).dump();
+    }
+    if(op=="prestige"){
+      if(g.idle_stage<30)return respond(false,fmt::format("Prestige dès le stage 30 (tu es au stage {})",g.idle_stage),now).dump();
+      int rep=g.idle_stage/10;g.reputation+=rep;g.prestige_count++;
+      int64_t gems=10+g.prestige_count*5;g.gems+=gems;
+      g.idle_stage=1;g.idle_wave=1;gain_player_xp(100);
+      journal_push(fmt::format("Prestige {} : +{} réputation",g.prestige_count,rep));
+      return respond(true,fmt::format("👑 Prestige {} : +{} réputation permanente, +{} gemmes, stages relancés plus fort — dragons, titres et équipements conservés",g.prestige_count,rep,gems),now).dump();
+    }
+    if(op=="daily14_claim"){
+      int64_t day=now/86400;
+      if(g.daily14_day==day)return respond(false,"Quête du jour déjà réclamée : reviens demain",now).dump();
+      g.daily14_day=day;
+      int64_t gold=300+g.player_level*40;g.gold+=gold;g.food+=120;g.wood+=60;g.stone+=40;g.gems+=3;
+      gain_player_xp(40);
+      return respond(true,fmt::format("📅 Quête du jour : +{} or, +120 nourriture, +60 bois, +40 pierre, +3 gemmes",gold),now).dump();
+    }
+    if(op=="village_build"){
+      std::string id=cmd.value("id",std::string("maison"));const VillageInfo* f=nullptr;
+      for(auto& v:kVillage)if(id==v.id)f=&v;
+      if(!f)return respond(false,"Bâtiment de village inconnu",now).dump();
+      int n=village_count(id);
+      int64_t cg=int64_t(f->gold*std::pow(1.45,std::min(n,30)));
+      int64_t cw=int64_t(f->wood*std::pow(1.4,std::min(n,30)));
+      int64_t cs=int64_t(f->stone*std::pow(1.4,std::min(n,30)));
+      if(g.gold<cg||g.wood<cw||g.stone<cs)
+        return respond(false,fmt::format("Il faut {} or, {} bois, {} pierre pour {} n°{}",cg,cw,cs,f->name,n+1),now).dump();
+      g.gold-=cg;g.wood-=cw;g.stone-=cs;g.village_counts[id]=n+1;
+      if(id=="maison")g.villagers=std::min(village_capacity(),g.villagers+2);
+      gain_player_xp(18+n*2);
+      return respond(true,fmt::format("{} construit ({} au total) • villageois {}/{} • bonheur {}%",f->name,n+1,g.villagers,village_capacity(),village_happiness()),now).dump();
+    }
+    if(op=="village_job"){
+      std::string id=cmd.value("id",std::string("fermier"));
+      static const char* jobs[]={"fermier","bucheron","mineur","artisan","marchand"};
+      bool ok=false;for(auto j:jobs)if(id==j)ok=true;
+      if(!ok)return respond(false,"Métier inconnu",now).dump();
+      int assigned=0;for(auto j:jobs)assigned+=village_job(j);
+      if(assigned>=g.villagers)return respond(false,fmt::format("Tous tes {} villageois ont déjà un métier : construis des maisons",g.villagers),now).dump();
+      g.village_jobs[id]=village_job(id)+1;
+      return respond(true,fmt::format("Villageois assigné : {} ({} au total, {}/{} assignés)",id,g.village_jobs[id],assigned+1,g.villagers),now).dump();
+    }
+    if(op=="village_collect"){
+      int64_t elapsed=g.village_last_collect<=0?3600:std::max<int64_t>(0,now-g.village_last_collect);
+      int64_t minutes=std::clamp<int64_t>(elapsed/60,15,480);
+      double hours=minutes/60.0;
+      int happy=village_happiness();
+      int64_t food=int64_t(hours*(village_count("ferme")*26+village_job("fermier")*14+terraform_level("riviere")*8)*(100+happy)/100);
+      int64_t wood=int64_t(hours*(village_job("bucheron")*16+terraform_level("foret")*6+4));
+      int64_t stone=int64_t(hours*(village_job("mineur")*12+terraform_level("falaise")*5+2));
+      int64_t tools=int64_t(hours*(village_count("atelier")*5+village_job("artisan")*4));
+      int64_t wood_used=std::min(g.wood+wood,tools*2);
+      int64_t gold=int64_t(hours*(village_count("marche")*34+village_job("marchand")*18+(happy/12+village_count("marche")*2)*6));
+      g.food+=food;g.wood+=wood-wood_used;g.stone+=stone;g.tools+=tools;g.gold+=gold;
+      g.village_last_collect=now;g.village_collected++;
+      if(happy>=65&&g.villagers<village_capacity())g.villagers++;
+      gain_player_xp(16);
+      return respond(true,fmt::format("🧺 Collecte du village ({} min, bonheur {}%) : +{} nourriture, +{} bois, +{} pierre, +{} outils, +{} or • villageois {}/{}",minutes,happy,food,wood-wood_used,stone,tools,gold,g.villagers,village_capacity()),now).dump();
+    }
+    if(op=="mode_play"){
+      std::string id=cmd.value("id",std::string("capture"));const ModeInfo* f=nullptr;
+      for(auto& m:kModes14)if(id==m.id)f=&m;
+      if(!f)return respond(false,"Mode inconnu",now).dump();
+      int lvl=mode_level(id);
+      int64_t cost=15+lvl*4;
+      if(g.food<cost)return respond(false,fmt::format("Il faut {} nourriture pour {}",cost,f->name),now).dump();
+      g.food-=cost;g.mode_plays++;
+      int req=f->req_power+lvl*35;
+      int win=std::clamp(55+(idle_power14()-req)/16,5,97);
+      bool victory=rng_int(100)<win;
+      std::string extra;
+      if(id=="peche"){
+        int cm=12+rng_int(90)+lvl*3;
+        g.mode_extra["poissons"]++;
+        g.mode_extra["poisson_record"]=std::max(g.mode_extra["poisson_record"],cm);
+        extra=fmt::format(" • poisson de {} cm (record {} cm, {} poissons)",cm,g.mode_extra["poisson_record"],g.mode_extra["poissons"]);
+      }
+      if(id=="alchimie"&&victory&&rng_chance(45)){g.mode_extra["recettes"]++;
+        extra=fmt::format(" • nouvelle recette découverte ({} au total)",g.mode_extra["recettes"]);}
+      if(id=="capture"&&victory&&rng_chance(18)){
+        Egg e;e.id=g.next_id++;e.species=catalog()[rng_int(int(catalog().size()))].id;
+        e.total=egg_seconds(find_species(e.species));e.ready_at=now+e.total;e.secret=true;
+        e.shiny=rng_chance(10);g.eggs.push_back(e);discover_species(e.species);
+        extra+=" • œuf de créature capturée ajouté à tes œufs !";
+      }
+      if(id=="histoire"||id=="roi"){
+        int choice=std::clamp(cmd.value("choice",0),0,2);
+        static const char* outcomes[]={"tu aides le village : bonheur et réputation montent",
+          "tu gardes le trésor : l'or rentre, les villageois murmurent",
+          "tu renforces l'armée : la défense du royaume grandit"};
+        extra=std::string(" • ")+outcomes[choice];
+        if(choice==0)g.reputation+=1;
+      }
+      if(!victory){gain_player_xp(5);
+        return respond(false,fmt::format("{} : essai repoussé ({}% annoncé){} — aucun dragon perdu, réessaie plus fort",f->name,win,extra),now).dump();}
+      g.mode_levels[id]=lvl+1;g.mode_wins[id]++;
+      int64_t gold=(140+lvl*45)*(100+island_bonus_pct())/100;
+      int64_t food=30+lvl*8;g.gold+=gold;g.food+=food;
+      if(lvl%5==4)g.gems+=2;
+      gain_player_xp(16+lvl);event_bump("explore",now);
+      return respond(true,fmt::format("{} niveau {} réussi ({}% annoncé) : +{} or, +{} nourriture{}",f->name,lvl+1,win,gold,food,extra),now).dump();
+    }
+    if(op=="quiz_answer"){
+      int choice=std::clamp(cmd.value("choice",0),0,2);
+      static const int answers[]={0,0,1,0,1,1};
+      int qi=int((now/3600+g.mode_plays)%6);
+      g.mode_plays++;
+      if(choice!=answers[qi])return respond(false,"Mauvaise réponse au quiz du monde : la question change, réessaie !",now).dump();
+      g.mode_levels["quiz"]++;g.mode_wins["quiz"]++;
+      int64_t gold=180+mode_level("quiz")*30;g.gold+=gold;gain_player_xp(22);
+      return respond(true,fmt::format("🌍 Bonne réponse ! +{} or • quiz niveau {}",gold,mode_level("quiz")),now).dump();
+    }
+
+    if(op=="openworld_buy_island"){
+      ensure_islands();
+      if(int(g.islands.size())>=25)return respond(false,"Les 25 îles du monde ouvert sont déjà à toi",now).dump();
+      int id=int(g.islands.size());
+      int cost=island_gem_cost(id);
+      if(g.player_level<1+id*2)return respond(false,fmt::format("Niveau {} requis pour acheter {} dans le monde ouvert",1+id*2,island_name_for(id)),now).dump();
+      if(g.gems<cost)return respond(false,fmt::format("Il faut {} gemmes gagnables pour {}",cost,island_name_for(id)),now).dump();
+      g.gems-=cost;Island isl;isl.id=id;isl.name=island_name_for(id);isl.theme=island_info(id).theme;isl.level=1;
+      g.islands.push_back(isl);g.current_island=id;g.openworld_islands_bought++;gain_player_xp(60);
+      return respond(true,fmt::format("🏝️ {} achetée directement dans le monde ouvert 3D ({}/25), sans port ni bouton Îles",isl.name,int(g.islands.size())),now).dump();
+    }
+    if(op=="wild_encounter15"){
+      const Species& sp=catalog()[rng_int(int(catalog().size()))];
+      g.wild_species=sp.id;g.wild_level=std::max(1,g.player_level+rng_int(7)-2);
+      g.wild_max_hp=120+g.wild_level*28+sp.rarity*45;g.wild_hp=g.wild_max_hp;
+      g.wild_animation="apparition";discover_species(sp.id);
+      return respond(true,fmt::format("🌿 Pet sauvage {} niveau {} apparaît dans les hautes herbes du monde ouvert !",sp.name,g.wild_level),now).dump();
+    }
+    if(op=="wild_action15"){
+      if(g.wild_species.empty()||g.wild_hp<=0)return respond(false,"Aucun pet sauvage : cherche dans le monde ouvert",now).dump();
+      std::string action=cmd.value("action",std::string("attack"));
+      if(action!="attack"&&action!="capture"&&action!="flee")
+        return respond(false,"Action sauvage inconnue : attaque, capture ou fuite",now).dump();
+      const Species* sp=find_species(g.wild_species);
+      if(action=="flee"){g.wild_animation="fuite";g.wild_species="";g.wild_hp=0;
+        return respond(true,"Tu fuis proprement, ton compagnon te suit",now).dump();}
+      if(action=="capture"){
+        int chance=std::clamp(72-g.wild_level-g.wild_hp*35/std::max(1,g.wild_max_hp),8,95);
+        g.wild_animation="capture";
+        if(rng_int(100)<chance){Dragon d;d.id=g.next_id++;d.species=sp->id;d.name=sp->name;
+          d.level=g.wild_level;d.stage=std::min(4,g.wild_level/12);d.habitat=-1;d.bond=45;
+          g.dragons.push_back(d);g.wild_captures++;g.captures++;g.wild_species="";g.wild_hp=0;
+          gain_player_xp(45);event_bump("capture",now);
+          return respond(true,fmt::format("✨ Capture réussie ({}% annoncé) : {} rejoint ton inventaire et peut devenir compagnon",chance,sp->name),now).dump();}
+        g.wild_hp=std::min(g.wild_max_hp,g.wild_hp+18);
+        return respond(false,fmt::format("Capture ratée ({}% annoncé) : {} se libère, affaiblis-le encore",chance,sp->name),now).dump();}
+      int dmg=45+formation_power12()/12+rng_int(55);
+      g.wild_hp-=dmg;g.wild_animation="attaque";
+      if(g.wild_hp<=0){g.wild_wins++;int64_t gold=140+g.wild_level*24;g.gold+=gold;g.food+=35;
+        std::string name=sp->name;g.wild_species="";g.wild_hp=0;gain_player_xp(38);event_bump("battle",now);
+        return respond(true,fmt::format("⚔️ Animation d'attaque : {} est vaincu, +{} or +35 nourriture, aucun pet perdu",name,gold),now).dump();}
+      return respond(true,fmt::format("⚔️ Ton compagnon attaque {} : -{} PV, il reste {}/{} PV",sp->name,dmg,g.wild_hp,g.wild_max_hp),now).dump();
+    }
+    if(op=="breed_relaunch15"){
+      g.breed_relaunch_count++;
+      if(g.breed_preview_a>=0&&g.breed_preview_b>=0){
+        // Relancer = nouvel aperçu des mêmes parents, sans consommer ni perdre.
+        return respond(true,fmt::format("🔁 Élevage relancé : mêmes parents, résultats possibles recalculés (relance n°{})",g.breed_relaunch_count),now).dump();}
+      return respond(true,"🔁 Choisis deux parents visibles, puis Relancer recalculera les résultats possibles",now).dump();
+    }
+    if(op=="adventure15_play"){
+      int ch=std::clamp(cmd.value("chapter",g.adventure_chapter),1,100000);
+      int node=std::clamp(cmd.value("node",g.adventure_node),1,12);
+      if(ch>g.adventure_chapter||(ch==g.adventure_chapter&&node>g.adventure_node))
+        return respond(false,"Nœud verrouillé : avance dans la grille méthodique chapitre par chapitre",now).dump();
+      if(g.food<25)return respond(false,"Il faut 25 nourriture pour ce nœud d'aventure",now).dump();
+      g.food-=25;int power=180+ch*95+node*38;
+      int win=std::clamp(58+(formation_power12()+g.td15_level*20-power)/18,5,97);
+      if(rng_int(100)>=win){gain_player_xp(8);
+        return respond(false,fmt::format("Chapitre {} nœud {} repoussé ({}% annoncé) : aucun pet perdu",ch,node,win),now).dump();}
+      int stars=win>=82?3:win>=62?2:1;
+      std::string key=fmt::format("{}-{}",ch,node);
+      g.adventure15_stars[key]=std::max(g.adventure15_stars.count(key)?g.adventure15_stars.at(key):0,stars);
+      if(ch==g.adventure_chapter&&node==g.adventure_node){
+        if(node>=12){g.adventure_chapter++;g.adventure_node=1;}else g.adventure_node++;}
+      int64_t gold=160+ch*55+node*22;g.gold+=gold;g.food+=30;gain_player_xp(24+ch);
+      g.replays15.push_back(fmt::format("Aventure chapitre {} nœud {} : {} étoile(s)",ch,node,stars));
+      if(g.replays15.size()>30)g.replays15.erase(g.replays15.begin(),g.replays15.end()-30);
+      return respond(true,fmt::format("⭐ Chapitre {} nœud {} réussi : {} étoile(s), total {}, +{} or",ch,node,stars,adventure15_total_stars(),gold),now).dump();
+    }
+    if(op=="kingdom_attack15"||op=="tournament15"||op=="boss_war15"||op=="visit_kingdom15"){
+      std::string scope=cmd.value("scope",std::string(op=="kingdom_attack15"?"world":"guild"));
+      if(scope=="guilde")scope="guild"; if(scope=="mondial")scope="world";
+      if(scope!="world"&&scope!="guild")return respond(false,"Portée inconnue : guilde ou mondial",now).dump();
+      int power=formation_power12()+g.army_level*45+g.td15_level*25;
+      int enemy=320+g.player_level*55+(scope=="world"?180:90)+rng_int(220);
+      int win=std::clamp(55+(power-enemy)/16,5,97);
+      bool victory=rng_int(100)<win;
+      std::string label=op=="tournament15"?"Tournoi":op=="boss_war15"?"Guerre de boss":
+        op=="visit_kingdom15"?"Visite de royaume":(scope=="guild"?"Attaque de guilde":"Attaque mondiale");
+      if(op=="visit_kingdom15"){g.kingdom_visits15++;gain_player_xp(18);
+        g.replays15.push_back("Visite royaume simulé : défense observée");
+        return respond(true,"👀 Royaume simulé visité : bâtiments, défense et dernier combat observés, replay ajouté",now).dump();}
+      if(!victory){gain_player_xp(10);
+        if(op=="boss_war15"){g.boss_war15_damage+=power/2;
+          g.replays15.push_back("Guerre de boss : dégâts infligés, replay regardable");
+          return respond(true,fmt::format("👹 Guerre de boss : {} dégâts infligés à l'invitation de ta guilde simulée ({}% victoire annoncé)",power/2,win),now).dump();}
+        return respond(false,fmt::format("{} repoussé ({}% annoncé, adversaires simulés hors ligne)",label,win),now).dump();}
+      int64_t gold=500+g.player_level*70;g.gold+=gold;g.league_points+=45;
+      if(op=="tournament15")g.tournament15_wins++;
+      if(op=="boss_war15")g.boss_war15_damage+=power;
+      g.war_attack_points+=scope=="guild"?60:35;g.raid_stars+=2;
+      g.replays15.push_back(fmt::format("{} {} : victoire, replay regardable",label,scope));
+      if(g.replays15.size()>30)g.replays15.erase(g.replays15.begin(),g.replays15.end()-30);
+      gain_player_xp(42);event_bump("battle",now);
+      return respond(true,fmt::format("🏆 {} {} réussi ({}% annoncé) : +{} or, replay ajouté, adversaires simulés hors ligne",label,scope,win,gold),now).dump();
+    }
+    if(op=="forge15"){
+      std::string id=cmd.value("id",std::string("pet"));
+      static const char* ids[]={"pet","arme","armure","amulette","monture","familier"};
+      bool ok=false;for(auto x:ids)if(id==x)ok=true;
+      if(!ok)return respond(false,"Forge inconnue",now).dump();
+      int lvl=g.forge15_levels.count(id)?g.forge15_levels.at(id):0;
+      int64_t cost=int64_t(350*std::pow(1.65,std::min(lvl,40)));
+      int tools=4+lvl*2;
+      if(g.gold<cost||g.tools<tools)return respond(false,fmt::format("Il faut {} or et {} outils pour forger",cost,tools),now).dump();
+      g.gold-=cost;g.tools-=tools;g.forge15_levels[id]=lvl+1;gain_player_xp(30);
+      return respond(true,fmt::format("🔨 Forge {} niveau {} : puissance royaume/guilde renforcée",id,lvl+1),now).dump();
+    }
+    if(op=="character15"){
+      std::string part=cmd.value("part",std::string("style"));
+      if(part=="style")g.character_style=(g.character_style+1)%12;
+      else if(part=="color")g.character_color=(g.character_color+1)%12;
+      else if(part=="title")g.character_title=(g.character_title+1)%12;
+      else return respond(false,"Personnalisation inconnue : style, couleur ou titre",now).dump();
+      return respond(true,"🎨 Personnage personnalisé : visible au royaume et dans la guilde",now).dump();
+    }
+    if(op=="td_card15"||op=="arena_card15"){
+      bool td=op=="td_card15";
+      int lvl=td?g.td15_level:g.arena_card15_level;
+      if(g.food<30)return respond(false,"Il faut 30 nourriture pour placer tes cartes",now).dump();
+      g.food-=30;int power=formation_power12()+lvl*70;
+      int enemy=300+lvl*62+rng_int(180);
+      int win=std::clamp(56+(power-enemy)/16,5,97);
+      if(rng_int(100)>=win){gain_player_xp(10);
+        return respond(false,fmt::format("{} : cartes repoussées ({}% annoncé), aucun pet perdu",td?"Tower defense":"Arène cartes",win),now).dump();}
+      if(td)g.td15_level++;else g.arena_card15_level++;
+      int64_t gold=320+lvl*48;g.gold+=gold;gain_player_xp(34);
+      g.crowns15+=3;g.chest_ready15=true;g.replays15.push_back(fmt::format("{} niveau {} : victoire cartes, +3 couronnes",td?"Tower defense":"Arène cartes",lvl));
+      return respond(true,fmt::format("🃏 {} niveau {} réussi ({}% annoncé) : cartes placées, +{} or",td?"Tower defense":"Arène cartes",lvl,win,gold),now).dump();
+    }
+
+    if(op=="summon15"){
+      int count=cmd.value("count",1); if(count!=1&&count!=3)
+        return respond(false,"Autel : invocation x1 ou x3 seulement",now).dump();
+      int64_t cost=count==1?12:32;
+      if(g.gems<cost)return respond(false,fmt::format("Il faut {} gemmes gagnables pour l'autel",cost),now).dump();
+      g.gems-=cost; std::string got;
+      for(int i=0;i<count;++i){const Species& sp=catalog()[rng_int(int(catalog().size()))];
+        Dragon d;d.id=g.next_id++;d.species=sp.id;d.name=sp.name;d.level=std::max(1,g.player_level/2);
+        d.stage=1;d.habitat=-1;d.bond=40;g.dragons.push_back(d);discover_species(sp.id);
+        got+=(got.empty()?"":", ")+sp.name;g.summons15++;}
+      gain_player_xp(25*count);
+      return respond(true,fmt::format("🔮 Autel d'invocation x{} : {} rejoint ton inventaire (chances affichées avant)",count,got),now).dump();
+    }
+    if(op=="chest_open15"){
+      if(!g.chest_ready15&&g.crowns15<10)
+        return respond(false,"Coffre de victoire : gagne des couronnes en arène/tower defense d'abord",now).dump();
+      g.chest_ready15=false;g.crowns15=std::max(0,g.crowns15-10);g.chest_opens15++;
+      g.chest_rewards15.clear();int64_t gold=400+rng_int(500);g.gold+=gold;int gems=3+rng_int(6);g.gems+=gems;
+      g.chest_rewards15.push_back(fmt::format("{} or",gold));
+      g.chest_rewards15.push_back(fmt::format("{} gemmes",gems));
+      for(int i=0;i<3;++i){std::string id=fmt::format("carte{}",rng_int(8));int q=1+rng_int(4);
+        g.card_collection15[id]+=q;g.chest_rewards15.push_back(fmt::format("{} x{}",id,q));}
+      return respond(true,"🎁 Coffre ouvert : récompenses et quantités de cartes affichées dans Combat > Cartes",now).dump();
+    }
+    if(op=="clan_war15"){
+      std::string action=cmd.value("action",std::string("scout"));
+      if(action=="scout")return respond(true,"🗺️ Scout guerre de clan simulée : défenses et étoiles visibles avant d'attaquer",now).dump();
+      if(action!="attack")return respond(false,"Guerre de clan : scout ou attack",now).dump();
+      if(g.clan_attacks_used15%3>=2)return respond(false,"Attaques de guerre épuisées pour cette manche simulée",now).dump();
+      g.clan_attacks_used15++;int64_t gold=350+rng_int(300);g.gold+=gold;gain_player_xp(30);
+      g.replays15.push_back("Guerre de clan simulée : attaque et replay");
+      return respond(true,fmt::format("⚔️ Attaque de guerre de clan simulée réussie : +{} or, replay ajouté",gold),now).dump();
+    }
+    if(op=="card_shop_buy15"){
+      std::string id=cmd.value("id",std::string(""));
+      if(id.rfind("carte",0)!=0)return respond(false,"Carte du magasin introuvable",now).dump();
+      int idx=0;try{idx=std::stoi(id.substr(5));}catch(...){return respond(false,"Carte invalide",now).dump();}
+      int64_t price=180+idx*90;
+      if(g.gold<price)return respond(false,fmt::format("Il faut {} or pour cette carte",price),now).dump();
+      g.gold-=price;g.card_collection15[id]++;
+      return respond(true,fmt::format("🃏 Carte achetée dans la rotation du jour : {} (collection x{})",id,g.card_collection15[id]),now).dump();
+    }
+    if(op=="league_claim15"||op=="hero_skill15"){
+      int64_t gold=250+g.player_level*12;g.gold+=gold;gain_player_xp(18);
+      return respond(true,fmt::format("{} : +{} or, bonus de ligue/compétence appliqué (simulé hors ligne)",
+        op=="league_claim15"?"🏆 Ligues et divisions":"🦸 Fiche héros",gold),now).dump();
+    }
+
+    if(op=="siege_upgrade15"){
+      int64_t cost=500+g.siege15_level*220;
+      if(g.gold<cost)return respond(false,fmt::format("Machine de siège : il faut {} or (avant/après affichés)",cost),now).dump();
+      g.gold-=cost;g.siege15_level++;
+      return respond(true,fmt::format("🔨 Machine de siège améliorée niveau {} : PV et DPS augmentés, temps et marteaux affichés",g.siege15_level),now).dump();
+    }
+    if(op=="reward_choice15"){
+      std::string id=cmd.value("id",std::string(""));
+      if(id!="carte1"&&id!="carte3")return respond(false,"Choisis 1 récompense parmi les 2 cartes proposées",now).dump();
+      g.card_collection15[id]+=2;
+      return respond(true,fmt::format("🎁 Récompense choisie : {} x2 ajoutée à ta collection",id),now).dump();
+    }
+    if(op=="emblem15"){g.emblem15=(g.emblem15+1)%12;
+      return respond(true,"🐉 Emblème dragons du royaume changé : visible au royaume et en guilde",now).dump();}
+    if(op=="relic_claim15"){g.relics15++;gain_player_xp(20);
+      return respond(true,fmt::format("🏺 Relique obtenue : {} relique(s) dans l'index des reliques",g.relics15),now).dump();}
+    if(op=="diagnostic_export"){
+      diag_push(fmt::format("Diagnostic demandé : schéma 16, {} dragons, {} districts, ligue {}",
+          int(g.dragons.size()),g.districts_unlocked,league_name13(g.league_points)));
+      return respond(true,fmt::format("Diagnostic prêt dans l'écran Stratégie ({} lignes) : sauvegarde schéma 16, erreurs récupérables journalisées, aucune donnée personnelle",
+          int(g.diagnostic_log.size())),now).dump();
+    }
     if(op=="raid_scout"||op=="raid_attack"){
       const BotInfo* bot=find_bot(cmd.value("bot_id",std::string("lina")));
       if(!bot) return respond(false,"Royaume rival simulé introuvable",now).dump();
@@ -4430,7 +5612,7 @@ std::string handle_command(const std::string& command_json) {
       return respond(true,fmt::format("Balayage du donjon terminé : +{} or, fragments{}, aucun combat à refaire",gold,g.dungeon_route==2?", artefact d'ère":""),now).dump();
     }
     if(op=="set_notifications"){ g.notifications=!g.notifications; return respond(true,g.notifications?"Rappels d'événements dans le jeu activés":"Rappels désactivés",now).dump(); }
-    if(op=="set_quality"){ g.quality_mode=(g.quality_mode+1)%3; return respond(true,fmt::format("Qualité graphique : {}",g.quality_mode==0?"calme":g.quality_mode==1?"équilibrée":"riche"),now).dump(); }
+    if(op=="set_quality"){ g.quality_mode=(g.quality_mode+1)%4; return respond(true,fmt::format("Qualité graphique : {}",g.quality_mode==0?"calme":g.quality_mode==1?"équilibrée":g.quality_mode==2?"riche":"auto (LOD adaptatif FPS)"),now).dump(); }
     if(op=="evolution_attempt"){
       Dragon* d=find_dragon(cmd.value("dragon_id",-1)); if(!d) return respond(false,"Dragon introuvable",now).dump();
       const Species* sp=find_species(d->species); if(!sp) return respond(false,"Espèce introuvable",now).dump();
@@ -4616,9 +5798,11 @@ std::string handle_command(const std::string& command_json) {
       new_game(now);
       return respond(true, "Nouveau royaume créé", now, true).dump();
     }
+    diag_push("Commande inconnue ignorée sans casse : " + op);
     return respond(false, "Commande inconnue : " + op, now).dump();
   } catch (const std::exception& e) {
     logger()->error("Erreur commande {} : {}", op, e.what());
+    try{ diag_push("Erreur récupérable sur " + op + " : partie intacte"); }catch(...){}
     return json{{"ok", false}, {"msg", std::string("Erreur interne : ") + e.what()}}.dump();
   }
 }

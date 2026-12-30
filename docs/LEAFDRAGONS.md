@@ -1,3 +1,46 @@
+# Leaf of Legend 15.0.0 (anciennement LeafDragons) — navigation restructurée, monde ouvert 3D (C++ natif, sans Godot)
+
+## Nouveautés 15.0.0 (versionCode 150, sauvegarde schéma 16, migration sans perte)
+- **Navigation du bas exactement 4 boutons** : Menu, Royaume, Œufs (Index),
+  Combat. L'Index vit avec les Œufs et l'Élevage (onglets), retiré de
+  l'inventaire ; l'inventaire (pets, équipes, trade façon Adopt Me) reste
+  accessible depuis le Menu et le Combat.
+- **Supprimés** : taps à bulles (Adopt Me = trade + inventaire), bouton Îles,
+  ports des 25 îles, bouton Habitats, vues 2D. Les îles s'achètent
+  directement dans le monde ouvert 3D. Anciennes données conservées en
+  sauvegarde pour migration, plus aucune entrée visible.
+- **Menu tour complète** : actualités, échanges, inventaire, trade, quêtes,
+  magasin, campagne, monde ouvert, forge, stratégie par étages.
+- **Royaume** : boutons Paramètres, Profils, Magasin (pets, bâtiments,
+  décorations), Campagne (donjons, arènes, guilde), monde ouvert, forge.
+- **Scroll préservé** : mémoire de défilement par écran ; les flèches de
+  listes (œufs, équipe, index, titres…) ne reviennent plus en haut.
+- **Monde ouvert** : pets sauvages animés (apparition, attaque, capture,
+  fuite), chance de capture affichée, compagnons, achat d'île sur place.
+- **Élevage refondu** : parents visibles dès l'entrée, boutons Résultats
+  possibles, Relancer, Index des combinaisons, Événements & chances
+  (commun + rare = 100 %, parents requis affichés).
+- **Aventure méthodique** : grille chapitres × 12 nœuds, boss tous les
+  4 nœuds, étoiles quasi sans plafond, sans long balayage vertical.
+- **Combat complet** : attaques de royaumes guilde/mondial, tournois,
+  guerres de boss, visites de royaumes et replays — simulés hors ligne,
+  jamais de vrais joueurs.
+- **Forge & personnage** : forge pet/arme/armure/amulette/monture/familier,
+  style/couleur/titre du personnage personnalisables.
+- **Cartes** : tower defense à cartes et arène à cartes (déploiement
+  simulé hors ligne).
+- **Complément images** : équipe 6 grandes créatures médailles/rangs,
+  calendrier hebdo (raids, ombre, méga, heure de raid, spotlight,
+  découvertes), arène cartes lanes coût/prochaine/poubelle, victoire
+  couronnes/coffre/rejouer, fiche héros, autel x1/x3 chances affichées,
+  guerre de clan carte/étoiles/scout/replay, magasin de cartes rotation
+  quotidienne, ligues/divisions/bonus, ouverture de coffre quantités.
+- **Schéma 16** : champs v15 persistants, migration depuis schéma 15 sans
+  perte, champs corrompus tolérés. Installation par-dessus, sans désinstaller.
+- **Preuves** : tests C++ dont cas 15.0, `tools/verify_layout_15.py`,
+  porte Debug/Release 0 classe manquante, LeafStudio2D intact. Ouverture,
+  fluidité et rendu restent à valider sur le Samsung de Pierre.
+
 # LeafDragons 11.0.0 — variété, menu podium, index décoré, guilde vivante (C++ natif, sans Godot)
 
 ## Nouveautés 11.0.0 (versionCode 110, sauvegarde schéma 12, migration sans perte)
@@ -552,3 +595,79 @@ signature, s'arrêter et envoyer une capture.
 - Limites honnêtes : low-poly procédural original, aucun asset/nom/musique des
   jeux d'inspiration ; shaders non compilés sur un vrai contexte graphique
   dans la VM, le téléphone reste le juge du rendu final.
+
+## LeafDragons 13.0.0 — pets bulle, grand royaume, attaques, fluidité
+
+- **Fluidité d'abord (cause des saccades corrigée)** : en 12.0, chaque pas du
+  joueur reconstruisait tout le mesh du monde. En 13.0, mesh **statique**
+  (terrain, bâtiments, districts) en VBO reconstruit seulement si la scène ou
+  la qualité change, mesh **dynamique** local (héros + pets suiveurs) déplacé
+  par simple offset uniforme, marqueur séparé, buffers réutilisés
+  (`glBufferSubData`), builder en tableau primitif sans boxing, chunks avec
+  culling par distance, caméra et joueur interpolés en delta-time, pinch zoom
+  lissé avec seuil anti-micro-variations, rendu en pause hors écran, redraw
+  Canvas adaptatif (600 ms au repos), qualité **Auto LOD adaptatif FPS** par
+  défaut (hystérésis) + Calme/Équilibré/Élevé, HUD fps/triangles/draw calls,
+  budgets triangles testés au pire cas (6 districts).
+- **Pets bulle originaux** : animaux chibi ronds flottants qui suivent le
+  joueur (équipe deck visible), grosse bulle de chewing-gum rose qui pulse,
+  variantes shiny/doré/arc-en-ciel/géant, auras et traînées bornées.
+  Onglet Stratégie → 🫧 Pets bulle : souffler des bulles (taille, record,
+  chewing-gum, multiplicateurs), 8 zones (Prairie Bonbon → Lune Chewing-Gum)
+  avec œufs secrets rares, 6 enchantements, potions boost/chance,
+  classement de collection simulé.
+- **Grand royaume + attaques** : terrain agrandi, 7 districts déblocables en
+  séquence (Cœur Leaf → Capitale Céleste) visibles en 3D avec routes,
+  parcelles, tours et bannières ; armée entraînable, 6 sorts de royaume,
+  puissance d'attaque, ligues (Bronze → Champion du Monde Leaf), étoiles,
+  butin, bouclier, revanches, guerre de guilde et attaques mondiales avec
+  reconnaissance et replay. Onglet Stratégie → ⚔️ Attaques.
+- **Robustesse** : sauvegarde de secours automatique avec repli si la
+  principale est corrompue, champs 13.0 corrompus tolérés sans perdre les
+  dragons, commandes inconnues journalisées, journal diagnostic exportable
+  (onglet Simulations), payloads UI audités contre le moteur.
+- **Sauvegarde schéma 14** : migration 13 → 14 sans perte, aller-retour
+  export/import testé, LeafStudio2D inchangé.
+- Limites honnêtes : adversaires, guildes, ligues et classement **simulés
+  hors ligne** (aucun vrai joueur attaqué, aucun vrai multijoueur) ;
+  low-poly procédural original, aucun asset/nom copié ; le téléphone reste
+  le juge de la fluidité et du rendu réels.
+
+## LeafDragons 14.0.0 — île agrandissable, XP Héros, village vivant, modes
+
+- **Île agrandissable** (onglet Stratégie → 🏝️ Île) : 7 anneaux en séquence
+  (Cœur Leaf → Plage Dorée → Baie des Ponts → Falaises Leaf → Rivière
+  Cristal → Parcelles Royales → Île Géante Capitale, taille 100 % → 220 %),
+  coût or/bois/pierre + niveau requis, taille visible en 3D (terrain, eau,
+  caméra et collisions adaptés à l'anneau), parcelles/ponts/maisons/arbres
+  des nouveaux anneaux, bâtiments déplaçables dans les nouvelles zones.
+  Terraformage : plage, falaise, pont, rivière, parcelle, forêt, bonus île.
+- **Idle XP Hero** (⭐ XP Héros) : stages/vagues/boss (vague 5), chances de
+  victoire affichées, mode auto, XP héros et pets, forge d'équipements
+  6 emplacements avec rareté tous les 5 niveaux (Commun → Transcendant),
+  6 talents, coffre hors ligne plafonné 12 h, quête du jour, prestige dès
+  le stage 30 (réputation permanente, dragons/titres/équipements conservés).
+- **Village vivant** (🏡 Village, esprit Little Village) : villageois,
+  capacité des maisons, bonheur, visiteurs, 5 métiers assignables
+  (fermiers, bûcherons, mineurs, artisans, marchands), 8 bâtiments
+  (maison, ferme, atelier, marché, route, décoration, puits, école),
+  chaînes de production bois/pierre/nourriture/outils/or, collecte
+  plafonnée 8 h, maisons du village visibles en 3D.
+- **Modes des captures** (🎮 Modes) : 23 modes originaux — capture monde
+  ouvert, œufs du village, construction libre, survie de base, clans idle,
+  chemin du roi, défense en lignes, alchimie merge (recettes), cartes de
+  deck, mini-jeux salon, histoire à choix, quiz du monde (question +
+  réponses), pêche collection (records), donjon roguelike, défense
+  magique, héros pixel, zones MMO, cache-cache, clicker monstres, donjon
+  idle, tour conquête, factions héros, lane battle pets. Chances et coûts
+  affichés avant de jouer, aucun dragon perdu en cas d'échec.
+- **Fluidité 13.0 conservée** : mesh statique VBO + dynamique par offset,
+  zéro rebuild au déplacement/zoom/geste, LOD Auto adaptatif FPS, budgets
+  triangles testés au pire cas (6 districts + anneau 6).
+- **Sauvegarde schéma 15** : migration 14 → 15 sans perte (champs 14.0
+  absents ou corrompus tolérés), aller-retour export/import testé,
+  LeafStudio2D inchangé.
+- Limites honnêtes : adversaires, guildes, clans, zones MMO et classements
+  **simulés hors ligne** ; low-poly procédural original, aucun asset/nom
+  copié des jeux d'inspiration ; le téléphone reste le juge du rendu et de
+  la fluidité réels.

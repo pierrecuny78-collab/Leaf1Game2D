@@ -164,7 +164,7 @@ TEST_CASE("catalogue 2000 espèces distinctes et migration 1.0") {
   REQUIRE(st["dragons"][0]["stars"]==0);
   REQUIRE(st["islands"][0]["owned"]==true);
   REQUIRE(st["counters"]["species"]==2000);
-  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":13")!=std::string::npos);
+  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":16")!=std::string::npos);
   reset_game(); REQUIRE(import_save(exported));
   REQUIRE(cmd("state",1500)["state"]["dragons"][0]["name"]=="Mon Solefyr");
 }
@@ -227,7 +227,7 @@ TEST_CASE("donjon tournoi guilde événement bots") {
 TEST_CASE("LeafDragons 3.0 donjon bug UI nombre et texte, route intérieurs événements") {
   reset_game(); cmd("new_game",300000); cmd("tick",300000+8*3600);
   auto st=cmd("state",330000)["state"];
-  REQUIRE(st["counters"]["version"]=="12.0.0");
+  REQUIRE(st["counters"]["version"]=="15.0.0");
   REQUIRE(st["events"].size()==3);
   REQUIRE(st["route_25"]["nodes"].size()==25);
   REQUIRE(st["decor_catalog"].size()>=26);
@@ -311,7 +311,7 @@ TEST_CASE("LeafDragons 3.0 bots marché échanges stratégie titres attrayants")
   bool shinyTitle=false,formTitle=false;
   for(auto& t:migrated["dragons"][0]["titles"]){ if(t["label"]=="Shiny")shinyTitle=true; if(t["label"]=="Forme X")formTitle=true; }
   REQUIRE(shinyTitle); REQUIRE(formTitle);
-  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":13")!=std::string::npos);
+  std::string exported=export_save(); REQUIRE(exported.find("\"schema\":16")!=std::string::npos);
   reset_game(); REQUIRE(import_save(exported));
   REQUIRE(cmd("state",446001)["state"]["dragons"][0]["titles"].size()==migrated["dragons"][0]["titles"].size());
 }
@@ -355,7 +355,7 @@ TEST_CASE("LeafDragons 3.0 arbre évolutions chances pitié garantie sans perte"
 TEST_CASE("LeafDragons 4.0 île habitats boutique personnalisation personnages") {
   reset_game(); cmd("new_game",600000);
   auto st=cmd("state",600000)["state"];
-  REQUIRE(st["counters"]["version"]=="12.0.0");
+  REQUIRE(st["counters"]["version"]=="15.0.0");
   REQUIRE(st["shop"].size()>=30);
   std::set<std::string> cats; for(auto& it:st["shop"]) cats.insert(it["category"]);
   REQUIRE(cats.size()==6);
@@ -456,16 +456,16 @@ TEST_CASE("LeafDragons 4.0 île habitats boutique personnalisation personnages")
   REQUIRE(sold["ok"]==true);
   // Schema 7 export/import round trip keeps customization + wishlist
   std::string exported=export_save();
-  REQUIRE(exported.find("\"schema\":13")!=std::string::npos);
+  REQUIRE(exported.find("\"schema\":16")!=std::string::npos);
   reset_game(); REQUIRE(import_save(exported));
   st=cmd("state",701080)["state"];
   REQUIRE(st["dragons"][0]["custom3"]==4);
-  REQUIRE(st["counters"]["version"]=="12.0.0");
+  REQUIRE(st["counters"]["version"]=="15.0.0");
 }
 
 TEST_CASE("LeafDragons 5.0 plans corporels familles variantes motifs d'œuf") {
   reset_game(); auto r=cmd("new_game",800000); auto cat=r["state"]["catalog"];
-  REQUIRE(r["state"]["counters"]["version"]=="12.0.0");
+  REQUIRE(r["state"]["counters"]["version"]=="15.0.0");
   REQUIRE(r["state"]["counters"]["body_plans"]==16);
   REQUIRE(r["state"]["counters"]["families"]==500);
   REQUIRE(r["state"]["counters"]["variants"]==4);
@@ -599,7 +599,7 @@ TEST_CASE("LeafDragons 5.0 îles thématiques tours gardiennes migration schéma
   cmd("island_upgrade",850002,{{"island_id",2}});
   cmd("tower_assign",850003,{{"element",1},{"dragon_id",4}}); cmd("tower_upgrade",850004,{{"element",1}});
   std::string exported=export_save();
-  REQUIRE(exported.find("\"schema\":13")!=std::string::npos);
+  REQUIRE(exported.find("\"schema\":16")!=std::string::npos);
   reset_game(); REQUIRE(import_save(exported));
   st=cmd("state",850010)["state"];
   REQUIRE(st["current_themed_island"]==2);
@@ -613,7 +613,7 @@ TEST_CASE("LeafDragons 6.0 paysage monde structures trade quotidien migration sc
   reset_game(); REQUIRE(import_save(save7));
   auto st=cmd("state",900000)["state"];
   REQUIRE(st["counters"]["species"]==2000); REQUIRE(st["counters"]["families"]==500);
-  REQUIRE(st["counters"]["body_plans"]==16); REQUIRE(st["counters"]["version"]=="12.0.0");
+  REQUIRE(st["counters"]["body_plans"]==16); REQUIRE(st["counters"]["version"]=="15.0.0");
   REQUIRE(st["counters"]["orientation"]=="landscape");
   REQUIRE(st["catalog"].size()==2000); REQUIRE(st["evolution_index"].size()==500);
   REQUIRE(st["world_zones"].size()==12); REQUIRE(st["structure_catalog"].size()==52);
@@ -674,7 +674,7 @@ TEST_CASE("LeafDragons 6.0 paysage monde structures trade quotidien migration sc
   REQUIRE(onde_gone);
   // Export schéma 9 + réimport sans perte.
   std::string exported=export_save();
-  REQUIRE(exported.find("\"schema\":13")!=std::string::npos);
+  REQUIRE(exported.find("\"schema\":16")!=std::string::npos);
   reset_game(); REQUIRE(import_save(exported));
   st=cmd("state",900050)["state"];
   REQUIRE(st["world_zone"]=="cite_cristal"); REQUIRE(st["hero_power"].get<int>()>=1);
@@ -686,7 +686,7 @@ TEST_CASE("LeafDragons 7.0 archétypes ères royaume raids donjons migration sch
   std::string save8=R"({"schema":8,"profile":"Pierre","gold":999999999,"food":999999,"gems":123,"player_level":30,"player_xp":0,"dragons":[{"id":3,"species":"feu_5","name":"Braise","level":50,"stage":2,"habitat":0,"fav":true},{"id":4,"species":"eau_2","name":"Onde","level":50,"stage":2,"habitat":1},{"id":5,"species":"nature_0","name":"Pousse","level":50,"stage":2,"habitat":2}],"eggs":[],"habitats":[2,2,2,0,0,0,0,0,0,0],"inventory":{"carte_soin":2},"next_id":9,"tutorial_done":true})";
   reset_game(); REQUIRE(import_save(save8));
   auto st=cmd("state",1000000)["state"];
-  REQUIRE(st["counters"]["version"]=="12.0.0");
+  REQUIRE(st["counters"]["version"]=="15.0.0");
   REQUIRE(st["counters"]["archetypes"]==1000); REQUIRE(st["counters"]["creature_kinds"]==50);
   REQUIRE(st["counters"]["eras"]==8); REQUIRE(st["counters"]["dungeons"]==16);
   REQUIRE(st["counters"]["kingdom_buildings"]==10); REQUIRE(st["counters"]["rival_kingdoms"]==24);
@@ -774,7 +774,7 @@ TEST_CASE("LeafDragons 7.0 archétypes ères royaume raids donjons migration sch
   cmd("battle_flee",1000233);
   // Export schéma 9 + réimport sans perte ère/royaume/héros.
   std::string exported=export_save();
-  REQUIRE(exported.find("\"schema\":13")!=std::string::npos);
+  REQUIRE(exported.find("\"schema\":16")!=std::string::npos);
   reset_game(); REQUIRE(import_save(exported));
   st=cmd("state",1000300)["state"];
   REQUIRE(st["current_era"]==1); REQUIRE(st["eras"][1]["unlocked"]==true);
@@ -796,7 +796,7 @@ TEST_CASE("LeafDragons 7.0 coûts bornés niveaux extrêmes importés") {
 TEST_CASE("8.0 deck inventaire index boutique oeufs chances exactes") {
   reset_game(); cmd("new_game",1000);
   auto s=cmd("state",1000)["state"];
-  REQUIRE(s["counters"]["version"]=="12.0.0");
+  REQUIRE(s["counters"]["version"]=="15.0.0");
   REQUIRE(s["deck"]["slots"].size()==6);
   REQUIRE(s["deck"]["power"].get<int>()>0);
   REQUIRE(s["deck"]["multipliers"]["gold"].get<int>()>=100);
@@ -866,7 +866,7 @@ TEST_CASE("8.0 pitié garantie, verrou deck, fusion protégée, migration schém
   int equipped=0; for(auto& d:s["dragons"]) if(d["deck_slot"].get<int>()>=0) equipped++;
   REQUIRE(equipped==std::min<size_t>(6,n));
   auto exported=json::parse(export_save());
-  REQUIRE(exported["schema"]==13);
+  REQUIRE(exported["schema"]==16);
   // Récompense index seuil 10 si découvert, sinon refus propre.
   auto reward=cmd("index_reward_claim",1400,{{"reward_id","index_10"}});
   REQUIRE(reward.contains("ok"));
@@ -875,12 +875,12 @@ TEST_CASE("8.0 pitié garantie, verrou deck, fusion protégée, migration schém
 TEST_CASE("11.0 sauvegarde schema 12 conservee et deplacement libre") {
   reset_game(); cmd("new_game",1000);
   auto save=json::parse(export_save());
-  REQUIRE(save["schema"]==13);
+  REQUIRE(save["schema"]==16);
   size_t dragons=save["dragons"].size();
   REQUIRE(import_save(save.dump()));
   auto s=cmd("state",1100)["state"];
   REQUIRE(s["dragons"].size()==dragons);
-  REQUIRE(s["counters"]["version"]=="12.0.0");
+  REQUIRE(s["counters"]["version"]=="15.0.0");
   // Déplacement libre 10.0 : anciens payloads x/y convertis, bornes île refusées.
   int uid=-1, island=s["current_island"];
   for(auto& isl:s["islands"]) if(isl["id"]==island && !isl["placements"].empty()) uid=isl["placements"][0]["uid"];
@@ -900,7 +900,7 @@ TEST_CASE("10.0 vingt-cinq iles finies, placement libre, arbres 2000, oeufs, tra
       {"label","Cristal ancien"},{"x",2},{"y",3},{"rot",0}}})}});
   REQUIRE(import_save(save.dump()));
   auto s=cmd("state",1100)["state"];
-  REQUIRE(s["counters"]["version"]=="12.0.0");
+  REQUIRE(s["counters"]["version"]=="15.0.0");
   REQUIRE(s["islands"].size()==25);
   REQUIRE(s["islands_total"]==25);
   bool overflow_kept=false;
@@ -969,7 +969,7 @@ TEST_CASE("10.0 vingt-cinq iles finies, placement libre, arbres 2000, oeufs, tra
   REQUIRE(s["village_buildings"].size()==14);
   // Sauvegarde schéma 12 aller-retour.
   auto exported=json::parse(export_save());
-  REQUIRE(exported["schema"]==13);
+  REQUIRE(exported["schema"]==16);
   REQUIRE(import_save(exported.dump()));
 }
 
@@ -985,7 +985,7 @@ TEST_CASE("11.0 genealogie guilde vivante dresseurs route destination") {
   save["next_id"]=20;
   REQUIRE(import_save(save.dump()));
   auto s=cmd("state",1100)["state"];
-  REQUIRE(s["counters"]["version"]=="12.0.0");
+  REQUIRE(s["counters"]["version"]=="15.0.0");
   REQUIRE(s["route_25"]["nodes"].size()==25);
   REQUIRE(!s.contains("archipelago"));
   // Aperçu : compatibilité + traits + total 100.
@@ -1043,7 +1043,7 @@ TEST_CASE("11.0 genealogie guilde vivante dresseurs route destination") {
   REQUIRE(cmd("guild_help",102203,{{"bot_id","elio"}})["ok"]==true);
   // Migration schéma 11 -> 12 sans perte + aller-retour.
   auto exported=json::parse(export_save());
-  REQUIRE(exported["schema"]==13);
+  REQUIRE(exported["schema"]==16);
   REQUIRE(import_save(exported.dump()));
   s=cmd("state",103000)["state"];
   REQUIRE(s["dragons"].size()==3);
@@ -1063,7 +1063,7 @@ TEST_CASE("12.0 strategie chantiers layouts simulations migration schema 12 vers
   save["next_id"]=20;
   REQUIRE(import_save(save.dump()));
   auto s=cmd("state",1100)["state"];
-  REQUIRE(s["counters"]["version"]=="12.0.0");
+  REQUIRE(s["counters"]["version"]=="15.0.0");
   REQUIRE(s["counters"]["renderer"]=="OpenGL ES vraie 3D low-poly");
   REQUIRE(s["strategy12"]["buildings"].size()==10);
   REQUIRE(s["strategy12"]["skills"].size()==12);
@@ -1111,9 +1111,278 @@ TEST_CASE("12.0 strategie chantiers layouts simulations migration schema 12 vers
   REQUIRE(cmd("season_choice",1502)["ok"]==true);
   // Migration 12 -> 13 sans perte + aller-retour.
   auto exported=json::parse(export_save());
-  REQUIRE(exported["schema"]==13);
+  REQUIRE(exported["schema"]==16);
   REQUIRE(import_save(exported.dump()));
   s=cmd("state",1600)["state"];
   REQUIRE(s["dragons"].size()==3);
   REQUIRE(s["strategy12"]["defense_tests"]==1);
+}
+
+TEST_CASE("13.0 pets bulle grand royaume attaques monde guilde migration schema 13 vers 14") {
+  reset_game(); cmd("new_game",1000);
+  auto save=json::parse(export_save());
+  save["schema"]=13; save["gold"]=2000000; save["food"]=500000; save["gems"]=500;
+  save["player_level"]=25;
+  save["dragons"]={
+    {{"id",3},{"species","feu_5"},{"name","Braise"},{"level",25},{"stage",2},{"habitat",0},{"bond",80},{"deck_slot",0},{"shiny",true}},
+    {{"id",4},{"species","eau_2"},{"name","Onde"},{"level",22},{"stage",2},{"habitat",1},{"bond",70},{"deck_slot",1}},
+    {{"id",5},{"species","nature_0"},{"name","Pousse"},{"level",20},{"stage",2},{"habitat",2},{"bond",60},{"deck_slot",2},{"size_tier",2}}};
+  save["next_id"]=20;
+  REQUIRE(import_save(save.dump()));
+  auto s=cmd("state",1100)["state"];
+  REQUIRE(s["counters"]["version"]=="15.0.0");
+  REQUIRE(s["bubble13"]["worlds"].size()==8);
+  REQUIRE(s["bubble13"]["enchants"].size()==6);
+  REQUIRE(s["bubble13"]["team"].size()==3);
+  REQUIRE(s["kingdom13"]["districts"].size()==7);
+  REQUIRE(s["kingdom13"]["spells"].size()==6);
+  REQUIRE(s["kingdom13"]["opponents"].size()>=20);
+  REQUIRE(s["kingdom13"]["guild_rivals"].size()==3);
+  // Pets bulle : souffler, enchantement, potion, zone verrouillée puis record.
+  int64_t gum0=s["bubble13"]["gum"].get<int64_t>();
+  for(int i=0;i<8;++i) REQUIRE(cmd("bubble_blow",1200+i)["ok"]==true);
+  s=cmd("state",1210)["state"];
+  REQUIRE(s["bubble13"]["gum"].get<int64_t>()>gum0);
+  REQUIRE(s["bubble13"]["size"].get<int>()>10);
+  REQUIRE(cmd("bubble_world",1211,{{"id",7}})["ok"]==false);
+  REQUIRE(cmd("bubble_enchant",1212,{{"id","souffle"}})["ok"]==true);
+  REQUIRE(cmd("bubble_enchant",1213,{{"id","inconnu"}})["ok"]==false);
+  REQUIRE(cmd("bubble_potion",1214,{{"kind","buy_boost"}})["ok"]==true);
+  REQUIRE(cmd("bubble_potion",1215,{{"kind","use_boost"}})["ok"]==true);
+  s=cmd("state",1216)["state"];
+  REQUIRE(s["bubble13"]["boost_active"]==true);
+  // Grand royaume : district suivant seulement, armée, sorts.
+  REQUIRE(cmd("district_unlock",1300,{{"id",3}})["ok"]==false);
+  REQUIRE(cmd("district_unlock",1301,{{"id",1}})["ok"]==true);
+  REQUIRE(cmd("district_unlock",1302,{{"id",2}})["ok"]==true);
+  REQUIRE(cmd("army_train",1303)["ok"]==true);
+  REQUIRE(cmd("spell_upgrade",1304,{{"id","meteore"}})["ok"]==true);
+  REQUIRE(cmd("spell_upgrade",1305,{{"id","inconnu"}})["ok"]==false);
+  s=cmd("state",1306)["state"];
+  REQUIRE(s["kingdom13"]["districts_unlocked"]==3);
+  REQUIRE(s["kingdom13"]["attack_power"].get<int>()>0);
+  // Attaques mondiale + guerre de guilde + fuzz payloads.
+  REQUIRE(cmd("raid_scout",1400,{{"bot_id","kael"}})["ok"]==true);
+  auto atk=cmd("raid_attack13",1401,{{"bot_id","kael"},{"scope","world"}});
+  REQUIRE(atk["state"]["kingdom13"]["league"].get<std::string>().size()>0);
+  auto war=cmd("raid_attack13",1402,{{"bot_id","mira"},{"scope","guild"}});
+  REQUIRE(war["state"]["kingdom13"]["war_attack_points"].get<int>()>=0);
+  REQUIRE(cmd("raid_attack13",1403,{{"bot_id","personne"},{"scope","world"}})["ok"]==false);
+  REQUIRE(cmd("raid_attack13",1404,{{"bot_id","kael"},{"scope","partout"}})["ok"]==false);
+  REQUIRE(cmd("op_inconnue_13",1405)["ok"]==false);
+  REQUIRE(cmd("diagnostic_export",1406)["ok"]==true);
+  s=cmd("state",1407)["state"];
+  REQUIRE(s["diagnostic"]["log"].size()>0);
+  REQUIRE(s["dragons"].size()==3);
+  // Migration 13 -> 14 sans perte + aller-retour + champs corrompus tolérés.
+  auto exported=json::parse(export_save());
+  REQUIRE(exported["schema"]==16);
+  REQUIRE(exported["bubble13"]["blows"].get<int64_t>()==8);
+  REQUIRE(exported["kingdom13"]["districts_unlocked"]==3);
+  REQUIRE(import_save(exported.dump()));
+  auto corrupted=exported;
+  corrupted["bubble13"]={{"gum","beaucoup"},{"size","grosse"}};
+  corrupted["kingdom13"]={{"districts_unlocked","tous"}};
+  REQUIRE(import_save(corrupted.dump()));
+  s=cmd("state",1500)["state"];
+  REQUIRE(s["dragons"].size()==3);
+  REQUIRE(s["kingdom13"]["districts_unlocked"]==1);
+}
+
+TEST_CASE("14.0 ile agrandissable idle village modes migration schema 14 vers 15") {
+  reset_game(); cmd("new_game",1000);
+  auto save=json::parse(export_save());
+  save["schema"]=14; save["gold"]=5000000; save["food"]=500000; save["gems"]=500;
+  save["player_level"]=35;
+  save.erase("v14"); // sauvegarde 13.0 réelle : aucun champ 14.0
+  save["v14"]={{"wood",5000},{"stone",5000},{"reputation",500}}; // ressources village déjà stockées
+  save["dragons"]={
+    {{"id",3},{"species","feu_5"},{"name","Braise"},{"level",30},{"stage",3},{"habitat",0},{"bond",90},{"deck_slot",0},{"shiny",true}},
+    {{"id",4},{"species","eau_2"},{"name","Onde"},{"level",28},{"stage",3},{"habitat",1},{"bond",80},{"deck_slot",1}},
+    {{"id",5},{"species","nature_0"},{"name","Pousse"},{"level",26},{"stage",3},{"habitat",2},{"bond",70},{"deck_slot",2},{"size_tier",2}}};
+  save["next_id"]=20;
+  REQUIRE(import_save(save.dump()));
+  auto s=cmd("state",1100)["state"];
+  REQUIRE(s["counters"]["version"]=="15.0.0");
+  REQUIRE(s["dragons"].size()==3);
+  REQUIRE(s["island14"]["rings"].size()==7);
+  REQUIRE(s["island14"]["terraform"].size()==6);
+  REQUIRE(s["idle14"]["gear"].size()==6);
+  REQUIRE(s["idle14"]["talents"].size()==6);
+  REQUIRE(s["village14"]["buildings"].size()==8);
+  REQUIRE(s["village14"]["jobs"].size()==5);
+  REQUIRE(s["modes14"]["modes"].size()==23);
+  REQUIRE(s["modes14"]["quiz_choices"].size()==3);
+  // Ressources de départ 14.0 puis collecte village (chaînes de production).
+  REQUIRE(s["island14"]["wood"].get<int64_t>()>=260);
+  REQUIRE(cmd("village_job",1200,{{"id","bucheron"}})["ok"]==true);
+  REQUIRE(cmd("village_job",1201,{{"id","mineur"}})["ok"]==true);
+  REQUIRE(cmd("village_job",1202,{{"id","fermier"}})["ok"]==true);
+  REQUIRE(cmd("village_job",1203,{{"id","inconnu"}})["ok"]==false);
+  REQUIRE(cmd("village_build",1210,{{"id","maison"}})["ok"]==true);
+  REQUIRE(cmd("village_build",1211,{{"id","ferme"}})["ok"]==true);
+  REQUIRE(cmd("village_build",1212,{{"id","atelier"}})["ok"]==true);
+  REQUIRE(cmd("village_build",1213,{{"id","marche"}})["ok"]==true);
+  REQUIRE(cmd("village_build",1214,{{"id","inconnu"}})["ok"]==false);
+  int64_t wood0=cmd("state",1215)["state"]["village14"]["wood"].get<int64_t>();
+  REQUIRE(cmd("village_collect",1215+8*3600)["ok"]==true);
+  s=cmd("state",1215+8*3600)["state"];
+  REQUIRE(s["village14"]["wood"].get<int64_t>()>wood0);
+  REQUIRE(s["village14"]["happiness"].get<int>()>=5);
+  // Agrandir l'île anneau par anneau + terraformage.
+  REQUIRE(cmd("island_expand",1300)["ok"]==true);
+  REQUIRE(cmd("island_expand",1301)["ok"]==true);
+  s=cmd("state",1302)["state"];
+  REQUIRE(s["island14"]["ring"]==2);
+  REQUIRE(s["island14"]["size_pct"]==136);
+  REQUIRE(cmd("terraform",1310,{{"id","pont"}})["ok"]==true);
+  REQUIRE(cmd("terraform",1311,{{"id","riviere"}})["ok"]==true);
+  REQUIRE(cmd("terraform",1312,{{"id","inconnu"}})["ok"]==false);
+  REQUIRE(cmd("state",1313)["state"]["island14"]["bonus_pct"].get<int>()>0);
+  // Idle XP : forge, talents, auto, combats, hors ligne, quotidien, prestige refusé tôt.
+  REQUIRE(cmd("gear_forge",1400,{{"id","arme"}})["ok"]==true);
+  REQUIRE(cmd("gear_forge",1401,{{"id","inconnu"}})["ok"]==false);
+  REQUIRE(cmd("talent14_up",1402,{{"id","force"}})["ok"]==true);
+  REQUIRE(cmd("talent14_up",1403,{{"id","inconnu"}})["ok"]==false);
+  REQUIRE(cmd("idle_auto",1404)["ok"]==true);
+  int wins=0;
+  for(int i=0;i<12;++i) if(cmd("idle_fight",1410+i)["ok"]==true) wins++;
+  REQUIRE(wins>=3);
+  s=cmd("state",1430)["state"];
+  REQUIRE(s["idle14"]["power"].get<int>()>0);
+  REQUIRE(s["idle14"]["win_chance_pct"].get<int>()>=5);
+  REQUIRE(cmd("offline_claim",1430+2*3600)["ok"]==true);
+  REQUIRE(cmd("daily14_claim",1430+2*3600)["ok"]==true);
+  REQUIRE(cmd("daily14_claim",1430+2*3600)["ok"]==false);
+  REQUIRE(cmd("prestige",1440)["ok"]==false); // stage < 30
+  // Modes des captures + quiz (bonne réponse selon question affichée).
+  for(auto id:{"capture","td","alchimie","cartes","peche","roguelike","lane","survie","roi","histoire"})
+    REQUIRE(cmd("mode_play",1500,{{"id",id}})["ok"]==true);
+  REQUIRE(cmd("mode_play",1501,{{"id","inconnu"}})["ok"]==false);
+  s=cmd("state",1502)["state"];
+  REQUIRE(s["modes14"]["plays"].get<int64_t>()>=10);
+  std::string q=s["modes14"]["quiz_question"].get<std::string>();
+  int answer=q.find("capitale")!=std::string::npos?0:q.find("feu")!=std::string::npos?0
+      :q.find("araignée")!=std::string::npos?1:q.find("pond")!=std::string::npos?0
+      :q.find("planète")!=std::string::npos?1:1;
+  // La question peut changer avec plays : accepter ok ou refus propre, jamais de casse.
+  auto quiz=cmd("quiz_answer",1503,{{"choice",answer}});
+  REQUIRE(quiz.contains("ok"));
+  REQUIRE(cmd("op_inconnue_14",1504)["ok"]==false);
+  // Migration 14 -> 15 sans perte + aller-retour + champs corrompus tolérés.
+  auto exported=json::parse(export_save());
+  REQUIRE(exported["schema"]==16);
+  REQUIRE(exported["v14"]["island_ring"]==2);
+  REQUIRE(exported["v14"]["villagers"].get<int>()>=8);
+  REQUIRE(import_save(exported.dump()));
+  s=cmd("state",1600)["state"];
+  REQUIRE(s["dragons"].size()==3);
+  REQUIRE(s["island14"]["ring"]==2);
+  auto corrupted=exported;
+  corrupted["v14"]={{"wood","beaucoup"},{"island_ring","tous"},{"idle_stage","haut"}};
+  REQUIRE(import_save(corrupted.dump()));
+  s=cmd("state",1700)["state"];
+  REQUIRE(s["dragons"].size()==3);
+  REQUIRE(s["island14"]["ring"]==0);
+  REQUIRE(s["idle14"]["stage"]==1);
+}
+
+TEST_CASE("15.0 navigation monde ouvert elevage aventure forge cartes migration 15 vers 16") {
+  reset_game(); cmd("new_game",1000);
+  auto save=json::parse(export_save());
+  save["schema"]=15; save["gold"]=9000000; save["food"]=900000; save["gems"]=5000;
+  save["player_level"]=40; save.erase("v15");
+  save["dragons"]={
+    {{"id",3},{"species","feu_5"},{"name","Braise"},{"level",40},{"stage",3},{"habitat",0},{"deck_slot",0},{"shiny",true}},
+    {{"id",4},{"species","eau_2"},{"name","Onde"},{"level",38},{"stage",3},{"habitat",1},{"deck_slot",1}},
+    {{"id",5},{"species","nature_0"},{"name","Pousse"},{"level",36},{"stage",3},{"habitat",2},{"deck_slot",2}}};
+  save["next_id"]=20;
+  REQUIRE(import_save(save.dump()));
+  auto s=cmd("state",1100)["state"];
+  REQUIRE(s["counters"]["version"]=="15.0.0");
+  REQUIRE(s["dragons"].size()==3);
+  REQUIRE(s["nav15"]["bottom"].size()==4);
+  REQUIRE(s["nav15"]["bottom"][0]=="Menu");
+  REQUIRE(s["nav15"]["bottom"][1]=="Royaume");
+  REQUIRE(s["nav15"]["bottom"][2]=="Œufs (Index)");
+  REQUIRE(s["nav15"]["bottom"][3]=="Combat");
+  REQUIRE(s["nav15"]["bubble_taps_removed"]==true);
+  REQUIRE(s["nav15"]["islands_button_removed"]==true);
+  REQUIRE(s["nav15"]["habitats_button_removed"]==true);
+  REQUIRE(s["nav15"]["port_removed"]==true);
+  REQUIRE(s["nav15"]["view_2d_removed"]==true);
+  REQUIRE(s["openworld15"]["islands"].size()==25);
+  int owned0=s["openworld15"]["islands_owned"].get<int>();
+  REQUIRE(cmd("openworld_buy_island",1200)["ok"]==true);
+  s=cmd("state",1201)["state"];
+  REQUIRE(s["openworld15"]["islands_owned"].get<int>()==owned0+1);
+  REQUIRE(cmd("wild_encounter15",1210)["ok"]==true);
+  s=cmd("state",1211)["state"];
+  REQUIRE(s["openworld15"]["capture_chance_pct"].get<int>()>=5);
+  REQUIRE(s["openworld15"]["capture_chance_pct"].get<int>()<=95);
+  REQUIRE(cmd("wild_action15",1212,{{"action","attack"}})["ok"]==true);
+  auto cap=cmd("wild_action15",1213,{{"action","capture"}});
+  REQUIRE(cap.contains("ok"));
+  REQUIRE(cmd("wild_action15",1214,{{"action","inconnue"}})["ok"]==false);
+  REQUIRE(cmd("breed_relaunch15",1220)["ok"]==true);
+  s=cmd("state",1221)["state"];
+  REQUIRE(s["breed_catalog15"]["combos"].size()>=10);
+  for(auto& co: s["breed_catalog15"]["combos"])
+    REQUIRE(co["common_pct"].get<int>()+co["rare_pct"].get<int>()==100);
+  REQUIRE(s["breed_catalog15"]["events"].size()>=1);
+  REQUIRE(s["adventure15"]["chapters"].size()==6);
+  REQUIRE(s["adventure15"]["chapters"][0]["nodes"].size()==12);
+  REQUIRE(cmd("adventure15_play",1230,{{"chapter",1},{"node",1}})["ok"]==true);
+  REQUIRE(cmd("adventure15_play",1231,{{"chapter",99},{"node",1}})["ok"]==false);
+  s=cmd("state",1232)["state"];
+  REQUIRE(s["adventure15"]["total_stars"].get<int>()>=1);
+  REQUIRE(cmd("kingdom_attack15",1240,{{"scope","guilde"}}).contains("ok"));
+  REQUIRE(cmd("kingdom_attack15",1241,{{"scope","mondial"}}).contains("ok"));
+  REQUIRE(cmd("kingdom_attack15",1242,{{"scope","inconnu"}})["ok"]==false);
+  REQUIRE(cmd("tournament15",1250).contains("ok"));
+  REQUIRE(cmd("boss_war15",1251)["ok"]==true);
+  REQUIRE(cmd("visit_kingdom15",1252)["ok"]==true);
+  REQUIRE(cmd("forge15",1260,{{"id","pet"}})["ok"]==true);
+  REQUIRE(cmd("forge15",1261,{{"id","inconnu"}})["ok"]==false);
+  REQUIRE(cmd("character15",1262,{{"part","style"}})["ok"]==true);
+  REQUIRE(cmd("character15",1263,{{"part","inconnu"}})["ok"]==false);
+  REQUIRE(cmd("td_card15",1270).contains("ok"));
+  REQUIRE(cmd("arena_card15",1271).contains("ok"));
+  s=cmd("state",1275)["state"];
+  REQUIRE(s["extras15"]["calendar"].size()==7);
+  REQUIRE(s["extras15"]["lanes"].size()==3);
+  REQUIRE(s["extras15"]["hand"].size()==8);
+  REQUIRE(s["extras15"]["card_shop"].size()==6);
+  REQUIRE(s["extras15"]["leagues"].size()==5);
+  REQUIRE(s["extras15"]["clan_war"]["map"].size()==10);
+  REQUIRE(s["extras15"]["roster"].size()>=1);
+  REQUIRE(cmd("summon15",1276,{{"count",1}})["ok"]==true);
+  REQUIRE(cmd("summon15",1277,{{"count",2}})["ok"]==false);
+  REQUIRE(cmd("clan_war15",1278,{{"action","scout"}})["ok"]==true);
+  REQUIRE(cmd("clan_war15",1279,{{"action","attack"}})["ok"]==true);
+  REQUIRE(cmd("card_shop_buy15",1280,{{"id","carte0"}})["ok"]==true);
+  REQUIRE(cmd("card_shop_buy15",1281,{{"id","inconnue"}})["ok"]==false);
+  REQUIRE(cmd("league_claim15",1282)["ok"]==true);
+  REQUIRE(cmd("hero_skill15",1283)["ok"]==true);
+  auto chest=cmd("chest_open15",1284);
+  REQUIRE(chest.contains("ok"));
+  REQUIRE(s["extras15"]["relics"].size()==18);
+  REQUIRE(cmd("siege_upgrade15",1285)["ok"]==true);
+  REQUIRE(cmd("reward_choice15",1286,{{"id","carte1"}})["ok"]==true);
+  REQUIRE(cmd("reward_choice15",1287,{{"id","inconnue"}})["ok"]==false);
+  REQUIRE(cmd("emblem15",1288)["ok"]==true);
+  REQUIRE(cmd("relic_claim15",1289)["ok"]==true);
+  REQUIRE(cmd("op_inconnue_15",1290)["ok"]==false);
+  auto exported=json::parse(export_save());
+  REQUIRE(exported["schema"]==16);
+  REQUIRE(exported.contains("v15"));
+  REQUIRE(import_save(exported.dump()));
+  s=cmd("state",1300)["state"];
+  REQUIRE(s["dragons"].size()>=4);
+  auto corrupted=exported;
+  corrupted["v15"]={{"adv_chapter","beaucoup"},{"wild_species",42},{"forge_levels","tout"}};
+  REQUIRE(import_save(corrupted.dump()));
+  s=cmd("state",1400)["state"];
+  REQUIRE(s["dragons"].size()>=4);
+  REQUIRE(s["adventure15"]["chapter"]==1);
 }

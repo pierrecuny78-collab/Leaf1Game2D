@@ -4,7 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * LeafDragons 12.0 — vraie géométrie 3D low-poly originale, sans Android.
+ * LeafDragons 13.0 — géométrie 3D low-poly originale, sans Android.
+ * 13.0 fluidité : mesh statique (terrain/bâtiments, chunks cullables) séparé
+ * du mesh dynamique (joueur + pets bulle suiveurs, déplacé par uniform),
+ * builder primitif sans boxing, budgets triangles/particules par qualité.
  * Sommets : x,y,z, nx,ny,nz, r,g,b,a, part. part anime ailes/queue/
  * particules/eau dans le shader. Aucun asset de jeu tiers.
  */
@@ -36,6 +39,7 @@ public final class World3DGeometry {
         public int seed, element, stage, plan;
         public float x, z, scale = 1f;
         public boolean shiny, flying;
+        public boolean bubble; public int variant; public float bubbleSize = 1f;
         public Pet(int seed, int element, int stage, int plan, float x, float z) {
             this.seed = seed; this.element = Math.max(0, Math.min(9, element));
             this.stage = Math.max(0, Math.min(4, stage)); this.plan = Math.abs(plan) % 16;
@@ -67,8 +71,39 @@ public final class World3DGeometry {
         {0.45f,0.30f,0.20f},{0.80f,0.28f,0.20f},{0.20f,0.38f,0.85f},
         {0.55f,0.25f,0.80f},{0.12f,0.62f,0.45f},{0.98f,0.72f,0.12f}};
 
+    /** Mesh + plages dessinables par chunk (culling distance dans la vue). */
+    public static final class Mesh {
+        public final float[] data; public final int[] ranges; // start,count,cx10,cz10
+        Mesh(float[] d, int[] r) { data = d; ranges = r; }
+        public int triangles() { return data.length / (STRIDE * 3); }
+    }
+    public static final int[] TRIANGLE_BUDGET = {24000, 34000, 48000};
+    public static final int[] PARTICLE_BUDGET = {220, 520, 1000};
+
     static final class Builder {
-        final List<Float> v = new ArrayList<>();
+        float[] v = new float[1 << 15]; int n = 0;
+        int particleScalePct = 100; int particlesUsed = 0; int particleBudget = 100000;
+        final java.util.ArrayList<Integer> ranges = new java.util.ArrayList<>();
+        private int rangeStart = 0; private float rangeCx = 0, rangeCz = 0;
+        void mark(float cx, float cz) {
+            int verts = n / STRIDE;
+            if (verts > rangeStart) {
+                ranges.add(rangeStart); ranges.add(verts - rangeStart);
+                ranges.add(Math.round(rangeCx * 10)); ranges.add(Math.round(rangeCz * 10));
+            }
+            rangeStart = verts; rangeCx = cx; rangeCz = cz;
+        }
+        Mesh mesh() {
+            mark(rangeCx, rangeCz);
+            float[] d = new float[n]; System.arraycopy(v, 0, d, 0, n);
+            int[] r = new int[ranges.size()];
+            for (int i = 0; i < r.length; i++) r[i] = ranges.get(i);
+            return new Mesh(d, r);
+        }
+        private void push(float f) {
+            if (n == v.length) { float[] nv = new float[v.length * 2]; System.arraycopy(v, 0, nv, 0, n); v = nv; }
+            v[n++] = f;
+        }
         void tri(float[] a, float[] b, float[] c, float[] col, float part) {
             float ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2];
             float vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
@@ -76,17 +111,15 @@ public final class World3DGeometry {
             float len=(float)Math.sqrt(nx*nx+ny*ny+nz*nz);
             if (len < 1e-7f) return;
             nx/=len; ny/=len; nz/=len;
-            for (float[] p : new float[][]{a,b,c}) {
-                v.add(p[0]); v.add(p[1]); v.add(p[2]);
-                v.add(nx); v.add(ny); v.add(nz);
-                v.add(col[0]); v.add(col[1]); v.add(col[2]);
-                v.add(col.length>3?col[3]:1f); v.add(part);
-            }
+            float alpha = col.length > 3 ? col[3] : 1f;
+            push(a[0]);push(a[1]);push(a[2]);push(nx);push(ny);push(nz);push(col[0]);push(col[1]);push(col[2]);push(alpha);push(part);
+            push(b[0]);push(b[1]);push(b[2]);push(nx);push(ny);push(nz);push(col[0]);push(col[1]);push(col[2]);push(alpha);push(part);
+            push(c[0]);push(c[1]);push(c[2]);push(nx);push(ny);push(nz);push(col[0]);push(col[1]);push(col[2]);push(alpha);push(part);
         }
         void quad(float[] a,float[] b,float[] c,float[] d,float[] col,float part){
             tri(a,b,c,col,part); tri(a,c,d,col,part);
         }
-        float[] build(){ float[] o=new float[v.size()]; for(int i=0;i<o.length;i++)o[i]=v.get(i); return o; }
+        float[] build(){ float[] o=new float[n]; System.arraycopy(v,0,o,0,n); return o; }
     }
 
     private static float[] p(float x,float y,float z){return new float[]{x,y,z};}
@@ -100,7 +133,7 @@ public final class World3DGeometry {
 
     public static float terrainHeight(float x,float z,int theme){
         float d=(float)Math.sqrt(x*x+z*z);
-        float island=Math.max(0f,1f-d/34f);
+        float island=Math.max(0f,1f-d/54f); // 14.0 : relief large, herbe jusqu'aux anneaux
         float relief=(float)(Math.sin(x*0.22+theme)*0.55+Math.cos(z*0.19-theme*0.7)*0.5
                 +Math.sin((x+z)*0.11)*0.35);
         return -1.05f+island*2.45f+relief*island;
@@ -174,6 +207,8 @@ public final class World3DGeometry {
         }
     }
     private static void particles(Builder b,float x,float y,float z,float[] c,int n,float spread,int seed){
+        n = Math.min(n * b.particleScalePct / 100, Math.max(0, b.particleBudget - b.particlesUsed));
+        b.particlesUsed += n;
         for(int i=0;i<n;i++){
             float a=hash(seed+i*17)*6.283f,r=spread*(0.35f+hash(seed+i*31)*0.65f);
             float px=x+(float)Math.cos(a)*r,pz=z+(float)Math.sin(a)*r;
@@ -345,6 +380,96 @@ public final class World3DGeometry {
         particles(b,pet.x,y+0.5f*s,pet.z,body,pet.shiny?14:6+pet.stage*2,1.35f*s,pet.seed);
     }
 
+
+    /** 13.0 pet bulle original : animal chibi rond flottant qui souffle une
+     *  bulle de chewing-gum (part=8), traînée d'étincelles (part=4),
+     *  variantes shiny/doré/arc-en-ciel/géant. Aucun asset tiers. */
+    private static void bubblePet(Builder b, Pet pet, int theme) {
+        float s = pet.scale * (pet.variant == 4 ? 1.55f : 1f);
+        float y = 1.55f * s; // flotte au-dessus du sol (mesh dynamique local)
+        float[] body = ELEMENT[pet.element];
+        if (pet.variant == 1 || pet.shiny) body = mix(body, col(1f, 0.88f, 0.35f), 0.38f);
+        if (pet.variant == 2) body = col(1f, 0.78f, 0.22f);
+        if (pet.variant == 3) body = ELEMENT[Math.abs(pet.seed) % 10];
+        float[] belly = mix(body, col(1, 1, 1), 0.62f);
+        float[] dark = mix(body, col(0, 0, 0), 0.30f);
+        float[] pink = col(1f, 0.55f, 0.72f);
+        // Corps rond + ventre + grande tête chibi + museau + joues.
+        sphere(b, 0, y, 0, 0.95f*s, 0.88f*s, 0.88f*s, body, 1f, 14);
+        sphere(b, 0.42f*s, y-0.30f*s, 0, 0.62f*s, 0.58f*s, 0.62f*s, belly, 1f, 11);
+        sphere(b, 0.78f*s, y+0.62f*s, 0, 0.72f*s, 0.68f*s, 0.68f*s, body, 1f, 14);
+        sphere(b, 1.38f*s, y+0.42f*s, 0, 0.34f*s, 0.28f*s, 0.36f*s, belly, 1f, 9);
+        sphere(b, 1.68f*s, y+0.50f*s, 0, 0.13f*s, 0.11f*s, 0.13f*s, pink, 1f, 7);
+        for (int side = -1; side <= 1; side += 2) {
+            // Grands yeux brillants + joues roses.
+            sphere(b, 1.30f*s, y+0.78f*s, side*0.34f*s, 0.15f*s, 0.19f*s, 0.15f*s, col(0.06f,0.06f,0.10f), 1f, 8);
+            sphere(b, 1.42f*s, y+0.88f*s, side*0.38f*s, 0.05f*s, 0.06f*s, 0.05f*s, col(1,1,1), 5f, 6);
+            sphere(b, 1.22f*s, y+0.48f*s, side*0.58f*s, 0.16f*s, 0.11f*s, 0.16f*s, cola(1f,0.55f,0.65f,0.75f), 1f, 8);
+            // Oreilles/cornes selon plan, petites ailes, bras/pattes ronds.
+            if (pet.plan % 3 == 0) cone(b, 0.55f*s, y+1.22f*s, side*0.42f*s, 0.20f*s, 0.62f*s, 7, belly, 1f);
+            else sphere(b, 0.55f*s, y+1.24f*s, side*0.44f*s, 0.24f*s, 0.30f*s, 0.16f*s, dark, 1f, 8);
+            float[] root = p(-0.25f*s, y+0.45f*s, side*0.72f*s);
+            float[] tip = p(-1.15f*s, y+1.15f*s, side*1.55f*s);
+            float[] back = p(-1.35f*s, y+0.10f*s, side*0.70f*s);
+            float[] mid = p(-0.70f*s, y+0.55f*s, side*1.15f*s);
+            float[] wing = cola(body[0], body[1], body[2], 0.80f);
+            b.tri(root, tip, mid, wing, 2f); b.tri(root, mid, back, mix(wing, col(1,1,1), 0.20f), 2f);
+            sphere(b, 0.55f*s, y-0.55f*s, side*0.85f*s, 0.26f*s, 0.26f*s, 0.26f*s, body, 3f, 8);
+            sphere(b, -0.35f*s, y-0.92f*s, side*0.45f*s, 0.32f*s, 0.24f*s, 0.30f*s, dark, 3f, 8);
+        }
+        // Queue bouclée + crête bonbon.
+        for (int i = 0; i < 3; i++)
+            sphere(b, -(0.95f+i*0.38f)*s, y+(0.05f+i*0.30f)*s, 0, 0.30f*s, 0.27f*s, 0.27f*s, i%2==0?body:pink, 3f, 8);
+        for (int i = 0; i < 3; i++)
+            sphere(b, (0.95f-i*0.38f)*s, y+1.30f*s, 0, 0.17f*s, 0.22f*s, 0.17f*s, i%2==0?pink:belly, 1f, 7);
+        // LA bulle de chewing-gum soufflée devant le museau (part=8 : pulse shader).
+        float bs = Math.max(0.35f, Math.min(2.2f, pet.bubbleSize)) * s;
+        sphere(b, 1.72f*s + bs*0.82f, y+0.42f*s, 0, bs, bs*0.96f, bs, cola(1f, 0.45f, 0.68f, 0.42f), 8f, 14);
+        sphere(b, 1.72f*s + bs*0.55f, y+0.42f*s+bs*0.45f, bs*0.35f, bs*0.28f, bs*0.18f, bs*0.28f, cola(1,1,1,0.55f), 8f, 8);
+        // Aura + traînée d'étincelles bornées.
+        disc(b, 0, 0.10f, 0, 1.45f*s, 1.15f*s, cola(body[0], body[1], body[2], 0.30f), 5f, 18);
+        particles(b, -0.6f*s, y, 0, pet.variant == 3 ? pink : body, pet.variant >= 2 ? 14 : 7, 1.5f*s, pet.seed);
+    }
+
+    /** Districts du grand royaume (13.0) : quartiers débloqués au-delà des
+     *  murs, routes, tours, bannières, parcelles thématiques. */
+    private static void districts(Builder b, int unlocked, int theme, int quality) {
+        int n = Math.max(0, Math.min(6, unlocked));
+        for (int d = 0; d < n; d++) {
+            double a = d * Math.PI * 2 / 6 + 0.52;
+            float cx = (float) Math.cos(a) * 27f, cz = (float) Math.sin(a) * 24f;
+            b.mark(cx, cz);
+            float y = terrainHeight(cx, cz, theme);
+            float[] accent = ELEMENT[(theme + d * 2) % 10];
+            disc(b, cx, y + 0.10f, cz, 7.5f, 6.2f, mix(accent, col(0.30f,0.55f,0.32f), 0.55f), 0, 20);
+            // Route du cœur vers le district.
+            for (int i = 1; i <= 5; i++) {
+                float t = i / 6f, rx = cx * t, rz = cz * t;
+                disc(b, rx, terrainHeight(rx, rz, theme) + 0.08f, rz, 1.25f, 1.0f, col(0.80f,0.74f,0.62f), 0, 10);
+            }
+            // Parcelles : maisons/tours/habitats mini + bannières + lampes.
+            int parcels = quality == 0 ? 3 : quality == 1 ? 4 : 5;
+            for (int i = 0; i < parcels; i++) {
+                double pa = i * 2.4 + d;
+                float px = cx + (float) Math.cos(pa) * 4.2f, pz = cz + (float) Math.sin(pa) * 3.4f;
+                Entity e = new Entity(95000 + d * 10 + i, i == 0 ? "tower" : i == 1 ? "habitat" : "building",
+                        "district_" + d, "District", px, pz, 3 + d * 2 + i, (theme + d * 2) % 10, i % 4);
+                if (i == 0) tower(b, e, theme, false);
+                else if (i == 1) habitat(b, e, theme, false);
+                else building(b, e, theme, false);
+            }
+            for (int i = 0; i < 4; i++) {
+                double pa = i * Math.PI / 2 + 0.4;
+                float px = cx + (float) Math.cos(pa) * 6.6f, pz = cz + (float) Math.sin(pa) * 5.4f;
+                float py = terrainHeight(px, pz, theme);
+                prism(b, px, py, pz, 0.14f, 3.0f, 6, col(0.42f,0.30f,0.18f), 0, 0.8f);
+                box(b, px, py + 2.55f, pz, 0.10f, 0.95f, 0.72f, accent, 3f, (float) pa);
+                sphere(b, px, py + 3.25f, pz, 0.24f, 0.24f, 0.24f, cola(1f,0.86f,0.4f,0.9f), 5f, 8);
+            }
+            if (quality > 0) particles(b, cx, y + 2.2f, cz, accent, 8, 4.5f, 7000 + d * 131);
+        }
+    }
+
     private static void person(Builder b,float x,float z,int theme,int seed,boolean hero){
         float y=terrainHeight(x,z,theme);
         shadow(b,x,z,0.75f,theme);
@@ -362,100 +487,210 @@ public final class World3DGeometry {
         }
     }
 
-    public static float[] buildScene(List<Entity> entities,List<Pet> pets,
-                                     float avatarX,float avatarZ,float targetX,float targetZ,
-                                     int selectedUid,int theme,int quality,int weather){
-        Builder b=new Builder();
-        int seg=quality<=0?24:quality==1?36:48;
-        float size=34f;
-        // Terrain en relief + plage + falaise.
-        for(int j=0;j<seg;j++)for(int i=0;i<seg;i++){
-            float x0=-size+2*size*i/seg,x1=-size+2*size*(i+1)/seg;
-            float z0=-size+2*size*j/seg,z1=-size+2*size*(j+1)/seg;
-            float h00=terrainHeight(x0,z0,theme),h10=terrainHeight(x1,z0,theme);
-            float h11=terrainHeight(x1,z1,theme),h01=terrainHeight(x0,z1,theme);
+    private static Builder newBuilder(int quality) {
+        Builder b = new Builder();
+        int q = Math.max(0, Math.min(2, quality));
+        b.particleScalePct = q == 0 ? 35 : q == 1 ? 70 : 100;
+        b.particleBudget = PARTICLE_BUDGET[q];
+        return b;
+    }
+
+    /** Mesh STATIQUE : terrain, eau, chemins, murs, districts, entités,
+     *  nature, météo. Reconstruit seulement quand la scène change. */
+    public static Mesh buildStatic(List<Entity> entities, int selectedUid, int theme,
+                                   int quality, int weather, int districtsUnlocked) {
+        return buildStatic(entities, selectedUid, theme, quality, weather, districtsUnlocked, 0);
+    }
+
+    /** 14.0 : anneaux d'agrandissement de l'île (0..6), taille visible croissante. */
+    public static float islandRadius(int ring) {
+        return 41.5f + Math.max(0, Math.min(6, ring)) * 4.5f;
+    }
+    private static void expansionRings(Builder b, int ring, int theme, int quality) {
+        int parcels = quality == 0 ? 4 : quality == 1 ? 6 : 8;
+        for (int r = 1; r <= Math.min(6, ring); r++) {
+            float radius = 33f + r * 4.5f;
+            b.mark(0, 0);
+            // Anneau de plage/parcelles + ponts + maisons/arbres du nouvel anneau.
+            for (int i = 0; i < parcels; i++) {
+                double a = i * Math.PI * 2 / parcels + r * 0.37;
+                float x = (float) Math.cos(a) * radius, z = (float) Math.sin(a) * radius * 0.92f;
+                float y = terrainHeight(x, z, theme);
+                disc(b, x, y + 0.09f, z, 3.4f, 2.8f,
+                        i % 3 == 0 ? col(0.82f, 0.72f, 0.48f) : col(0.34f, 0.62f, 0.34f), 0, 12);
+                if (i % 3 == 0) { // pont vers l'intérieur
+                    float ix = (float) Math.cos(a) * (radius - 5f), iz = (float) Math.sin(a) * (radius - 5f) * 0.92f;
+                    box(b, (x + ix) / 2, y + 0.35f, (z + iz) / 2, 5.2f, 0.35f, 1.1f,
+                            col(0.55f, 0.40f, 0.24f), 0, (float) -a);
+                } else if (i % 3 == 1) { // maison de village simple
+                    box(b, x, y + 0.9f, z, 2.2f, 1.8f, 2.0f, col(0.92f, 0.84f, 0.68f), 0, (float) a);
+                    pyramid(b, x, y + 1.8f, z, 2.7f, 1.2f, 2.5f,
+                            ELEMENT[(theme + r + i) % 10], 0, (float) a);
+                } else {
+                    tree(b, x, z, 0.9f + hash(r * 91 + i * 17) * 0.5f, theme, r * 131 + i * 37);
+                }
+                if (quality > 0 && i % 2 == 0)
+                    particles(b, x, y + 2.4f, z, col(1f, 0.86f, 0.4f), 5, 2.2f, 9000 + r * 101 + i);
+            }
+        }
+    }
+    public static Mesh buildStatic(List<Entity> entities, int selectedUid, int theme,
+                                   int quality, int weather, int districtsUnlocked, int islandRing) {
+        Builder b = newBuilder(quality);
+        int q = Math.max(0, Math.min(2, quality));
+        int seg = q == 0 ? 18 : q == 1 ? 26 : 38;
+        int iRing = Math.max(0, Math.min(6, islandRing));
+        float size = 40f + iRing * 4.5f;
+        b.mark(0, 0);
+        for (int j = 0; j < seg; j++) for (int i = 0; i < seg; i++) {
+            float x0=-size+2*size*i/seg, x1=-size+2*size*(i+1)/seg;
+            float z0=-size+2*size*j/seg, z1=-size+2*size*(j+1)/seg;
+            float h00=terrainHeight(x0,z0,theme), h10=terrainHeight(x1,z0,theme);
+            float h11=terrainHeight(x1,z1,theme), h01=terrainHeight(x0,z1,theme);
             float avg=(h00+h10+h11+h01)/4f;
-            if(Math.hypot((x0+x1)/2,(z0+z1)/2)>35.5f)continue;
-            float[] c=avg<-0.55f?col(0.76f,0.66f,0.42f):
-                    mix(col(0.24f,0.68f,0.30f),ELEMENT[theme%10],0.16f+0.10f*hash(i*73+j*131+theme));
-            if(avg>1.25f)c=mix(c,col(0.62f,0.58f,0.50f),0.45f);
+            if (Math.hypot((x0+x1)/2,(z0+z1)/2) > islandRadius(iRing)) continue;
+            float[] c = avg < -0.55f ? col(0.76f,0.66f,0.42f)
+                    : mix(col(0.24f,0.68f,0.30f), ELEMENT[theme%10], 0.16f+0.10f*hash(i*73+j*131+theme));
+            if (avg > 1.25f) c = mix(c, col(0.62f,0.58f,0.50f), 0.45f);
             b.quad(p(x0,h00,z0),p(x1,h10,z0),p(x1,h11,z1),p(x0,h01,z1),c,0);
         }
-        // Eau animée (part=6) en anneaux segmentés (tri/profondeur propres).
-        for(int ring=0;ring<7;ring++){
-            float r0=24f+ring*3.2f,r1=r0+3.2f;
-            for(int i=0;i<40;i++){
-                double a0=i*Math.PI*2/40,a1=(i+1)*Math.PI*2/40;
-                float[] wc=ring%2==0?cola(0.10f,0.48f,0.86f,0.78f):cola(0.16f,0.58f,0.90f,0.72f);
+        int waterSeg = q == 0 ? 24 : 36;
+        for (int ring = 0; ring < 6; ring++) {
+            float r0 = 38f + islandRing * 4.5f + ring * 3.4f, r1 = r0 + 3.4f;
+            for (int i = 0; i < waterSeg; i++) {
+                double a0=i*Math.PI*2/waterSeg, a1=(i+1)*Math.PI*2/waterSeg;
+                float[] wc = ring%2==0 ? cola(0.10f,0.48f,0.86f,0.78f) : cola(0.16f,0.58f,0.90f,0.72f);
                 b.quad(p((float)Math.cos(a0)*r0,-0.72f,(float)Math.sin(a0)*r0),
                        p((float)Math.cos(a1)*r0,-0.72f,(float)Math.sin(a1)*r0),
                        p((float)Math.cos(a1)*r1,-0.72f,(float)Math.sin(a1)*r1),
                        p((float)Math.cos(a0)*r1,-0.72f,(float)Math.sin(a0)*r1),wc,6f);
             }
         }
-        // Chemins de pierres vers le centre.
-        for(int i=0;i<22;i++){
-            float t=i/21f,x=-24+48*t,z=(float)Math.sin(t*6.28)*4.5f;
+        for (int i = 0; i < 22; i++) {
+            float t=i/21f, x=-24+48*t, z=(float)Math.sin(t*6.28)*4.5f;
             disc(b,x,terrainHeight(x,z,theme)+0.07f,z,1.15f,0.82f,col(0.78f,0.72f,0.60f),0,10);
-            float z2=-22+44*t,x2=(float)Math.cos(t*5.5)*5f;
+            float z2=-22+44*t, x2=(float)Math.cos(t*5.5)*5f;
             disc(b,x2,terrainHeight(x2,z2,theme)+0.07f,z2,0.95f,1.1f,col(0.72f,0.68f,0.58f),0,10);
         }
-        // Nature déterministe, bornée par qualité.
-        int nature=quality<=0?26:quality==1?48:76;
-        for(int i=0;i<nature;i++){
-            float a=hash(theme*977+i*37)*6.283f,r=13f+hash(theme*571+i*53)*19f;
-            float x=(float)Math.cos(a)*r,z=(float)Math.sin(a)*r;
-            boolean blocked=false;
-            for(Entity e:entities)if(Math.hypot(e.x-x,e.z-z)<e.radius()+1.6f){blocked=true;break;}
-            if(blocked)continue;
-            if(i%4==3)rock(b,x,z,0.75f+hash(i*19)*0.7f,theme,i*31+theme);
-            else tree(b,x,z,0.8f+hash(i*23)*0.65f,theme,i*41+theme);
-        }
-        // Murs/portes de défense visibles autour du cœur (stratégie).
-        for(int i=0;i<18;i++){
+        // Murs/portes du cœur + districts du grand royaume.
+        for (int i = 0; i < 18; i++) {
             double a=i*Math.PI*2/18;
-            if(i==4||i==13)continue; // portes
-            float x=(float)Math.cos(a)*17.5f,z=(float)Math.sin(a)*15.5f;
+            if (i==4||i==13) continue;
+            float x=(float)Math.cos(a)*17.5f, z=(float)Math.sin(a)*15.5f;
             float y=terrainHeight(x,z,theme);
             box(b,x,y+0.85f,z,3.4f,1.7f,0.65f,col(0.62f,0.60f,0.58f),0,(float)-a);
             box(b,x,y+1.85f,z,3.5f,0.35f,0.85f,col(0.45f,0.42f,0.45f),0,(float)-a);
         }
-        for(Entity e:entities){
-            boolean sel=e.uid==selectedUid;
-            if("building".equals(e.kind))building(b,e,theme,sel);
-            else if("tower".equals(e.kind))tower(b,e,theme,sel);
-            else if("habitat".equals(e.kind))habitat(b,e,theme,sel);
-            else decor(b,e,theme,sel);
-        }
-        int maxPets=quality<=0?8:quality==1?14:22;
-        for(int i=0;i<Math.min(maxPets,pets.size());i++)pet(b,pets.get(i),theme);
-        // Dresseurs simulés présents + joueur/héros.
-        for(int i=0;i<5;i++){
-            float a=i*1.27f+theme;
-            person(b,(float)Math.cos(a)*10.5f,(float)Math.sin(a)*9f,theme,100+i*37,false);
-        }
-        person(b,avatarX,avatarZ,theme,777,true);
-        if(targetX>-900){
-            float y=terrainHeight(targetX,targetZ,theme);
-            disc(b,targetX,y+0.12f,targetZ,1.05f,1.05f,cola(1f,0.85f,0.2f,0.55f),5f,20);
-            cone(b,targetX,y+0.25f,targetZ,0.42f,1.5f,8,cola(1f,0.75f,0.15f,0.9f),5f);
-        }
-        // Météo : pluie/neige/étincelles en particules shader.
-        if(weather>0){
-            float[] wc=weather==1?col(0.55f,0.78f,1f):weather==2?col(1f,1f,1f):col(1f,0.78f,0.35f);
-            int n=quality<=0?35:quality==1?80:140;
-            for(int i=0;i<n;i++){
-                float x=-30+hash(i*37+weather)*60,z=-30+hash(i*53+weather)*60;
-                float y=4+hash(i*71)*9,s=weather==1?0.16f:0.11f;
-                b.tri(p(x-s,y,z),p(x+s,y,z),p(x,y+s*2.4f,z),cola(wc[0],wc[1],wc[2],0.72f),7f);
+        districts(b, districtsUnlocked, theme, q);
+        expansionRings(b, iRing, theme, q);
+        // Nature + entités en chunks quadrants (culling distance).
+        int nature = q == 0 ? 12 : q == 1 ? 26 : 44;
+        for (int quad = 0; quad < 4; quad++) {
+            float qx = (quad % 2 == 0) ? -16 : 16, qz = (quad < 2) ? -14 : 14;
+            b.mark(qx, qz);
+            for (int i = 0; i < nature; i++) {
+                float a=hash(theme*977+i*37)*6.283f, r=13f+hash(theme*571+i*53)*21f;
+                float x=(float)Math.cos(a)*r, z=(float)Math.sin(a)*r;
+                if ((x < 0) != (qx < 0) || (z < 0) != (qz < 0)) continue;
+                boolean blocked=false;
+                for (Entity e:entities) if (Math.hypot(e.x-x,e.z-z)<e.radius()+1.6f){blocked=true;break;}
+                if (blocked) continue;
+                if (i%4==3) rock(b,x,z,0.75f+hash(i*19)*0.7f,theme,i*31+theme);
+                else tree(b,x,z,0.8f+hash(i*23)*0.65f,theme,i*41+theme);
+            }
+            for (Entity e : entities) {
+                if ((e.x < 0) != (qx < 0) || (e.z < 0) != (qz < 0)) continue;
+                boolean sel = e.uid == selectedUid;
+                if ("building".equals(e.kind)) building(b,e,theme,sel);
+                else if ("tower".equals(e.kind)) tower(b,e,theme,sel);
+                else if ("habitat".equals(e.kind)) habitat(b,e,theme,sel);
+                else decor(b,e,theme,sel);
+            }
+            // Dresseurs simulés présents (statiques, animés par shader).
+            for (int i = 0; i < 5; i++) {
+                float a=i*1.27f+theme;
+                float x=(float)Math.cos(a)*10.5f, z=(float)Math.sin(a)*9f;
+                if ((x < 0) == (qx < 0) && (z < 0) == (qz < 0)) person(b,x,z,theme,100+i*37,false);
             }
         }
-        return b.build();
+        if (weather > 0) {
+            b.mark(0, 0);
+            float[] wc = weather==1?col(0.55f,0.78f,1f):weather==2?col(1f,1f,1f):col(1f,0.78f,0.35f);
+            int n = q==0?24:q==1?52:90;
+            for (int i = 0; i < n; i++) {
+                float x=-34+hash(i*37+weather)*68, z=-34+hash(i*53+weather)*68;
+                float y=4+hash(i*71)*9, sz=weather==1?0.16f:0.11f;
+                b.tri(p(x-sz,y,z),p(x+sz,y,z),p(x,y+sz*2.4f,z),cola(wc[0],wc[1],wc[2],0.72f),7f);
+            }
+        }
+        return b.mesh();
+    }
+
+    /** Mesh DYNAMIQUE local (origine = joueur) : héros + pets bulle suiveurs
+     *  en formation flottante. Déplacé par uniform uOffset, jamais reconstruit
+     *  pendant le déplacement/zoom. */
+    public static Mesh buildDynamic(List<Pet> followers, int theme, int quality) {
+        Builder b = newBuilder(quality);
+        int q = Math.max(0, Math.min(2, quality));
+        int maxPets = q == 0 ? 4 : q == 1 ? 6 : 8;
+        person(b, 0, 0, theme, 777, true);
+        int n = Math.min(maxPets, followers == null ? 0 : followers.size());
+        for (int i = 0; i < n; i++) {
+            Pet pet = followers.get(i);
+            double a = i * 2.399963 + 2.6; // derrière/côtés du joueur
+            float ox = (float) Math.cos(a) * (3.0f + (i % 3) * 1.3f);
+            float oz = (float) Math.sin(a) * (2.6f + (i % 2) * 1.2f);
+            // Géométrie locale du pet puis translation dans le builder.
+            Builder sub = newBuilder(quality);
+            sub.particleBudget = Math.min(b.particleBudget, 90);
+            if (pet.bubble) bubblePet(sub, pet, theme);
+            else { float sx = pet.x, sz = pet.z; pet.x = 0; pet.z = 0; pet(sub, pet, theme); pet.x = sx; pet.z = sz; }
+            float[] d = sub.build();
+            for (int k = 0; k < d.length; k += STRIDE) { d[k] += ox; d[k+2] += oz; }
+            for (float f : d) b.push(f);
+            b.particlesUsed += sub.particlesUsed;
+        }
+        return b.mesh();
+    }
+
+    /** Petit marqueur de destination, dessiné avec offset. */
+    public static Mesh buildMarker(int theme) {
+        Builder b = newBuilder(1);
+        disc(b, 0, 0.14f, 0, 1.05f, 1.05f, cola(1f,0.85f,0.2f,0.55f), 5f, 18);
+        cone(b, 0, 0.25f, 0, 0.42f, 1.5f, 8, cola(1f,0.75f,0.15f,0.9f), 5f);
+        return b.mesh();
+    }
+
+    /** Compatibilité aperçu/tests : scène complète concaténée. */
+    public static float[] buildScene(List<Entity> entities, List<Pet> pets,
+                                     float avatarX, float avatarZ, float targetX, float targetZ,
+                                     int selectedUid, int theme, int quality, int weather) {
+        return buildScene(entities, pets, avatarX, avatarZ, targetX, targetZ,
+                selectedUid, theme, quality, weather, 3, 0);
+    }
+    public static float[] buildScene(List<Entity> entities, List<Pet> pets,
+                                     float avatarX, float avatarZ, float targetX, float targetZ,
+                                     int selectedUid, int theme, int quality, int weather,
+                                     int districts, int islandRing) {
+        Mesh st = buildStatic(entities, selectedUid, theme, quality, weather, districts, islandRing);
+        Mesh dyn = buildDynamic(pets, theme, quality);
+        float[] out = new float[st.data.length + dyn.data.length];
+        System.arraycopy(st.data, 0, out, 0, st.data.length);
+        System.arraycopy(dyn.data, 0, out, st.data.length, dyn.data.length);
+        float ay = terrainHeight(avatarX, avatarZ, theme);
+        for (int k = st.data.length; k < out.length; k += STRIDE) {
+            out[k] += avatarX; out[k+1] += ay; out[k+2] += avatarZ;
+        }
+        return out;
     }
 
     /** Collision douce : repousse hors des cercles bâtiments/habitats/tours. */
     public static float[] collide(float x,float z,List<Entity> entities){
-        x=Math.max(-31f,Math.min(31f,x)); z=Math.max(-31f,Math.min(31f,z));
+        return collide(x, z, entities, 0);
+    }
+    public static float[] collide(float x,float z,List<Entity> entities,int islandRing){
+        float lim = 36f + Math.max(0, Math.min(6, islandRing)) * 4.5f;
+        x=Math.max(-lim,Math.min(lim,x)); z=Math.max(-(lim-2),Math.min(lim-2,z));
         for(int pass=0;pass<3;pass++)for(Entity e:entities){
             if("decor".equals(e.kind)&&!e.item.contains("arbre"))continue;
             double dx=x-e.x,dz=z-e.z,d=Math.hypot(dx,dz),min=e.radius()*0.82+0.55;
@@ -464,7 +699,7 @@ public final class World3DGeometry {
                 x=e.x+(float)(dx/d*min); z=e.z+(float)(dz/d*min);
             }
         }
-        return new float[]{Math.max(-31f,Math.min(31f,x)),Math.max(-31f,Math.min(31f,z))};
+        return new float[]{Math.max(-lim,Math.min(lim,x)),Math.max(-(lim-2),Math.min(lim-2,z))};
     }
 
     public static int triangleCount(float[] mesh){return mesh.length/(STRIDE*3);}
