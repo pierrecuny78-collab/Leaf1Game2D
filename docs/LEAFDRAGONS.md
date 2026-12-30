@@ -1,3 +1,39 @@
+# LeafDragons 10.1.0 — créatures maillées OpenGL, correction graphique définitive (C++ natif, sans Godot)
+
+## Nouveautés 10.1.0 (versionCode 101, sauvegarde schéma 11 inchangée)
+- **Cause des carrés 8.0–10.0 identifiée et supprimée** : le sprite SDF plein
+  cadre calculait la silhouette dans le fragment shader avec des smoothstep à
+  bords inversés (résultat indéfini en GLSL ES) ; sur le pilote Samsung, le
+  masque alpha devenait plein cadre selon la graine/le plan corporel. Aucun
+  réglage n'aurait été fiable : le SDF est abandonné.
+- **Maillage triangulé** (`CreatureMesh.java`, Java pur testable hors ligne) :
+  corps, tête, museau/bec, cornes, oreilles, antennes, ailes festonnées,
+  pattes/griffes, queue, ventre en plaques, écailles, motifs, yeux, aura en
+  anneaux et particules — uniquement des triangles colorés par sommet
+  (dégradés, lumière, contour, ombre elliptique), dessinés en GL_TRIANGLES.
+  Hors de la silhouette, aucun triangle : un carré plein est impossible.
+  16 plans corporels, 2 000 graines distinctes prouvées par signature,
+  stades bébé → transcendant en taille et détails croissants, œufs à
+  12 familles de motifs + fissures d'éclosion, silhouette des non-découvertes.
+- **Clip exact partout** : chaque sprite porte le rectangle de sa carte, de
+  son panneau d'île ou de sa colonne de combat ; intersection bornes/clip/
+  surface, culling au scroll, glScissor par sprite. Jamais de GL sur
+  l'en-tête, la navigation, les boutons, les bandeaux ni les fiches
+  (zones d'exclusion), transition/tutoriel sans overlay. Une seule source
+  visible, repli Canvas complet si GL indisponible.
+- **Graphisme renforcé** : fonds de cartes élémentaires (dégradé, halo,
+  rayons, points), arène avec foule/piliers/torches/sable/lumière, île avec
+  îles lointaines, oiseaux, pierres du chemin, écume, arbres, menu village
+  avec profondeur. OpenGL 2.5D procédural triangulé, pas de modèles 3D.
+- **Layout** : noms de combat/index/inventaire bornés à leur colonne
+  (rétrécissement auto, aucun chevauchement), ressources compactes visibles
+  en entier, arbre d'évolution avec les 5 vrais stades et textes complets.
+- **Preuves** : `tools/CreatureMeshTest.java` (2 000 graines distinctes,
+  triangles non dégénérés, bornes, 16 plans x 5 stades, œufs/aura/portail),
+  `tools/verify_layout_101.py` (43 vérifications), tests C++ inchangés
+  schéma 11, LeafStudio2D intact. Le rendu GL final reste à valider sur le
+  Samsung de Pierre (installation par-dessus, sans désinstaller).
+
 # LeafDragons 10.0.0 — village-menu, 25 îles libres, créatures OpenGL (C++ natif, sans Godot)
 
 ## Nouveautés 10.0.0 (versionCode 100, sauvegarde schéma 11, migration sans perte)
