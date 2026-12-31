@@ -2791,14 +2791,15 @@ public class MainActivity extends Activity {
             String[][] rowA = {
                     {"🏡", "Village"}, {"🏙️", "Ville"}, {"🃏", "Arène 3v3"}, {"👹", "Boss vagues"},
                     {"⭐", "Campagne idle"}, {"🌍", "Monde MMO"}, {"🏰", "Raid"}, {"🏆", "Ligues/clan"},
-                    {"⚔️", "Combat"}, {"🗺️", "Aventure"}, {"🧭", "Route 25 îles"}, {"🛡️", "Guilde"}};
+                    {"⚔️", "Combat"}, {"🗺️", "Aventure"}, {"🧭", "Route 25 îles"}, {"🛡️", "Guilde"}, {"🧩", "Modes 31"}};
             Runnable[] actA = {
                     () -> openMode26(0), () -> openMode26(1), () -> openMode26(2), () -> openMode26(3),
                     () -> openMode26(4), () -> openMode26(5), () -> openMode26(6), () -> openMode26(7),
                     () -> goScreen(SCR_BATTLE, "Combat", "Arènes, donjons, tournois…", "⚔️"),
                     () -> goScreen(SCR_ADVENTURE, "Aventure", "Chapitres méthodiques et boss…", "🗺️"),
                     () -> { screen = SCR_ROUTE; scroll = scrollFor(screen); invalidate(); },
-                    () -> goScreen(SCR_GUILD, "Guilde", "Membres, boss, quêtes, boutique…", "🛡️")};
+                    () -> goScreen(SCR_GUILD, "Guilde", "Membres, boss, quêtes, boutique…", "🛡️"),
+                    () -> { strategyTab = 10; goScreen(SCR_STRATEGY, "Modes 31", "Pièges, bouclier, recherches, quotidien, labyrinthe…", "🧩"); }};
             // Rangée 2 : gestion du royaume et des pets.
             String[][] rowB = {
                     {"🎒", "Inventaire"}, {"💞", "Élevage"}, {"🛍️", "Boutique"}, {"🥚", "Index/œufs"},
@@ -4425,14 +4426,16 @@ public class MainActivity extends Activity {
             y += 12;
             String[] tabs = {"🏗️ Bâtiments", "🃏 Formation", "✨ Compétences",
                     "🔨 Forge", "⚔️ Attaques", "🌍 Monde ouvert", "⭐ XP Héros",
-                    "🏡 Village", "🃏 Cartes", "🌍 Simulations"};
+                    "🏡 Village", "🃏 Cartes", "🌍 Simulations", "🧩 Modes 31", "🏝️ Île"};
             for (int i = 0; i < tabs.length; i++) {
                 final int tab = i;
                 button(c, 2 + (i % 5) * 19.4f, y + (i / 5) * 10.5f, 18.6f, 9, tabs[i],
                         strategyTab == i ? 0xFFAD1457 : 0xFF37474F,
                         () -> { strategyTab = tab; scroll = scrollFor(screen); invalidate(); });
             }
-            y += 23;
+            y += 34;
+            if (strategyTab == 10) return drawModesTab(c, y);
+            if (strategyTab == 11) return drawIslandTab(c, y);
             if (strat == null) { text(c, "Stratégie en chargement…", 3, y + 6, 4, Color.WHITE, false); return y + 12; }
             if (strategyTab == 0) {
                 text(c, "Ouvriers " + strat.optInt("workers_busy") + "/" + strat.optInt("workers")
@@ -5063,6 +5066,15 @@ public class MainActivity extends Activity {
                         ? " • 🔥 revanche contre " + m31.optString("last_attacker") : ""),
                     90, 3.1f), 6, y + 13.5f, 3.1f, 0xFF67E8F9, false);
             y += 23;
+            button(c, 3, y, 22.5f, 9, "🫧 Souffler bulle", 0xFF1565C0,
+                    () -> command("bubble_blow", null, true));
+            button(c, 26.5f, y, 22.5f, 9, "🫧 Enchanter souffle", 0xFF6A1B9A,
+                    () -> command("bubble_enchant", extra("id", "souffle"), true));
+            button(c, 50, y, 22.5f, 9, "🧪 Potion boost bulle", 0xFFAD1457,
+                    () -> command("bubble_potion", extra("kind", "use_boost"), true));
+            button(c, 73.5f, y, 23.5f, 9, "🛍️ Boutique guilde 300🪙", 0xFF2E7D32,
+                    () -> command("guild16_shop", null, true));
+            y += 12;
             JSONArray log = m31.optJSONArray("defense_log");
             if (log != null && log.length() > 0) {
                 card(c, 3, y, 94, 13, 0xFF263238);

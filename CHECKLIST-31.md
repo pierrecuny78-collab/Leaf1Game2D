@@ -53,6 +53,13 @@ Dresseurs/guilde/classements simulés hors ligne.
   mine de cristal, carte d'expédition, donjon roguelike, boss mondial.
   → 6 entrées Modes 31.0 jouables avec chances annoncées.
 
+## Branchement corrigé en 31.0 (audit)
+L'audit a trouvé `drawModesTab`/`drawIslandTab` jamais appelés : les
+nouveautés 30.0, les 23 modes, le quiz, l'agrandissement d'île et le
+terraformage étaient inatteignables. Corrigé : chip Menu « Modes 31 »,
+onglets Stratégie « Modes 31 » et « Île », boutons Bubble Gum
+(souffler/enchanter/potion) et boutique de guilde branchés.
+
 ## Manquant assumé (limites honnêtes, pas promis)
 - Vrai multijoueur/serveur : tout reste simulé hors ligne.
 - Modèles IA 3D des 20 000 formes : pipeline TRELLIS.2 prêt, aucun

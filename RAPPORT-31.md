@@ -39,10 +39,10 @@ sauvegarde sans v31 et champs corrompus testés).
 - ctest 3/3 (nouveau cas 31.0 : 38 entrées, défense, bouclier,
   attaque subie/revanche, troupes, quotidien une fois/jour, série de
   connexion, balayage, cooldowns collecte, sauvegarde v31).
-- Vérificateur layout 31 : 37/37.
-- Debug 42 505 475 octets + Release 37 438 723 octets (~37,4 Mo,
+- Vérificateur layout 31 : 40/40.
+- Debug 42 509 571 octets + Release 37 438 723 octets (~37,4 Mo,
   taille optimisée 30 conservée) compilées.
-- Porte dex Debug et Release : 908 classes définies / 1080 types
+- Porte dex Debug et Release : 913 classes définies / 1085 types
   référencés / 0 manquante hors framework / 0 classe R manquante.
 - Package com.leafvibe.leaf1game2d, versionCode 310 / 31.0.0, label
   Leaf of Legend, seule permission VIBRATE, arm64+armv7, zipalign OK,
@@ -50,8 +50,12 @@ sauvegarde sans v31 et champs corrompus testés).
 - Même certificat que 30.0 (d7788b6b…af3c) : installation par-dessus
   sans désinstaller, sauvegarde schéma 17 inchangée.
 - LeafStudio2D et games identiques à la 30.0 (diff vide).
-- Release SHA-256 f19407c3e1ebadae0c35121bf06674bb64f4fa15970fdbbf40239e9ee7af3081
-- Debug SHA-256 512f959b63ba19fcc988313b8dcfc1baea39831adedc2efc29b1049249fa4332
+- Release SHA-256 8f76f125db0b8f2cede217f3e42b6c8ef0b71d37eaa05be3a3e1fce8a39a25af
+- Debug SHA-256 fe280b6546f9b37ca300e1404618e6118262452e54e1c7bc359b3d03e08eee79
+
+Audit : drawModesTab/drawIslandTab n'étaient jamais appelés (30.0
+inatteignable) ; corrigé par chip Menu « Modes 31 », onglets Stratégie
+Modes 31/Île, boutons Bubble Gum et boutique de guilde branchés.
 
 ## Limites honnêtes
 Aperçus assemblés depuis les assets réels, pas captures Samsung.
