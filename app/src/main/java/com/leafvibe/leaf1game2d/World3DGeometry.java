@@ -788,8 +788,13 @@ public final class World3DGeometry {
             // Géométrie locale du pet puis translation dans le builder.
             Builder sub = newBuilder(quality);
             sub.particleBudget = Math.min(b.particleBudget, 90);
-            if (pet.bubble) bubblePet(sub, pet, theme);
-            else { float sx = pet.x, sz = pet.z; pet.x = 0; pet.z = 0; pet(sub, pet, theme); pet.x = sx; pet.z = sz; }
+            // 20.0 : aucun pet géométrique. Les pets sont les artworks IA
+            // (cartes/sprites) et les GLB de la galerie; ici aura élégante.
+            float[] aura = ELEMENT[Math.abs(pet.element) % 10];
+            disc(sub, 0, 0.12f, 0, 1.55f, 1.25f, cola(aura[0], aura[1], aura[2], 0.34f), 5f, 20);
+            disc(sub, 0, 0.16f, 0, 1.05f, 0.85f, cola(1f, 0.84f, 0.35f, 0.30f), 5f, 18);
+            if (pet.bubble) sphere(sub, 0, 1.15f, 0, 0.72f, 0.70f, 0.72f, cola(1f,0.45f,0.68f,0.42f), 8f, 14);
+            particles(sub, 0, 1.0f, 0, aura, 10, 1.45f, pet.seed);
             float[] d = sub.build();
             for (int k = 0; k < d.length; k += STRIDE) { d[k] += ox; d[k+2] += oz; }
             for (float f : d) b.push(f);

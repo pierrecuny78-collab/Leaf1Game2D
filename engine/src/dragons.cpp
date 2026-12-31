@@ -5659,17 +5659,33 @@ std::string handle_command(const std::string& command_json) {
     }
 
     if(op=="summon15"){
-      int count=cmd.value("count",1); if(count!=1&&count!=3)
-        return respond(false,"Autel : invocation x1 ou x3 seulement",now).dump();
-      int64_t cost=count==1?12:32;
-      if(g.gems<cost)return respond(false,fmt::format("Il faut {} gemmes gagnables pour l'autel",cost),now).dump();
-      g.gems-=cost; std::string got;
-      for(int i=0;i<count;++i){const Species& sp=catalog()[rng_int(int(catalog().size()))];
+      // 20.0 Summon Showcase: x1/x10, taux affichés, garantie Épique+ en x10.
+      int count=cmd.value("count",1); if(count!=1&&count!=10&&count!=3)
+        return respond(false,"Summon Showcase : invocation x1 ou x10 seulement",now).dump();
+      int64_t cost=count==1?12:count==10?100:32;
+      if(g.gems<cost)return respond(false,fmt::format("Il faut {} gemmes gagnables pour l'invocation",cost),now).dump();
+      g.gems-=cost; std::string got; bool guaranteed=false;
+      auto pick=[&](int min_rarity)->const Species&{
+        // Taux: Commun 34%, Peu commun 28%, Rare 20%, Épique 12%, Légendaire 6%.
+        int roll=rng_int(100);
+        int want=roll<34?0:roll<62?1:roll<82?2:roll<94?3:4;
+        if(want<min_rarity)want=min_rarity;
+        for(int tries=0;tries<400;++tries){
+          const Species& cand=catalog()[rng_int(int(catalog().size()))];
+          if(cand.rarity==want)return cand;
+        }
+        return catalog()[rng_int(int(catalog().size()))];
+      };
+      for(int i=0;i<count;++i){
+        int min_r=(count==10&&i==count-1&&!guaranteed)?3:0;
+        const Species& sp=pick(min_r);
+        if(sp.rarity>=3)guaranteed=true;
         Dragon d;d.id=g.next_id++;d.species=sp.id;d.name=sp.name;d.level=std::max(1,g.player_level/2);
         d.stage=1;d.habitat=-1;d.bond=40;g.dragons.push_back(d);discover_species(sp.id);
         got+=(got.empty()?"":", ")+sp.name;g.summons15++;}
       gain_player_xp(25*count);
-      return respond(true,fmt::format("🔮 Autel d'invocation x{} : {} rejoint ton inventaire (chances affichées avant)",count,got),now).dump();
+      return respond(true,fmt::format("✨ Invocation x{} : {} rejoint ton inventaire{}",count,got,
+        count==10?" (garantie Épique ou mieux incluse)":""),now).dump();
     }
     if(op=="chest_open15"){
       if(!g.chest_ready15&&g.crowns15<10)

@@ -4,7 +4,7 @@
     <application
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:label="Leaf of Legend"
-        android:icon="@drawable/ic_leafdragons"
+        android:icon="@drawable/ic_leaf_of_legend"
         android:allowBackup="true"
         android:usesCleartextTraffic="false">
         <activity
