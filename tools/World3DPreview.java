@@ -118,10 +118,10 @@ public final class World3DPreview {
         g.fillRoundRect(24, 20, 1050, 92, 18, 18);
         g.setColor(Color.WHITE);
         g.setFont(new Font("SansSerif", Font.BOLD, 34));
-        g.drawString("Leaf of Legend 15.1 — monde ouvert 3D", 44, 62);
+        g.drawString("Leaf of Legend 16.0 — royaume manipulable 3D", 44, 62);
         g.setFont(new Font("SansSerif", Font.PLAIN, 20));
         g.setColor(new Color(255, 229, 138));
-        g.drawString("Îles achetées sur place • pets sauvages • forge • cartes • fluidité VBO/LOD", 44, 92);
+        g.drawString("Marche animée • habitats habités • boss de guilde • magasin • placement", 44, 92);
         g.setFont(new Font("SansSerif", Font.BOLD, 19));
         for (int i = 0; i < 5; i++) {
             double[] pr = project(-20 + i * 10, 8.5f, -10, W, H);

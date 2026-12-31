@@ -436,7 +436,7 @@ struct Island { int id=0, theme=2, level=1; std::string name; std::vector<Placem
 struct Expedition { int dragon_id = -1; int64_t ends_at = 0; int kind = 0; };
 
 struct Game {
-  int schema = 16;
+  int schema = 17;
   std::string profile = "Royaume";
   int64_t gold = 1500, food = 300, gems = 25;
   int player_level = 1, player_xp = 0;
@@ -459,7 +459,7 @@ struct Game {
   bool tutorial_done = false, migrated_old = false;
   uint64_t rng_state = 88172645463325252ULL;
   int next_id = 1;
-  int schema_v2 = 16;
+  int schema_v2 = 17;
   int64_t orbs = 5;
   int universal_fragments = 0;
   std::array<int,10> element_fragments{};
@@ -576,6 +576,18 @@ struct Game {
   bool chest_ready15=false; std::vector<std::string> chest_rewards15;
   std::map<std::string,int> card_collection15;
   int siege15_level=1, emblem15=0, relics15=0;
+  // Leaf of Legend 16.0 (schéma 17) : royaume manipulable 3D.
+  int kingdom_theme16=0, kingdom_ground16=0, kingdom_banner16=0;
+  std::map<std::string,int> stored16;              // inventaire de placement
+  std::map<std::string,std::string> building_pos16; // id -> "fx,fy,rot"
+  std::map<std::string,int> shop16_bought;
+  int wild16_step=0; // 0 loin, 1 approché, 2 affaibli, 3 capturé/fui
+  int boss16_hp=12000, boss16_max_hp=12000, boss16_level=1;
+  std::vector<std::string> boss16_participants;
+  int guild16_donations=0, guild16_quests_done=0, guild16_coffers=0;
+  std::string visit16_target; int visit16_count=0;
+  std::string evo16_species; int evo16_stage=0;
+  int loading16_seen=0, menu16_battles=0;
 };
 
 Game g;
@@ -1936,6 +1948,111 @@ json extras15_json(int64_t now){
     {"note","Calendrier, lanes, autel, guerre de clan, magasin de cartes et ligues simulés hors ligne, aucun asset copié."}};
 }
 
+
+// ---- Leaf of Legend 16.0 : royaume manipulable 3D ----
+struct Building16Info{const char* id;const char* name;const char* icon;const char* interior;int hp;int dps;int range;};
+constexpr std::array<Building16Info,12> kBuildings16={{
+ {"hotel_ville","Hôtel de ville Leaf","🏰","Salle du trône : profils, lois et croissance du royaume",2400,40,6},
+ {"murs","Murs du royaume","🧱","Chemin de ronde : gardes et bannières",3200,10,4},
+ {"portes","Portes gardiennes","🚪","Poste de garde : visiteurs et dresseurs concrets",1800,55,7},
+ {"tours_defense","Tour de défense élite","🗼","Plateforme d'artillerie : cible sol et air",1500,120,10},
+ {"caserne","Caserne des compagnons","⚔️","Cour d'entraînement : pets défenseurs visibles",1700,70,6},
+ {"autel_heros","Autel des héros","✨","Sanctuaire : talents et invocation",1300,60,8},
+ {"entrepot_or","Entrepôt d'or","🪙","Coffres et comptoir du trésor",1600,15,4},
+ {"entrepot_nourriture","Grenier royal","🍖","Réserves et cuisine des pets",1600,15,4},
+ {"laboratoire","Laboratoire des ères","🔬","Atelier : runes, forge et technologies",1400,85,8},
+ {"musee","Musée de l'histoire Leaf","🏛️","Galeries : reliques et frise des ères",1400,35,6},
+ {"habitat_leaf","Habitat Leaf partagé","🌿","Enclos vivant : tes pets placés y marchent et dorment",1200,25,5},
+ {"portail_guilde","Portail de guilde","🛡️","Hall de guilde : boss 3D, quêtes, coffres et membres",1900,65,8}}};
+const Building16Info* building16_info(const std::string& id){
+  for(auto& b:kBuildings16) if(id==b.id) return &b; return nullptr;}
+int building16_level(const std::string& id){
+  if(id=="habitat_leaf"){int m=0;for(int e=0;e<10;++e)m=std::max(m,g.habitats[e]);return m;}
+  if(id=="portail_guilde") return g.guild_level;
+  return kingdom_level(id);}
+json building16_stats(const Building16Info& b,int lvl){
+  int l=std::max(0,lvl);
+  return {{"hp",b.hp+l*b.hp/3},{"dps",b.dps+l*b.dps/2},{"range",b.range+l/4},
+    {"speed",std::string(l>=10?"Très rapide":l>=5?"Rapide":"Normale")},
+    {"targets","Sol + air"},{"tier",building_tier(l)},{"tier_name",building_tier_name(l)}};}
+json kingdom16_json(int64_t now){
+  json catalog=json::array();
+  for(auto& b:kBuildings16){int lvl=building16_level(b.id);
+    catalog.push_back({{"id",b.id},{"name",b.name},{"icon",b.icon},{"interior",b.interior},
+      {"level",lvl},{"stats",building16_stats(b,lvl)},{"next_stats",building16_stats(b,lvl+1)},
+      {"upgrade_cost",int64_t(300+lvl*lvl*140+lvl*260)},{"upgrade_seconds",30+lvl*45},
+      {"stored",g.stored16.count(b.id)?g.stored16.at(b.id):0},
+      {"pos",g.building_pos16.count(b.id)?g.building_pos16.at(b.id):std::string("")},
+      {"unique",true}});}
+  json inventory=json::array();
+  for(auto& kv:g.stored16) if(kv.second>0){
+    const Building16Info* b=building16_info(kv.first);
+    inventory.push_back({{"id",kv.first},{"name",b?b->name:kv.first},
+      {"icon",b?b->icon:"📦"},{"count",kv.second},{"placeable",true}});}
+  for(auto& kv:g.structure_inventory) if(kv.second>0)
+    inventory.push_back({{"id",kv.first},{"name",kv.first},{"icon","🏗️"},
+      {"count",kv.second},{"placeable",true},{"structure",true}});
+  json shop=json::array({
+    {{"id","pet_egg16"},{"kind","pet"},{"name","Œuf compagnon mystère"},{"icon","🥚"},{"price_gold",900},{"desc","Un pet à faire éclore puis placer dans un habitat"}},
+    {{"id","habitat_leaf"},{"kind","building"},{"name","Habitat Leaf partagé"},{"icon","🌿"},{"price_gold",1200},{"desc","Tes pets placés y sont visibles et marchent"}},
+    {{"id","tours_defense"},{"kind","building"},{"name","Tour de défense élite"},{"icon","🗼"},{"price_gold",1500},{"desc","Défense sol et air, stats détaillées"}},
+    {{"id","deco_fontaine"},{"kind","decor"},{"name","Fontaine arc-en-ciel"},{"icon","⛲"},{"price_gold",450},{"desc","Décoration animée du royaume"}},
+    {{"id","deco_arbre"},{"kind","decor"},{"name","Arbre fruitier géant"},{"icon","🌳"},{"price_gold",380},{"desc","Ombre, fruits et oiseaux"}},
+    {{"id","carte16"},{"kind","card"},{"name","Carte gardien Leaf"},{"icon","🃏"},{"price_gold",260},{"desc","Carte pour arène et tower defense"}}});
+  for(auto& it:shop) it["bought"]=g.shop16_bought.count(it["id"].get<std::string>())?g.shop16_bought.at(it["id"].get<std::string>()):0;
+  json habitats=json::array();
+  for(int e=0;e<10;++e){json pets=json::array();
+    for(auto& d:g.dragons) if(d.habitat==e){const Species* sp=find_species(d.species);
+      pets.push_back({{"id",d.id},{"name",d.name},{"species",sp?sp->name:""},
+        {"element",sp?sp->element:e},{"stage",d.stage},{"level",d.level}});}
+    habitats.push_back({{"element",e},{"level",g.habitats[e]},
+      {"capacity",habitat_capacity(g.habitats[e])},{"pets",pets},{"visible",true}});}
+  const Species* wild=g.wild_species.empty()?nullptr:find_species(g.wild_species);
+  json guild_members=json::array();
+  for(size_t i=0;i<bot_catalog().size()&&i<12;++i){auto& b=bot_catalog()[i];
+    guild_members.push_back({{"id",b.id},{"name",b.name},{"role",b.role},
+      {"guild",b.guild},{"level",bot_level(b,now)},
+      {"action",i%3==0?"Marche près du boss":i%3==1?"Garde le portail":"Entraîne son pet"}});}
+  json visits=json::array();
+  for(size_t i=0;i<bot_catalog().size()&&i<8;++i){auto& b=bot_catalog()[i];int lv=bot_level(b,now);
+    visits.push_back({{"id",b.id},{"owner",b.name},{"kingdom",std::string("Royaume de ")+b.name},
+      {"level",lv},{"layout_seed",int(i*131+lv*7)},{"theme",int(i%8)},
+      {"visited",g.visit16_target==b.id}});}
+  const Species* evo=g.evo16_species.empty()?nullptr:find_species(g.evo16_species);
+  if(!evo&&!g.dragons.empty()) evo=find_species(g.dragons[0].species);
+  json evo_tree=json::array();
+  static const char* branches[]={"Force","Aile","Armure","Magie","Vitesse","Secret"};
+  if(evo) for(int stage=0;stage<5;++stage){json row=json::array();
+    for(int br=0;br<6;++br) row.push_back({{"stage",stage},{"branch",branches[br]},
+      {"name",fmt::format("{} {} {}",evo->name,branches[br],stage+1)},
+      {"power",(evo->atk+evo->def+evo->spd)*(stage+1)+br*37},{"unlocked",stage<=g.evo16_stage}});
+    evo_tree.push_back(row);}
+  static const char* themes[]={"Prairie royale","Forêt émeraude","Volcan doré","Glace cristal","Désert soleil","Ombre lune","Rivière argent","Multiverse"};
+  static const char* grounds[]={"Herbe fleurie","Pavés royaux","Sable clair","Neige douce","Pierre volcan","Mousse magique","Bois clair","Cristal"};
+  return {{"theme",g.kingdom_theme16},{"theme_name",themes[g.kingdom_theme16]},
+    {"ground",g.kingdom_ground16},{"ground_name",grounds[g.kingdom_ground16]},
+    {"banner",g.kingdom_banner16},{"catalog",catalog},{"inventory",inventory},{"shop",shop},
+    {"habitats",habitats},
+    {"wild",{{"species",g.wild_species},{"name",wild?wild->name:"Aucun pet sauvage"},
+      {"element",wild?wild->element:-1},{"level",g.wild_level},{"hp",g.wild_hp},
+      {"max_hp",g.wild_max_hp},{"step",g.wild16_step},
+      {"step_name",g.wild16_step==0?"Loin dans les herbes":g.wild16_step==1?"Approché, il te regarde":
+        g.wild16_step==2?"Affaibli, prêt à capturer":"Capturé ou fui"},
+      {"animation",g.wild_animation}}},
+    {"boss",{{"name","Titan Leaf de guilde"},{"level",g.boss16_level},{"hp",g.boss16_hp},
+      {"max_hp",g.boss16_max_hp},{"participants",g.boss16_participants},
+      {"joined",std::find(g.boss16_participants.begin(),g.boss16_participants.end(),g.profile)!=g.boss16_participants.end()}}},
+    {"guild",{{"members",guild_members},{"donations",g.guild16_donations},
+      {"quests_done",g.guild16_quests_done},{"coffers",g.guild16_coffers},
+      {"level",g.guild_level},{"xp",g.guild_xp}}},
+    {"visits",visits},{"visit_count",g.visit16_count},
+    {"evolution",{{"species",evo?evo->id:""},{"name",evo?evo->name:""},
+      {"stage",g.evo16_stage},{"tree",evo_tree},{"combinations",30},
+      {"note","Un pet à la fois : 5 stades x 6 branches, toutes les combinaisons visibles."}}},
+    {"loading_seen",g.loading16_seen},{"menu_battles",g.menu16_battles},
+    {"note","Royaume manipulable : améliorer, entrer, déplacer, stocker, supprimer, placer. Dresseurs concrets hors ligne, pas de vrais humains."}};
+}
+
 // ---------------------------------------------------------------- save
 json save_json() {
   json j;
@@ -1986,7 +2103,7 @@ json save_json() {
   j["migrated_old"] = g.migrated_old;
   j["rng_state"] = g.rng_state;
   j["next_id"] = g.next_id;
-  j["schema"]=16; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
+  j["schema"]=17; j["orbs"]=g.orbs; j["universal_fragments"]=g.universal_fragments;
   j["element_fragments"]=g.element_fragments; j["species_fragments"]=g.species_fragments;
   j["decor_inventory"]=g.decor_inventory; j["current_island"]=g.current_island;
   j["avatar"]={{"x",g.avatar_x},{"y",g.avatar_y},{"steps",g.explore_steps}};
@@ -2082,6 +2199,14 @@ json save_json() {
     {"clan_attacks_used",g.clan_attacks_used15},{"chest_ready",g.chest_ready15},
     {"chest_rewards",g.chest_rewards15},{"card_collection",g.card_collection15},
     {"siege_level",g.siege15_level},{"emblem",g.emblem15},{"relics",g.relics15}};
+  j["v16"]={{"theme",g.kingdom_theme16},{"ground",g.kingdom_ground16},{"banner",g.kingdom_banner16},
+    {"stored",g.stored16},{"pos",g.building_pos16},{"shop_bought",g.shop16_bought},
+    {"wild_step",g.wild16_step},{"boss_hp",g.boss16_hp},{"boss_max_hp",g.boss16_max_hp},
+    {"boss_level",g.boss16_level},{"boss_participants",g.boss16_participants},
+    {"guild_donations",g.guild16_donations},{"guild_quests",g.guild16_quests_done},
+    {"guild_coffers",g.guild16_coffers},{"visit_target",g.visit16_target},
+    {"visit_count",g.visit16_count},{"evo_species",g.evo16_species},{"evo_stage",g.evo16_stage},
+    {"loading_seen",g.loading16_seen},{"menu_battles",g.menu16_battles}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -2186,7 +2311,31 @@ bool load_json(const json& j) {
     ng.rng_state = j.value("rng_state", uint64_t(88172645463325252ULL));
     if (ng.rng_state == 0) ng.rng_state = 88172645463325252ULL;
     ng.next_id = j.value("next_id", 1);
-    ng.schema=16; ng.schema_v2=16; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
+    try{ auto v=j.value("v16",json::object());
+      ng.kingdom_theme16=std::clamp(v.value("theme",0),0,7);
+      ng.kingdom_ground16=std::clamp(v.value("ground",0),0,7);
+      ng.kingdom_banner16=std::clamp(v.value("banner",0),0,11);
+      ng.stored16=v.value("stored",std::map<std::string,int>{});
+      for(auto& kv:ng.stored16)kv.second=std::clamp(kv.second,0,999);
+      ng.building_pos16=v.value("pos",std::map<std::string,std::string>{});
+      ng.shop16_bought=v.value("shop_bought",std::map<std::string,int>{});
+      ng.wild16_step=std::clamp(v.value("wild_step",0),0,3);
+      ng.boss16_max_hp=std::clamp(v.value("boss_max_hp",12000),100,10000000);
+      ng.boss16_hp=std::clamp(v.value("boss_hp",ng.boss16_max_hp),0,ng.boss16_max_hp);
+      ng.boss16_level=std::clamp(v.value("boss_level",1),1,999);
+      ng.boss16_participants=v.value("boss_participants",std::vector<std::string>{});
+      ng.guild16_donations=std::max(0,v.value("guild_donations",0));
+      ng.guild16_quests_done=std::max(0,v.value("guild_quests",0));
+      ng.guild16_coffers=std::max(0,v.value("guild_coffers",0));
+      ng.visit16_target=v.value("visit_target",std::string(""));
+      ng.visit16_count=std::max(0,v.value("visit_count",0));
+      ng.evo16_species=v.value("evo_species",std::string(""));
+      if(!ng.evo16_species.empty()&&!find_species(ng.evo16_species))ng.evo16_species="";
+      ng.evo16_stage=std::clamp(v.value("evo_stage",0),0,4);
+      ng.loading16_seen=std::max(0,v.value("loading_seen",0));
+      ng.menu16_battles=std::max(0,v.value("menu_battles",0));
+    }catch(...){ /* champs 16.0 corrompus : valeurs par défaut, partie gardée */ }
+    ng.schema=17; ng.schema_v2=17; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
     auto ef=j.value("element_fragments",json::array()); for(size_t i=0;i<std::min<size_t>(ef.size(),10);++i) ng.element_fragments[i]=ef[i].get<int>();
     ng.species_fragments=j.value("species_fragments",std::map<std::string,int>{});
     ng.decor_inventory=j.value("decor_inventory",std::map<std::string,int>{});
@@ -2428,7 +2577,7 @@ bool load_json(const json& j) {
       ng.emblem15=std::clamp(v.value("emblem",0),0,11);
       ng.relics15=std::max(0,v.value("relics",0));
     }catch(...){ /* champs 15.0 corrompus : valeurs par défaut, partie gardée */ }
-    ng.schema=16; ng.schema_v2=16;
+    ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
     if(ng.visited_nodes.empty()) ng.visited_nodes.push_back("0,0");
@@ -2954,7 +3103,7 @@ json snapshot(int64_t now, bool full=false) {
                    {"dungeons",16},{"archetypes",1000},{"creature_kinds",50},{"eras",8},
                    {"kingdom_buildings",10},{"rival_kingdoms",int(bot_catalog().size())},{"decor_types",int(decor_catalog().size())},{"events",int(event_catalog().size())},
                    {"bots",int(bot_catalog().size())},{"interiors",int(decor_catalog().size())+16},
-                   {"route_islands",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","15.1.0"},{"egg_types",40},{"islands_total",25},{"placement","libre sans quadrillage"},{"creature_renderer","OpenGL maillage triangule"},{"deck_slots",6},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
+                   {"route_islands",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","16.0.0"},{"egg_types",40},{"islands_total",25},{"placement","libre sans quadrillage"},{"creature_renderer","OpenGL maillage triangule"},{"deck_slots",6},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
                    {"body_plans",16},{"mesh_materials",6},{"mesh_accessories",9},{"mesh_mutations",8},{"mesh_face_variants",6},{"families",500},{"variants",4},{"themed_islands",8},{"guardian_towers",10},
                    {"world_zones",12},{"structure_types",52},{"orientation","landscape"},
                    {"renderer","OpenGL ES vraie 3D low-poly"},{"building_tiers",6},
@@ -3326,7 +3475,7 @@ json snapshot(int64_t now, bool full=false) {
   s["village14"]=village14_json(now); s["modes14"]=modes14_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
-  s["diagnostic"]={{"log",g.diagnostic_log},{"schema",16},
+  s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
     {"note","Journal diagnostic exportable : erreurs récupérables, aucune donnée personnelle."}};
   s["strategy12"]=strategy12_json(now);
   s["simulation12"]=simulation12_json(now);
@@ -3344,6 +3493,7 @@ json snapshot(int64_t now, bool full=false) {
   s["cards15"]=cards15_json();
   s["breed_catalog15"]=breed_catalog15_json(now);
   s["extras15"]=extras15_json(now);
+  s["kingdom16"]=kingdom16_json(now);
   // Last journal lines for the in-game journal screen.
   std::string log_text = g_log_stream.str();
   if (log_text.size() > 4000) log_text = log_text.substr(log_text.size() - 4000);
@@ -5786,6 +5936,145 @@ std::string handle_command(const std::string& command_json) {
       gain_player_xp(10*count);
       return respond(true,fmt::format("{} x{} ouvert{} ! Meilleur pet : {} ({}) — voir l'inventaire deck et l'index",e.name,count,count>1?"s":"",best_name,rarity_name(best_rarity)),now).dump();
     }
+
+    // ---- Leaf of Legend 16.0 : royaume manipulable ----
+    if(op=="kingdom16_personalize"){
+      std::string what=cmd.value("what",std::string("theme"));
+      if(what=="ground") g.kingdom_ground16=(g.kingdom_ground16+1)%8;
+      else if(what=="banner") g.kingdom_banner16=(g.kingdom_banner16+1)%12;
+      else g.kingdom_theme16=(g.kingdom_theme16+1)%8;
+      return respond(true,"🎨 Royaume personnalisé : thème, sol et bannière visibles en 3D",now).dump();
+    }
+    if(op=="building16_upgrade"){
+      std::string id=cmd.value("id",std::string(""));
+      const Building16Info* b=building16_info(id);
+      if(!b) return respond(false,"Bâtiment introuvable",now).dump();
+      int lvl=building16_level(id);
+      int64_t cost=300+int64_t(lvl)*lvl*140+lvl*260;
+      if(g.gold<cost) return respond(false,fmt::format("Il faut {} 🪙 pour améliorer {}",cost,b->name),now).dump();
+      g.gold-=cost;
+      if(id=="habitat_leaf"){int e=0;for(int i=0;i<10;++i)if(g.habitats[i]<g.habitats[e])e=i;g.habitats[e]++;}
+      else if(id=="portail_guilde"){g.guild_level++;g.guild_xp+=50;}
+      else g.kingdom_levels[id]=lvl+1;
+      gain_player_xp(25);
+      return respond(true,fmt::format("⬆ {} niveau {} : PV et dégâts augmentés, nouveau palier visible en 3D",b->name,lvl+1),now).dump();
+    }
+    if(op=="building16_store"||op=="building16_delete"){
+      std::string id=cmd.value("id",std::string(""));
+      const Building16Info* b=building16_info(id);
+      if(!b) return respond(false,"Bâtiment introuvable",now).dump();
+      if(id=="hotel_ville") return respond(false,"L'hôtel de ville est le cœur du royaume : il reste en place",now).dump();
+      g.building_pos16.erase(id);
+      if(op=="building16_store"){g.stored16[id]++;
+        return respond(true,fmt::format("📦 {} rangé dans l'inventaire de placement",b->name),now).dump();}
+      int refund=200+building16_level(id)*120; g.gold+=refund;
+      return respond(true,fmt::format("🗑️ {} supprimé du royaume, +{} 🪙 récupérés",b->name,refund),now).dump();
+    }
+    if(op=="building16_place"||op=="inventory16_place"){
+      std::string id=cmd.value("id",std::string(""));
+      if(g.stored16[id]<=0&&g.structure_inventory[id]<=0)
+        return respond(false,"Rien à placer : achète-le au magasin ou stocke un bâtiment",now).dump();
+      if(g.stored16[id]>0)g.stored16[id]--; else g.structure_inventory[id]--;
+      int fx=200+rng_int(600), fy=200+rng_int(600);
+      g.building_pos16[id]=fmt::format("{},{},{}",fx,fy,rng_int(4));
+      return respond(true,"🏗️ Placé dans le royaume 3D : touche-le pour améliorer, entrer ou déplacer",now).dump();
+    }
+    if(op=="shop16_buy"){
+      std::string id=cmd.value("id",std::string(""));
+      int price=id=="pet_egg16"?900:id=="habitat_leaf"?1200:id=="tours_defense"?1500:
+        id=="deco_fontaine"?450:id=="deco_arbre"?380:id=="carte16"?260:-1;
+      if(price<0) return respond(false,"Article introuvable au magasin",now).dump();
+      if(g.gold<price) return respond(false,fmt::format("Il faut {} 🪙",price),now).dump();
+      g.gold-=price; g.shop16_bought[id]++;
+      if(id=="pet_egg16"){
+        const Species& sp=catalog()[rng_int(int(catalog().size()))];
+        Egg e;e.id=g.next_id++;e.species=sp.id;e.shiny=rng_chance(4);e.total=egg_seconds(&sp);
+        e.ready_at=now+e.total;g.eggs.push_back(e);discover_species(sp.id);
+        return respond(true,fmt::format("🥚 Œuf compagnon acheté : {} en incubation",sp.name),now).dump();
+      }
+      if(id=="carte16"){g.card_collection15["carte0"]++;
+        return respond(true,"🃏 Carte gardien Leaf ajoutée à ta collection",now).dump();}
+      g.stored16[id]++;
+      return respond(true,"🛍️ Acheté et rangé dans l'inventaire de placement",now).dump();
+    }
+    if(op=="wild16_approach"||op=="wild16_weaken"||op=="wild16_capture"){
+      if(g.wild_species.empty()){
+        const Species& sp=catalog()[rng_int(int(catalog().size()))];
+        g.wild_species=sp.id;g.wild_level=std::max(1,g.player_level+rng_int(7)-2);
+        g.wild_max_hp=120+g.wild_level*28+sp.rarity*45;g.wild_hp=g.wild_max_hp;
+        g.wild16_step=0;g.wild_animation="apparition";discover_species(sp.id);
+        if(op!="wild16_approach") return respond(false,fmt::format("🌿 Un {} sauvage apparaît : approche-toi d'abord",sp.name),now).dump();
+      }
+      const Species* sp=find_species(g.wild_species);
+      if(op=="wild16_approach"){g.wild16_step=std::max(g.wild16_step,1);g.wild_animation="marche";
+        return respond(true,fmt::format("👣 Tu approches {} pas à pas, il te regarde sans fuir",sp?sp->name:"le pet"),now).dump();}
+      if(op=="wild16_weaken"){
+        if(g.wild16_step<1) return respond(false,"Approche-toi d'abord du pet sauvage",now).dump();
+        int dmg=std::max(20,g.wild_max_hp/3); g.wild_hp=std::max(1,g.wild_hp-dmg);
+        g.wild16_step=2;g.wild_animation="attaque";
+        return respond(true,fmt::format("⚔️ Ton pet attaque : {} est affaibli et fatigué, prêt à capturer",sp?sp->name:"le pet"),now).dump();
+      }
+      if(g.wild16_step<2) return respond(false,"Affaiblis-le d'abord en combat, puis capture-le",now).dump();
+      g.wild_animation="capture";
+      if(sp){Dragon d;d.id=g.next_id++;d.species=sp->id;d.name=sp->name;
+        d.level=g.wild_level;d.stage=std::min(4,g.wild_level/12);
+        d.habitat=sp->element;d.bond=55;g.dragons.push_back(d);
+        g.wild_captures++;g.captures++;discover_species(sp->id);gain_player_xp(40);}
+      std::string nm=sp?sp->name:"Pet"; g.wild_species="";g.wild_hp=0;g.wild16_step=3;
+      return respond(true,fmt::format("🎉 {} capturé concrètement et placé dans son habitat : il y marche déjà !",nm),now).dump();
+    }
+    if(op=="boss16_join"||op=="boss16_attack"){
+      if(std::find(g.boss16_participants.begin(),g.boss16_participants.end(),g.profile)==g.boss16_participants.end()){
+        g.boss16_participants.push_back(g.profile);
+        for(size_t i=0;i<bot_catalog().size()&&i<6;++i)
+          if(std::find(g.boss16_participants.begin(),g.boss16_participants.end(),bot_catalog()[i].name)==g.boss16_participants.end())
+            g.boss16_participants.push_back(bot_catalog()[i].name);
+      }
+      if(op=="boss16_join")
+        return respond(true,"🛡️ Tu rejoins le boss de guilde 3D, les autres dresseurs marchent autour de l'arène",now).dump();
+      int dmg=180+g.player_level*35+int(deck_dragons().size())*60;
+      g.boss16_hp-=dmg; g.boss_war15_damage+=dmg;
+      if(g.boss16_hp<=0){g.boss16_level++;g.boss16_max_hp=12000*g.boss16_level;g.boss16_hp=g.boss16_max_hp;
+        g.gold+=1500;g.gems+=8;g.guild16_coffers++;
+        return respond(true,"🏆 Titan Leaf vaincu avec la guilde : +1500 🪙 +8 💎, un boss plus fort arrive",now).dump();}
+      return respond(true,fmt::format("⚔️ Attaque de guilde : -{} PV au Titan Leaf, les autres dresseurs frappent aussi",dmg),now).dump();
+    }
+    if(op=="guild16_donate"||op=="guild16_quest"||op=="guild16_shop"){
+      if(op=="guild16_donate"){if(g.gold<200)return respond(false,"Il faut 200 🪙",now).dump();
+        g.gold-=200;g.guild16_donations++;g.guild_xp+=30;
+        return respond(true,"🛡️ Don à la guilde : le hall grandit, les membres te remercient",now).dump();}
+      if(op=="guild16_quest"){g.guild16_quests_done++;g.gold+=350;gain_player_xp(30);
+        return respond(true,"📜 Quête de guilde terminée avec les membres : +350 🪙",now).dump();}
+      if(g.gold<300)return respond(false,"Il faut 300 🪙",now).dump();
+      g.gold-=300;g.inventory["carte_soin"]++;
+      return respond(true,"🛍️ Boutique de guilde : carte de soin ajoutée à l'inventaire",now).dump();
+    }
+    if(op=="visit16_kingdom"){
+      std::string id=cmd.value("id",std::string(""));
+      const BotInfo* b=find_bot(id);
+      if(!b) return respond(false,"Royaume introuvable",now).dump();
+      g.visit16_target=id;g.visit16_count++;g.kingdom_visits15++;
+      return respond(true,fmt::format("🏰 Tu visites le royaume de {} : bâtiments, habitats et pets visibles en 3D",b->name),now).dump();
+    }
+    if(op=="habitat16_assign"){
+      Dragon* d=find_dragon(cmd.value("dragon_id",-1));
+      if(!d) return respond(false,"Pet introuvable",now).dump();
+      const Species* sp=find_species(d->species);
+      int e=sp?sp->element:0;
+      if(g.habitats[e]<=0)g.habitats[e]=1;
+      d->habitat=e;
+      return respond(true,fmt::format("🌿 {} placé dans son habitat : il y est visible et marche dedans",d->name),now).dump();
+    }
+    if(op=="evolution16_select"){
+      std::string id=cmd.value("species",std::string(""));
+      if(!find_species(id)) return respond(false,"Pet introuvable dans l'arbre",now).dump();
+      g.evo16_species=id;g.evo16_stage=std::clamp(cmd.value("stage",0),0,4);
+      return respond(true,"🌳 Arbre d'évolutions : 5 stades x 6 branches pour ce pet",now).dump();
+    }
+    if(op=="loading16_seen"){g.loading16_seen++;
+      return respond(true,"Chargement Leaf of Legend terminé",now).dump();}
+    if(op=="menu16_battle"){g.menu16_battles++;
+      return respond(true,"⚔️ Bataille du lobby lancée",now).dump();}
     if (op == "import_save") {
       std::string save = cmd.value("save", std::string(""));
       if (save.empty() || !import_save(save))

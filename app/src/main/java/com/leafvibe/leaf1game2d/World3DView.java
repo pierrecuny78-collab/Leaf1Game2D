@@ -41,10 +41,11 @@ public final class World3DView extends GLSurfaceView {
             + " else if(aPart>5.5&&aPart<6.5){p.y+=sin(t*1.7+p.x*0.45+p.z*0.35)*0.055*amp;}\n"
             + " else if(aPart>6.5&&aPart<7.5){p.y-=fract(t*0.35+aPos.x*0.013+aPos.z*0.017)*7.0*amp;"
             + "p.x+=sin(t*2.0+aPos.z)*0.12*amp;}\n"
-            + " else if(aPart>7.5){p.y+=sin(t*3.4)*0.07*amp;p.x+=sin(t*2.8)*0.05*amp;}\n"
+            + " else if(aPart>7.5&&aPart<8.5){p.z+=sin(t*6.0)*0.22*amp;p.y+=abs(sin(t*6.0))*0.06*amp;}\n"
+            + " else if(aPart>8.5){p.z-=sin(t*6.0)*0.22*amp;p.y+=abs(cos(t*6.0))*0.06*amp;}\n"
             + " vec4 clip=uMvp*vec4(p,1.0); gl_Position=clip;\n"
             + " vColor=aColor; vNormal=aNormal; vDepth=clip.w;"
-            + " vGlow=(aPart>4.5&&aPart<5.5)?0.55+0.25*sin(t*3.0):(aPart>7.5?0.30+0.18*sin(t*3.4):0.0);\n}\n";
+            + " vGlow=(aPart>4.5&&aPart<5.5)?0.55+0.25*sin(t*3.0):0.0;\n}\n";
     public static final String FRAGMENT_SHADER =
             "precision mediump float;\nvarying vec4 vColor;\nvarying vec3 vNormal;\n"
             + "varying float vDepth;\nvarying float vGlow;\n"

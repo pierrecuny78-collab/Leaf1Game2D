@@ -375,8 +375,8 @@ public final class World3DGeometry {
             // Pattes/griffes
             for(int leg=0;leg<2;leg++){
                 float lx=pet.x+(leg==0?0.55f:-0.55f)*s;
-                prism(b,lx,ground+0.08f,pet.z+side*0.42f*s,0.17f*s,0.72f*s,6,dark,3f,0.8f);
-                cone(b,lx+0.18f*s,ground+0.05f,pet.z+side*0.42f*s,0.15f*s,0.28f*s,5,belly,3f);
+                prism(b,lx,ground+0.08f,pet.z+side*0.42f*s,0.17f*s,0.72f*s,6,dark,leg==0?8f:9f,0.8f); // 16.0 marche
+                cone(b,lx+0.18f*s,ground+0.05f,pet.z+side*0.42f*s,0.15f*s,0.28f*s,5,belly,leg==0?8f:9f);
             }
         }
         // Queue segmentée (part=3 : ondulation)
@@ -501,8 +501,9 @@ public final class World3DGeometry {
         sphere(b,x,y+2.05f,z,0.38f,0.42f,0.38f,col(0.96f,0.76f,0.58f),3f,10);
         cone(b,x,y+2.38f,z,0.46f,0.55f,8,hero?col(1f,0.82f,0.25f):cloth,3f);
         for(int side=-1;side<=1;side+=2){
-            prism(b,x+side*0.48f,y+0.85f,z,0.13f,0.85f,6,cloth,3f,0.8f);
-            prism(b,x+side*0.20f,y,z,0.16f,0.82f,6,col(0.24f,0.20f,0.30f),3f,0.85f);
+            float walkPart = side<0?8f:9f; // 16.0 bras/jambes en opposition
+            prism(b,x+side*0.48f,y+0.85f,z,0.13f,0.85f,6,cloth,walkPart,0.8f);
+            prism(b,x+side*0.20f,y,z,0.16f,0.82f,6,col(0.24f,0.20f,0.30f),side<0?9f:8f,0.85f);
         }
         if(hero){
             box(b,x+0.72f,y+1.55f,z,0.10f,1.55f,0.10f,col(0.85f,0.88f,0.92f),5f,0.35f);
@@ -635,6 +636,17 @@ public final class World3DGeometry {
                 if ("building".equals(e.kind)) building(b,e,theme,sel);
                 else if ("tower".equals(e.kind)) tower(b,e,theme,sel);
                 else if ("habitat".equals(e.kind)) habitat(b,e,theme,sel);
+                else if ("pet16".equals(e.kind) || "boss16".equals(e.kind)) {
+                    // 16.0 pets d'habitats, pet sauvage et boss de guilde visibles en 3D
+                    Pet pp = new Pet(e.seed, e.element, Math.min(4, Math.max(0, e.level - 1)), e.rot, e.x, e.z);
+                    if ("boss16".equals(e.kind)) pp.scale = 2.3f;
+                    pet(b, pp, theme);
+                    if ("boss16".equals(e.kind)) {
+                        float by = terrainHeight(e.x, e.z, theme);
+                        cone(b,e.x+2.2f,by+3.4f,e.z,0.7f,1.1f,8,col(1f,0.82f,0.25f),5f);
+                        disc(b,e.x,by+0.12f,e.z,4.2f,4.2f,cola(0.9f,0.2f,0.25f,0.35f),5f,24);
+                    }
+                }
                 else decor(b,e,theme,sel);
             }
             // Dresseurs simulés présents (statiques, animés par shader).

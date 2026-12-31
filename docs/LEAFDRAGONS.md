@@ -1,4 +1,33 @@
-# Leaf of Legend 15.1.0 (anciennement LeafDragons) — navigation restructurée, monde ouvert 3D (C++ natif, sans Godot)
+# Leaf of Legend 16.0.0 (anciennement LeafDragons) — navigation restructurée, monde ouvert 3D (C++ natif, sans Godot)
+
+## Nouveautés 16.0.0 (versionCode 160, sauvegarde schéma 17, migration sans perte)
+- **Menu lobby** (image 10 de Pierre, version originale) : profil et
+  ressources en haut, coffres et minuteurs à gauche, emblème
+  château/bouclier/dragons au centre, gros bouton Bataille, Magasin et
+  Cartes à droite. Navigation du bas inchangée : Menu, Royaume,
+  Œufs (Index), Combat.
+- **Royaume manipulable** : catalogue unique de 12 bâtiments sans doublon,
+  statistiques actuelles et suivantes (PV, DPS, portée, cibles, palier),
+  Améliorer directement au clic sur un bâtiment en 3D, Entrer (intérieur
+  propre à chaque bâtiment), Stocker, Supprimer (remboursement partiel),
+  personnalisation thème/sol/bannière. Hôtel de ville protégé.
+- **Magasin et inventaire de placement** : œuf compagnon, habitat, tour de
+  défense, fontaine, arbre fruitier, carte ; les achats et bâtiments
+  stockés se placent en 3D depuis l'inventaire.
+- **Animations de marche** : bras/jambes du héros et des dresseurs, pattes
+  des pets en opposition dans le shader (parties 8/9), sans reconstruire
+  le mesh pendant les gestes.
+- **Habitats habités** : les pets placés marchent dans leurs habitats,
+  visibles en 3D ; pet sauvage concret à approcher, affaiblir puis
+  capturer, placé ensuite dans son habitat.
+- **Boss de guilde 3D** : Titan Leaf visible avec couronne et arène,
+  participants dresseurs/pets autour, rejoindre/attaquer, quêtes, dons,
+  coffres et boutique de guilde. Hors ligne : personnages du jeu, pas de
+  vrais humains ni de vrai multijoueur.
+- **Visites de royaumes** d'autres dresseurs et **arbre d'évolutions**
+  complet d'un pet à la fois : 5 stades × 6 branches = 30 combinaisons,
+  pour chacun des 2 000 pets.
+- Démarrage sûr 15.1.0 conservé (Canvas avant OpenGL, mode sûr, journal).
 
 ## Nouveautés 15.1.0 (versionCode 151, sauvegarde schéma 16, migration sans perte)
 - **Crash d'ouverture 15.0 corrigé** : cause exacte prouvée dans le code,
