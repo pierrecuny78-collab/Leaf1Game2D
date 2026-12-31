@@ -92,7 +92,8 @@ public class MainActivity extends Activity {
             SCR_STRUCTURES = 18, SCR_TRADE = 19, SCR_EVO_INDEX = 20, SCR_AGES = 21,
             SCR_INVENTORY = 22, SCR_EGGS = 23, SCR_TEAM = 24, SCR_MENU = 25, SCR_GUILD = 26,
             SCR_WORLD3D = 27, SCR_STRATEGY = 28, SCR_KINGDOM16 = 29, SCR_PET_DETAIL = 30,
-            SCR_RAID25 = 31, SCR_RAID_BATTLE25 = 32, SCR_MODE26 = 33; // 26 modes visibles dès Menu/Combat
+            SCR_RAID25 = 31, SCR_RAID_BATTLE25 = 32, SCR_MODE26 = 33,
+            SCR_ARENA27 = 34, SCR_CLAN27 = 35, SCR_SHEET27 = 36; // 27 arène cartes, clan, fiche défense
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -175,6 +176,8 @@ public class MainActivity extends Activity {
     private int mode26 = 0; // 0 village 1 ville 2 arène 3 boss 4 campagne 5 MMO 6 raid 7 ligues/clan
     private int social26Index = 0, boss26Wave = 1, mmo26Chat = 0;
     private long promotion26Until = 0;
+    private final Arena27 arena27 = new Arena27();
+    private String sheet27Item = "tour_cristal", sheet27Label = "Tour Cristal Leaf";
     private boolean raidResultShown = false;
     private boolean filamentFailed = false;
     private int world3dIsland = -999;
@@ -218,7 +221,9 @@ public class MainActivity extends Activity {
     private void openMode26(int mode) {
         mode26 = Math.max(0, Math.min(7, mode));
         if (mode26 == 6) { raidScope="world"; goScreen(SCR_RAID25,"Raid royaume ennemi","Scout, deck, déploiement 3D et butin…","🏰"); }
-        else goScreen(SCR_MODE26, mode26Title(), "Mode visible 26.0 — assets et actions réels…", "✦");
+        else if (mode26 == 2) { arena27.reset(System.currentTimeMillis()); goScreen(SCR_ARENA27,"Arène cartes Leaf","Voies, ponts, tours, élixir et couronnes…","🃏"); }
+        else if (mode26 == 7) { arena27.openClan(); goScreen(SCR_CLAN27,"Guerre de clan","Carte, étoiles, scout et replay…","🏆"); }
+        else goScreen(SCR_MODE26, mode26Title(), "Royaume anime joyeux 27.0 — assets et actions réels…", "✦");
     }
     private void goScreen(int target, String title, String subtitle, String icon) {
         saveScroll(); showTransition(title, subtitle, icon, () -> { screen = target; scroll = scrollFor(target); if (target == SCR_EXPLORE) syncAvatarFromState(); });
@@ -751,6 +756,7 @@ public class MainActivity extends Activity {
             case SCR_KINGDOM16: return "Royaume manipulable"; case SCR_PET_DETAIL: return "Fiche pet";
             case SCR_RAID25: return "Raid royaume ennemi"; case SCR_RAID_BATTLE25: return "Raid en cours";
             case SCR_MODE26: return mode26Title();
+            case SCR_ARENA27: return "Arène cartes"; case SCR_CLAN27: return "Guerre de clan"; case SCR_SHEET27: return "Fiche défense";
             default: return "Leaf of Legend";
         }
     }
@@ -2613,8 +2619,8 @@ public class MainActivity extends Activity {
             int showcase=(int)Math.abs(week%3); int[] heroPets={4,8,12};
             String[] titles={"★ SHOWCASE ★ Leafwyvern Ancestrale","☀ SOLEIL × LUNE ☾","⚔ ÉPÉE × BOUCLIER 🛡"};
             float margin=2f, bannerX=left+margin, bannerY=10.5f, bannerW=W*0.31f, bannerH=hU-19f;
-            text(c,"LEAF OF LEGEND 26.0",bannerX,5.8f,5.4f,0xFFFFD54F,true);
-            text(c,"TOUS LES MODES VISIBLES • TOUCHE UNE CARTE",bannerX,9.2f,2.7f,0xFF67E8F9,true);
+            text(c,"LEAF OF LEGEND 27.0",bannerX,5.8f,5.4f,0xFFFFD54F,true);
+            text(c,"ROYAUME 3D ANIME JOYEUX • ARÈNE CARTES • CLAN",bannerX,9.2f,2.7f,0xFF67E8F9,true);
             card(c,right-39,1.2f,37,8.2f,0xE60A0618);
             textCenterFit(c,"👤 "+state.optString("profile","Royaume")+"  Niv."+state.optInt("player_level"),right-20.5f,4.4f,3.0f,Color.WHITE,true,35);
             textCenterFit(c,"🪙"+compactNum(state.optLong("gold"))+"  💎"+compactNum(state.optLong("gems"))+"  🔮"+compactNum(state.optLong("orbs")),right-20.5f,7.8f,3.0f,0xFFFFD54F,true,35);
@@ -2628,12 +2634,12 @@ public class MainActivity extends Activity {
             String[][] modes={
                 {"🏡 VILLAGE SOCIAL","saisons • visites • likes","biomes","3"},
                 {"🏙️ VILLE VIVANTE","héros • NPC • quêtes","buildings","10"},
-                {"⚔️ ARÈNE 3v3","pets • compétences","cards","1"},
+                {"🃏 ARÈNE CARTES","voies • ponts • élixir","cards","1"},
                 {"👹 BOSS VAGUES","énorme • dégâts","effects","7"},
                 {"⭐ CAMPAGNE IDLE","héros • stages • coffre","cards","15"},
                 {"🌍 MONDE MMO","minimap • portail • monture","biomes","2"},
                 {"🏰 RAID ENNEMI","scout • cartes • butin","buildings","0"},
-                {"🏆 LIGUES / CLAN","divisions • guerre • replay","effects","11"}};
+                {"🏆 GUERRE CLAN","étoiles • scout • replay","effects","11"}};
             float tw=(gw-4.5f)/4f, th=(bannerH-13.5f)/2f;
             for(int i=0;i<modes.length;i++){
                 float x=gx+(i%4)*(tw+1.5f), y=gy+(i/4)*(th+1.5f);
@@ -3320,6 +3326,16 @@ public class MainActivity extends Activity {
                 flushGL(true);
                 c.restore();
                 return;
+            }
+            if (screen == SCR_ARENA27 || screen == SCR_CLAN27 || screen == SCR_SHEET27) {
+                suppressGLFrame = true;
+                arena27.tick(System.currentTimeMillis());
+                if (screen == SCR_ARENA27) arena27.drawArena(c, w, h, System.currentTimeMillis());
+                else if (screen == SCR_CLAN27) arena27.drawClan(c, w, h, System.currentTimeMillis());
+                else arena27.drawDefenseSheet(c, w, h, sheet27Item, sheet27Label, System.currentTimeMillis());
+                drawNav(c); drawCinematicOverlay(c);
+                if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
+                flushGL(true); c.restore(); return;
             }
             if (screen == SCR_MENU) {
                 boolean toastOn = System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty();
@@ -4105,20 +4121,20 @@ public class MainActivity extends Activity {
             float hU = viewH(), left = -ox() / u(), right = left + getWidth() / u();
             JSONObject strat = state.optJSONObject("strategy12");
             card(c, left + 2, 11, 34, 17, 0xE60A0618);
-            text(c, "🏰 Base Leaf 3D", left + 4, 16, 4.0f, Color.WHITE, true);
+            text(c, "🌈 Royaume Leaf 3D anime", left + 4, 16, 4.0f, Color.WHITE, true);
             text(c, "Glisse : orbite • pince : zoom", left + 4, 20.5f, 2.8f, 0xFF67E8F9, false);
             text(c, world3dMoveMode ? "Touche le sol : déplacer ici" : "2 doigts : déplacer caméra", left + 4, 24.5f, 2.8f, 0xFFFFE58A, false);
-            text(c, "Touche bâtiment / pet / sol", left + 4, 28.5f, 2.6f, 0xFF67E8F9, false);
-            String[] labels = {"🏡 Village social", "🏙️ Ville vivante", "🛍️ Magasin",
-                    "🏰 Raid ennemi", "🌍 Monde MMO", "🏗️ Manipuler"};
+            text(c, "Habitants • héros • pets • fontaines", left + 4, 28.5f, 2.6f, 0xFF67E8F9, false);
+            String[] labels = {"⚔️ ATTACK !", "🛍️ SHOP", "🃏 Arène cartes",
+                    "🏆 Guerre clan", "🏰 Raid ennemi", "🏗️ Manipuler"};
             for (int i = 0; i < labels.length; i++) {
                 final int idx = i;
                 button(c, right - 23, 11 + i * 8.2f, 21, 7.2f, labels[i], 0xD9170A2E, () -> {
-                    if (idx == 0) openMode26(0);
-                    else if (idx == 1) openMode26(1);
-                    else if (idx == 2) goScreen(SCR_KINGDOM16, "Magasin du royaume", "Pets, bâtiments, décorations, cartes…", "🛍️");
-                    else if (idx == 3) openMode26(6);
-                    else if (idx == 4) openMode26(5);
+                    if (idx == 0) openMode26(6);
+                    else if (idx == 1) goScreen(SCR_KINGDOM16, "Shop du royaume", "Pets, bâtiments, décorations, cartes…", "🛍️");
+                    else if (idx == 2) openMode26(2);
+                    else if (idx == 3) openMode26(7);
+                    else if (idx == 4) openMode26(6);
                     else goScreen(SCR_KINGDOM16, "Royaume manipulable", "Améliorer, stocker, placer, guilde, boss…", "🏰");
                     invalidate();
                 });
@@ -4142,6 +4158,9 @@ public class MainActivity extends Activity {
                 text(c, fit(def[0]+" "+label, pw-4, 3.9f), px+2, py+5.5f, 3.9f, Color.WHITE, true);
                 text(c, fit(def[1]+" • "+def[2], pw-4, 2.8f), px+2, py+10, 2.8f, 0xFF67E8F9, false);
                 final String fItem=item, fLabel=label; final int fUid=uid;
+                button(c, px+pw-15, py+1.2f, 13.5f, 6.5f, "📋 Fiche", 0xFFEF6C00, () -> {
+                    sheet27Item=fItem; sheet27Label=fLabel; screen=SCR_SHEET27; scroll=0; invalidate();
+                });
                 String[] acts={"⬆ Améliorer","🏠 Entrer",world3dMoveMode?"✓ Sol…":"↔️ Déplacer","📦 Stocker","🗑️ Supprimer"};
                 for(int i=0;i<acts.length;i++){
                     final int ai=i;
@@ -6897,7 +6916,7 @@ public class MainActivity extends Activity {
                 // fallthrough to menu when no battle object
             }
             if (battle == null) {
-                text(c, "⚔️ COMBAT 26.0 — choisis ton mode, tout est visible", 3, y + 5, 5.2f, Color.WHITE, true);
+                text(c, "⚔️ COMBAT 27.0 — arène cartes, raid, clan, tout est visible", 3, y + 5, 5.2f, Color.WHITE, true);
                 y += 8;
                 drawRaidAsset25(c,"biomes",0,3,y,94,17);
                 drawRaidAsset25(c,"buildings",0,5,y+1,20,15);
@@ -6907,7 +6926,7 @@ public class MainActivity extends Activity {
                 textCenterFit(c,"Scout • déploie tes cartes en 3D • butin • étoiles • replay",50,y+12,2.9f,Color.WHITE,false,44);
                 touch(3,y,94,17,()->openMode26(6));
                 y += 19;
-                String[][] hub26={{"⚔️ ARÈNE 3v3","2"},{"👹 BOSS VAGUES","3"},{"⭐ CAMPAGNE IDLE","4"},{"🏆 LIGUES / CLAN","7"}};
+                String[][] hub26={{"🃏 ARÈNE CARTES","2"},{"👹 BOSS VAGUES","3"},{"⭐ CAMPAGNE IDLE","4"},{"🏆 GUERRE CLAN","7"}};
                 for(int i=0;i<hub26.length;i++){final int m=Integer.parseInt(hub26[i][1]);
                     button(c,3+i*24,y,22.5f,9,hub26[i][0],i%2==0?0xFF6D28D9:0xFFB91C1C,()->openMode26(m));}
                 y += 12;
@@ -9712,6 +9731,18 @@ public class MainActivity extends Activity {
                     return true;
                 case MotionEvent.ACTION_UP:
                     if (!dragged) {
+                        if ((screen == SCR_ARENA27 || screen == SCR_CLAN27 || screen == SCR_SHEET27)
+                                && y < getHeight() - 9*u() && arena27.touch(x, y, getWidth(), getHeight(), System.currentTimeMillis())) {
+                            String act = arena27.consumeAction();
+                            if ("claim".equals(act)) { command("collect",null,true); toastMsg="🎁 Coffre, or et bonus récupérés"; toastUntil=System.currentTimeMillis()+3200; }
+                            else if ("replay".equals(act)) { if (screen != SCR_CLAN27) arena27.reset(System.currentTimeMillis()); }
+                            else if ("scout".equals(act)) { /* modale scout Arena27, rester sur la carte de clan */ }
+                            else if ("attack".equals(act)) { screen=SCR_ARENA27; scroll=0; }
+                            else if ("upgrade".equals(act)) { command("building16_upgrade",extra("id",buildingUpgradeId(sheet27Item)),true); }
+                            else if ("hammer".equals(act)) { command("building16_upgrade",extra("id",buildingUpgradeId(sheet27Item)),true); toastMsg="🔨 Marteau Leaf : amélioration lancée"; toastUntil=System.currentTimeMillis()+3200; }
+                            else if ("close".equals(act)) { screen=SCR_WORLD3D; scroll=scrollFor(screen); }
+                            invalidate(); return true;
+                        }
                         // Buttons are stored in screen coordinates (see button()).
                         boolean hit = false;
                         for (int i = buttons.size() - 1; i >= 0; i--) {
