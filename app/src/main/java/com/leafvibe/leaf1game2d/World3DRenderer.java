@@ -17,6 +17,7 @@ public interface World3DRenderer {
     void setDestination(float x, float z);
     void setJoystick(float x, float z);
     void orbit(float dx, float dy);
+    void pan(float dx, float dy);
     void zoom(float factor);
     void recenter();
     String stats();

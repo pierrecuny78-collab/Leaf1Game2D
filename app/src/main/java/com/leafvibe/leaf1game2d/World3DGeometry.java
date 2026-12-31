@@ -42,8 +42,8 @@ public final class World3DGeometry {
         public boolean bubble; public int variant; public float bubbleSize = 1f;
         public Pet(int seed, int element, int stage, int plan, float x, float z) {
             this.seed = seed; this.element = Math.max(0, Math.min(9, element));
-            this.stage = Math.max(0, Math.min(4, stage)); this.plan = Math.abs(plan) % 16;
-            this.x = x; this.z = z; this.scale = 0.65f + this.stage * 0.22f;
+            this.stage = Math.max(0, Math.min(9, stage)); this.plan = Math.abs(plan) % 16;
+            this.x = x; this.z = z; this.scale = 0.55f + this.stage * 0.20f;
             this.flying = plan == 1 || plan == 7 || plan == 13 || plan == 0;
         }
     }
@@ -65,13 +65,15 @@ public final class World3DGeometry {
         {0.45f,0.30f,0.18f},{0.95f,0.45f,0.75f},{0.20f,0.85f,0.80f},
         {1.00f,0.62f,0.25f}};
     private static final float[][] WALL = {
-        {0.78f,0.66f,0.50f},{0.96f,0.86f,0.66f},{0.84f,0.90f,0.96f},
-        {0.97f,0.82f,0.90f},{0.86f,0.96f,0.82f},{1.00f,0.93f,0.62f}};
+        {0.10f,0.07f,0.22f},{0.16f,0.08f,0.34f},{0.08f,0.16f,0.38f},
+        {0.30f,0.08f,0.48f},{0.12f,0.05f,0.28f},{0.42f,0.24f,0.05f}};
     private static final float[][] ROOF = {
-        {0.16f,0.52f,0.34f},{0.84f,0.30f,0.22f},{0.18f,0.42f,0.88f},
-        {0.58f,0.28f,0.84f},{0.08f,0.66f,0.46f},{0.98f,0.74f,0.14f}};
+        {0.48f,0.10f,0.85f},{0.90f,0.12f,0.28f},{0.05f,0.75f,0.95f},
+        {0.98f,0.72f,0.08f},{0.72f,0.10f,0.95f},{1.00f,0.42f,0.05f}};
     private static final float[] GOLD = {0.98f,0.76f,0.28f,1f};
-    private static final float[] EMERALD = {0.08f,0.58f,0.36f,1f};
+    private static final float[] EMERALD = {0.10f,0.78f,0.88f,1f};
+    private static final float[] INK = {0.015f,0.01f,0.05f,1f};
+    private static final float[] OBSIDIAN = {0.07f,0.05f,0.18f,1f};
 
     /** Mesh + plages dessinables par chunk (culling distance dans la vue). */
     public static final class Mesh {
@@ -224,11 +226,11 @@ public final class World3DGeometry {
     private static void tree(Builder b,float x,float z,float s,int theme,int seed){
         float y=terrainHeight(x,z,theme);
         shadow(b,x,z,1.25f*s,theme);
-        prism(b,x,y,z,0.26f*s,1.75f*s,8,col(0.40f,0.25f,0.14f),0,0.62f);
+        prism(b,x,y,z,0.26f*s,1.75f*s,8,col(0.10f,0.05f,0.22f),0,0.62f);
         for(int i=0;i<(b.quality==2?3:0);i++){double a=seed+i*2.1;
             cone(b,x,y+1.15f*s,z,0.13f*s,1.15f*s,6,col(0.46f,0.30f,0.17f),3f);
             sphere(b,x+(float)Math.cos(a)*0.72f*s,y+(2.05f+(i%2)*0.45f)*s,z+(float)Math.sin(a)*0.72f*s,
-                    0.78f*s,0.68f*s,0.78f*s,mix(col(0.10f,0.52f,0.24f),ELEMENT[(theme+i)%10],0.16f),3f,6);}
+                    0.78f*s,0.68f*s,0.78f*s,mix(col(0.22f,0.08f,0.55f),ELEMENT[(theme+i)%10],0.35f),3f,6);}
         float[] leaf=mix(EMERALD,ELEMENT[theme%10],0.16f);
         sphere(b,x,y+2.85f*s,z,1.18f*s,1.02f*s,1.18f*s,leaf,3f,b.quality==0?7:8);
         sphere(b,x-0.55f*s,y+2.35f*s,z+0.28f*s,0.78f*s,0.66f*s,0.78f*s,mix(leaf,col(1,1,1),0.14f),3f,7);
@@ -240,10 +242,10 @@ public final class World3DGeometry {
     }
     private static void rock(Builder b,float x,float z,float s,int theme,int seed){
         float y=terrainHeight(x,z,theme); shadow(b,x,z,1.15f*s,theme);
-        sphere(b,x,y+0.42f*s,z,1.12f*s,0.80f*s,0.88f*s,mix(col(0.50f,0.54f,0.60f),ELEMENT[theme%10],0.10f),0,9);
-        cone(b,x+0.58f*s,y+0.18f*s,z-0.20f*s,0.44f*s,1.45f*s,7,col(0.66f,0.70f,0.76f),0);
-        cone(b,x-0.55f*s,y+0.15f*s,z+0.35f*s,0.34f*s,1.02f*s,7,col(0.58f,0.62f,0.68f),0);
-        sphere(b,x-0.30f*s,y+1.02f*s,z+0.25f*s,0.58f*s,0.20f*s,0.46f*s,col(0.24f,0.62f,0.30f),3f,8);
+        sphere(b,x,y+0.42f*s,z,1.12f*s,0.80f*s,0.88f*s,mix(col(0.10f,0.08f,0.28f),ELEMENT[theme%10],0.10f),0,9);
+        cone(b,x+0.58f*s,y+0.18f*s,z-0.20f*s,0.44f*s,1.45f*s,7,col(0.20f,0.55f,0.85f),0);
+        cone(b,x-0.55f*s,y+0.15f*s,z+0.35f*s,0.34f*s,1.02f*s,7,col(0.45f,0.16f,0.80f),0);
+        sphere(b,x-0.30f*s,y+1.02f*s,z+0.25f*s,0.58f*s,0.20f*s,0.46f*s,col(0.05f,0.80f,0.88f),3f,8);
         for(int i=0;i<(b.quality<1?1:3);i++)
             cone(b,x+(-0.65f+i*0.55f)*s,y+0.22f*s,z+(-0.38f+i*0.22f)*s,(0.20f-i*0.03f)*s,(0.95f-i*0.16f)*s,6,
                     cola(ELEMENT[(theme+i)%10][0],ELEMENT[(theme+i)%10][1],ELEMENT[(theme+i)%10][2],0.90f),5f);
@@ -288,10 +290,10 @@ public final class World3DGeometry {
         if(b.quality>0)sphere(b,e.x,y+2.35f*ht,e.z+1.95f*sc,0.20f*sc,0.20f*sc,0.08f,accent,5f,8);
         // 19.0 alignement concept: colombages, tuiles dorées, cheminée, lanternes, fleurs.
         if(b.quality>1){
-            for(int i=-1;i<=1;i++)box(b,e.x+i*1.55f*sc,y+1.55f*ht,e.z+1.86f*sc,0.16f*sc,2.15f*ht,0.07f,col(0.36f,0.22f,0.12f),0,rot);
-            box(b,e.x,y+2.55f*ht,e.z+1.86f*sc,4.16f*sc,0.16f*ht,0.07f,col(0.36f,0.22f,0.12f),0,rot);
+            for(int i=-1;i<=1;i++)box(b,e.x+i*1.55f*sc,y+1.55f*ht,e.z+1.86f*sc,0.16f*sc,2.15f*ht,0.07f,INK,0,rot);
+            box(b,e.x,y+2.55f*ht,e.z+1.86f*sc,4.16f*sc,0.16f*ht,0.07f,INK,0,rot);
             for(int i=0;i<4;i++)box(b,e.x+(-1.65f+i*1.10f)*sc,y+(3.02f+i*0.16f)*ht,e.z+(1.72f-i*0.30f)*sc,0.92f*sc,0.10f,0.58f*sc,i%2==0?GOLD:mix(roof,col(1,1,1),0.16f),5f,rot);
-            box(b,e.x+1.35f*sc,y+3.75f*ht,e.z-0.75f*sc,0.52f*sc,1.05f*ht,0.52f*sc,col(0.62f,0.48f,0.40f),0,rot);
+            box(b,e.x+1.35f*sc,y+3.75f*ht,e.z-0.75f*sc,0.52f*sc,1.05f*ht,0.52f*sc,OBSIDIAN,0,rot);
             particles(b,e.x+1.35f*sc,y+4.45f*ht,e.z-0.75f*sc,col(0.92f,0.95f,1f),6,0.55f*sc,e.seed+91);
             for(int i=-1;i<=1;i+=2){
                 sphere(b,e.x+i*2.18f*sc,y+2.05f*ht,e.z+1.95f*sc,0.20f*sc,0.26f*sc,0.20f*sc,cola(1f,0.82f,0.35f,0.95f),5f,6);
@@ -299,7 +301,86 @@ public final class World3DGeometry {
                 sphere(b,e.x+i*1.25f*sc,y+1.48f*ht,e.z+1.98f*sc,0.17f*sc,0.17f*sc,0.17f*sc,accent,5f,6);
             }
         }
+        inkTrim(b,e,y,sc,ht,rot); buildingProps(b,e,y,sc,ht,rot,accent);
         if(selected)disc(b,e.x,y+0.10f,e.z,3.5f*sc,3.0f*sc,cola(1f,0.85f,0.2f,0.34f),5f,24);
+    }
+
+    private static boolean has(Entity e,String... ids){for(String id:ids)if(id.equals(e.item))return true;return false;}
+    private static void inkTrim(Builder b,Entity e,float y,float sc,float ht,float rot){
+        // Contours encre + liserés or/cyan : lecture cel-shading même en PBR.
+        box(b,e.x,y+0.48f,e.z,5.45f*sc,0.16f,4.85f*sc,INK,0,rot);
+        box(b,e.x,y+0.44f+2.52f*ht,e.z,4.35f*sc,0.18f,3.85f*sc,GOLD,5f,rot);
+        for(int i=-1;i<=1;i+=2){
+            box(b,e.x+i*2.08f*sc,y+1.55f*ht,e.z+1.84f*sc,0.16f,2.5f*ht,0.10f,INK,0,rot);
+            box(b,e.x+i*1.55f*sc,y+2.28f*ht,e.z+1.90f*sc,0.72f*sc,1.05f*ht,0.08f,i<0?col(0.72f,0.10f,0.95f):col(0.05f,0.80f,0.95f),3f,rot);
+        }
+    }
+    private static void buildingProps(Builder b,Entity e,float y,float sc,float ht,float rot,float[] accent){
+        String it=e.item==null?"":e.item;
+        if(has(e,"hotel_ville","chateau")){
+            prism(b,e.x,y+3.4f*ht,e.z,0.85f*sc,3.6f*ht,8,OBSIDIAN,0,0.55f);
+            cone(b,e.x,y+6.8f*ht,e.z,0.95f*sc,1.8f*ht,8,GOLD,5f);
+            sphere(b,e.x,y+8.15f*ht,e.z,0.42f*sc,0.62f*sc,0.42f*sc,cola(0.2f,0.9f,1f,0.95f),5f,10);
+            for(int i=-1;i<=1;i+=2){prism(b,e.x+i*2.55f*sc,y,e.z-0.4f,0.72f*sc,4.4f*ht,8,OBSIDIAN,0,0.75f);cone(b,e.x+i*2.55f*sc,y+4.4f*ht,e.z-0.4f,0.92f*sc,1.25f*ht,8,col(0.85f,0.10f,0.30f),0);}
+        }else if(has(e,"murs")){
+            box(b,e.x,y+1.15f*ht,e.z,6.8f*sc,2.3f*ht,0.85f*sc,OBSIDIAN,0,rot);
+            for(int i=-3;i<=3;i++)box(b,e.x+i*0.92f*sc,y+2.55f*ht,e.z,0.62f*sc,0.55f*ht,1.0f*sc,GOLD,5f,rot);
+            for(int i=-1;i<=1;i+=2){prism(b,e.x+i*3.35f*sc,y,e.z,0.72f*sc,3.8f*ht,8,OBSIDIAN,0,0.8f);cone(b,e.x+i*3.35f*sc,y+3.8f*ht,e.z,0.9f*sc,1.1f*ht,8,col(0.55f,0.10f,0.95f),0);}
+        }else if(has(e,"portes")){
+            for(int i=-1;i<=1;i+=2){prism(b,e.x+i*2.25f*sc,y,e.z,0.85f*sc,4.8f*ht,8,OBSIDIAN,0,0.78f);cone(b,e.x+i*2.25f*sc,y+4.8f*ht,e.z,1.05f*sc,1.35f*ht,8,GOLD,5f);}
+            box(b,e.x,y+4.15f*ht,e.z,5.4f*sc,0.75f*ht,1.05f*sc,col(0.35f,0.08f,0.65f),0,rot);
+            box(b,e.x,y+1.65f*ht,e.z+0.25f,2.7f*sc,3.3f*ht,0.22f,cola(0.1f,0.85f,1f,0.55f),5f,rot);
+            for(int i=0;i<5;i++)sphere(b,e.x-1.2f*sc+i*0.6f*sc,y+3.55f*ht-Math.abs(i-2)*0.18f,e.z+0.72f,0.16f,0.16f,0.16f,GOLD,5f,7);
+        }else if(has(e,"tours_defense","tour")){
+            prism(b,e.x,y,e.z,1.55f*sc,5.6f*ht,10,OBSIDIAN,0,0.72f);
+            box(b,e.x,y+5.75f*ht,e.z+0.75f*sc,0.55f*sc,0.55f*ht,2.6f*sc,GOLD,5f,rot);
+            cone(b,e.x,y+5.45f*ht,e.z+2.0f*sc,0.42f*sc,1.15f*ht,7,cola(accent[0],accent[1],accent[2],0.95f),5f);
+            sphere(b,e.x,y+6.55f*ht,e.z,0.62f*sc,0.78f*sc,0.62f*sc,cola(0.95f,0.15f,0.35f,0.95f),5f,10);
+        }else if(has(e,"caserne")){
+            disc(b,e.x,y+0.55f,e.z+2.65f*sc,2.45f*sc,1.55f*sc,col(0.25f,0.08f,0.48f),0,20);
+            for(int i=-1;i<=1;i++){box(b,e.x+i*1.25f*sc,y+1.15f*ht,e.z+2.65f*sc,0.18f,1.7f*ht,0.18f,GOLD,5f,rot);cone(b,e.x+i*1.25f*sc,y+1.95f*ht,e.z+2.65f*sc,0.30f*sc,0.75f*ht,6,col(0.9f,0.15f,0.3f),5f);}
+            for(int i=-1;i<=1;i+=2)box(b,e.x+i*2.45f*sc,y+2.7f*ht,e.z+1.9f*sc,0.85f*sc,1.7f*ht,0.10f,col(0.85f,0.12f,0.30f),3f,rot);
+        }else if(has(e,"autel_heros","temple","sanctuaire")){
+            for(int i=0;i<6;i++){double a=i*Math.PI/3;prism(b,e.x+(float)Math.cos(a)*2.35f*sc,y,e.z+(float)Math.sin(a)*1.9f*sc,0.28f*sc,3.4f*ht,7,GOLD,5f,0.8f);}
+            cone(b,e.x,y+2.7f*ht,e.z,0.85f*sc,2.6f*ht,7,cola(0.65f,0.25f,1f,0.92f),5f);
+            disc(b,e.x,y+4.35f*ht,e.z,1.65f*sc,1.65f*sc,cola(0.2f,0.9f,1f,0.38f),5f,24);
+            particles(b,e.x,y+3.8f*ht,e.z,accent,16,2.2f*sc,e.seed);
+        }else if(has(e,"entrepot_or")){
+            sphere(b,e.x,y+2.85f*ht,e.z,2.05f*sc,1.25f*ht,1.75f*sc,GOLD,5f,12);
+            for(int i=0;i<7;i++){double a=i*0.9;sphere(b,e.x+(float)Math.cos(a)*2.15f*sc,y+0.75f,e.z+1.85f*sc+(float)Math.sin(a)*0.35f,0.34f*sc,0.20f,0.34f*sc,GOLD,5f,8);}
+            box(b,e.x,y+1.25f*ht,e.z+1.92f*sc,1.25f*sc,1.55f*ht,0.14f,INK,0,rot);
+        }else if(has(e,"entrepot_nourriture","ferme","serre","jardin")){
+            prism(b,e.x+2.35f*sc,y,e.z-0.5f,0.85f*sc,4.6f*ht,10,col(0.08f,0.55f,0.85f),0,0.85f);
+            cone(b,e.x+2.35f*sc,y+4.6f*ht,e.z-0.5f,1.0f*sc,1.0f*ht,10,GOLD,5f);
+            for(int r=0;r<3;r++)for(int i=0;i<5;i++)cone(b,e.x-2.0f*sc+i*0.85f*sc,y+0.45f,e.z+2.25f*sc+r*0.48f,0.22f*sc,0.85f*ht,6,i%2==0?col(0.1f,0.9f,0.75f):col(1f,0.35f,0.75f),3f);
+            sphere(b,e.x-0.7f*sc,y+2.75f*ht,e.z,1.65f*sc,1.05f*ht,1.35f*sc,cola(0.25f,0.95f,0.85f,0.32f),5f,12);
+        }else if(has(e,"laboratoire","atelier","forge","volcan")){
+            prism(b,e.x+2.25f*sc,y,e.z-0.8f,0.62f*sc,5.2f*ht,9,OBSIDIAN,0,0.72f);
+            particles(b,e.x+2.25f*sc,y+5.45f*ht,e.z-0.8f,col(0.2f,0.9f,1f),14,0.8f*sc,e.seed+7);
+            sphere(b,e.x-1.25f*sc,y+2.55f*ht,e.z+1.55f*sc,0.95f*sc,0.95f*ht,0.55f*sc,cola(1f,0.28f,0.08f,0.92f),5f,12);
+            for(int i=0;i<8;i++){double a=i*Math.PI/4;box(b,e.x+1.25f*sc+(float)Math.cos(a)*0.95f*sc,y+2.65f*ht+(float)Math.sin(a)*0.95f*ht,e.z+1.92f*sc,0.28f,0.28f,0.12f,GOLD,5f,(float)a);}
+        }else if(has(e,"musee","bibliotheque","observatoire","ecole")){
+            sphere(b,e.x,y+3.15f*ht,e.z,2.15f*sc,1.25f*ht,1.8f*sc,col(0.18f,0.10f,0.52f),0,14);
+            box(b,e.x+1.45f*sc,y+4.35f*ht,e.z+0.55f,0.42f*sc,0.42f*ht,2.7f*sc,GOLD,5f,0.55f);
+            for(int i=-2;i<=2;i++)box(b,e.x+i*0.72f*sc,y+1.55f*ht,e.z+1.92f*sc,0.48f*sc,1.55f*ht,0.10f,ELEMENT[Math.abs(i+e.element)%10],5f,rot);
+        }else if(has(e,"portail_guilde","portail","portail_decor")){
+            for(int i=-1;i<=1;i+=2){prism(b,e.x+i*2.15f*sc,y,e.z,0.62f*sc,5.2f*ht,8,OBSIDIAN,0,0.75f);cone(b,e.x+i*2.15f*sc,y+5.2f*ht,e.z,0.82f*sc,1.15f*ht,8,GOLD,5f);}
+            disc(b,e.x,y+2.65f*ht,e.z,1.72f*sc,0.18f,cola(0.55f,0.2f,1f,0.58f),5f,28);
+            disc(b,e.x,y+2.65f*ht,e.z+0.16f,1.15f*sc,0.14f,cola(0.1f,0.9f,1f,0.52f),5f,24);
+            particles(b,e.x,y+2.65f*ht,e.z,accent,20,2.0f*sc,e.seed);
+        }else if(has(e,"boutique","marche")){
+            for(int i=-1;i<=1;i++){box(b,e.x+i*1.45f*sc,y+2.85f*ht,e.z+2.25f*sc,1.35f*sc,0.22f,1.35f*sc,i==0?GOLD:i<0?col(0.9f,0.15f,0.35f):col(0.1f,0.8f,0.95f),3f,rot);box(b,e.x+i*1.45f*sc,y+0.85f,e.z+2.35f*sc,1.05f*sc,1.05f,0.9f*sc,OBSIDIAN,0,rot);}
+            sphere(b,e.x,y+3.65f*ht,e.z,0.55f*sc,0.55f*ht,0.55f*sc,cola(1f,0.75f,0.15f,0.95f),5f,10);
+        }else if(has(e,"nurserie","nid")){
+            sphere(b,e.x,y+2.35f*ht,e.z,1.85f*sc,1.55f*ht,1.55f*sc,cola(0.75f,0.35f,1f,0.34f),5f,14);
+            for(int i=-1;i<=1;i++)sphere(b,e.x+i*1.05f*sc,y+0.95f,e.z+1.75f*sc,0.52f*sc,0.72f*ht,0.52f*sc,mix(accent,col(1,1,1),0.28f),3f,10);
+        }else if(it.startsWith("village_")){
+            String v=it.substring(8);
+            if("maison".equals(v)){for(int i=-1;i<=1;i+=2)box(b,e.x+i*1.35f*sc,y+1.65f*ht,e.z+1.92f*sc,0.75f*sc,0.9f*ht,0.1f,cola(0.2f,0.9f,1f,0.9f),5f,rot);}
+            else if("route".equals(v)){disc(b,e.x,y+0.52f,e.z+2.2f*sc,3.2f*sc,0.85f*sc,col(0.16f,0.12f,0.38f),0,18);for(int i=-2;i<=2;i++)box(b,e.x+i*1.05f*sc,y+0.62f,e.z+2.2f*sc,0.55f*sc,0.08f,0.18f,GOLD,5f,rot);}
+            else if("puits".equals(v)||"deco".equals(v)){prism(b,e.x,y+0.4f,e.z+2.25f*sc,1.15f*sc,0.75f*ht,14,OBSIDIAN,0,1f);disc(b,e.x,y+1.22f*ht,e.z+2.25f*sc,0.92f*sc,0.92f*sc,cola(0.1f,0.8f,1f,0.82f),6f,18);particles(b,e.x,y+1.7f*ht,e.z+2.25f*sc,col(0.3f,0.9f,1f),12,0.9f*sc,e.seed);}
+            else if("ecole".equals(v)){box(b,e.x,y+3.15f*ht,e.z+1.92f*sc,2.2f*sc,0.95f*ht,0.1f,col(0.1f,0.8f,0.95f),5f,rot);}
+        }
     }
     private static void tower(Builder b,Entity e,int theme,boolean selected){
         float y=terrainHeight(e.x,e.z,theme); int t=tier(Math.max(1,e.level));
@@ -339,6 +420,12 @@ public final class World3DGeometry {
             float px=e.x+(float)Math.cos(a)*3.15f*sc,pz=e.z+(float)Math.sin(a)*2.65f*sc;
             cone(b,px,y+0.18f,pz,0.30f*sc,0.85f*sc,5,EMERALD,3f);
             sphere(b,px,y+1.02f*sc,pz,0.16f*sc,0.16f*sc,0.16f*sc,i%2==0?GOLD:accent,5f,6);}
+        // Habitat élémentaire reconnaissable : lave, bassin, arbre-cristal, glace, foudre...
+        if(e.element==0){for(int i=0;i<5;i++)cone(b,e.x-2.2f*sc+i*1.1f*sc,y+0.35f,e.z+2.15f*sc,0.42f*sc,1.35f*sc,6,cola(1f,0.32f,0.06f,0.92f),5f);}
+        else if(e.element==1){disc(b,e.x,y+0.34f,e.z+2.0f*sc,2.5f*sc,1.15f*sc,cola(0.08f,0.65f,1f,0.78f),6f,20);particles(b,e.x,y+1.2f,e.z+2.0f*sc,col(0.3f,0.9f,1f),12,1.8f*sc,e.seed);}
+        else if(e.element==2){tree(b,e.x-2.45f*sc,e.z-1.4f*sc,1.05f*sc,theme,e.seed+31);tree(b,e.x+2.45f*sc,e.z-1.2f*sc,0.85f*sc,theme,e.seed+47);}
+        else if(e.element==5){for(int i=0;i<6;i++)cone(b,e.x-2.5f*sc+i*1.0f*sc,y+0.25f,e.z+2.1f*sc,0.38f*sc,(1.2f+(i%3)*0.45f)*sc,6,cola(0.65f,0.95f,1f,0.9f),5f);}
+        else {for(int i=0;i<4;i++){double a=i*1.57+0.4;cone(b,e.x+(float)Math.cos(a)*2.85f*sc,y+0.2f,e.z+(float)Math.sin(a)*2.35f*sc,0.42f*sc,1.65f*sc,6,cola(accent[0],accent[1],accent[2],0.9f),5f);}}
         if(selected)disc(b,e.x,y+0.09f,e.z,4.0f*sc,3.4f*sc,cola(1f,0.85f,0.2f,0.32f),5f,24);
     }
     private static void decor(Builder b,Entity e,int theme,boolean selected){
@@ -474,6 +561,18 @@ public final class World3DGeometry {
                 b.tri(a,bb,c,cola(body[0],body[1],body[2],0.78f),3f);
             }
         }
+        // Évolution 0..9 : armure, ailes, cornes, anneaux et cristal ADN stable.
+        float[] dna=ELEMENT[Math.abs(pet.seed)%10];
+        sphere(b,pet.x+0.72f*s,y+0.02f*s,pet.z,0.20f*s,0.30f*s,0.20f*s,cola(dna[0],dna[1],dna[2],0.96f),5f,8);
+        if(pet.stage>=2)for(int side=-1;side<=1;side+=2)box(b,pet.x+0.15f*s,y+0.52f*s,pet.z+side*0.62f*s,0.95f*s,0.34f*s,0.16f*s,GOLD,5f,0);
+        if(pet.stage>=4)for(int side=-1;side<=1;side+=2){
+            float[] a=p(pet.x-0.25f*s,y+0.72f*s,pet.z+side*0.48f*s);
+            float[] bb=p(pet.x-1.75f*s,y+(1.55f+pet.stage*0.08f)*s,pet.z+side*(1.85f+pet.stage*0.10f)*s);
+            float[] cc=p(pet.x-1.95f*s,y+0.28f*s,pet.z+side*0.82f*s);
+            b.tri(a,bb,cc,mix(body,INK,0.35f),1f);
+        }
+        if(pet.stage>=6)for(int i=0;i<3;i++)disc(b,pet.x,y+(0.15f+i*0.42f)*s,pet.z,(1.45f+i*0.22f)*s,(1.15f+i*0.18f)*s,cola(dna[0],dna[1],dna[2],0.30f),5f,22);
+        if(pet.stage>=8)for(int side=-1;side<=1;side+=2)cone(b,pet.x+0.72f*s,y+0.95f*s,pet.z+side*0.42f*s,0.20f*s,1.05f*s,6,GOLD,5f);
         particles(b,pet.x,y+0.5f*s,pet.z,body,pet.shiny?14:6+pet.stage*2,1.35f*s,pet.seed);
     }
 
@@ -648,11 +747,11 @@ public final class World3DGeometry {
             float avg=(h00+h10+h11+h01)/4f;
             if (Math.hypot((x0+x1)/2,(z0+z1)/2) > islandRadius(iRing)) continue;
             float n=hash(i*73+j*131+theme);
-            float[] c = avg < -1.02f ? mix(col(0.90f,0.76f,0.48f),col(0.98f,0.88f,0.62f),n)
-                    : avg < -0.35f ? mix(col(0.48f,0.72f,0.34f),col(0.86f,0.74f,0.46f),0.45f)
-                    : mix(mix(col(0.16f,0.60f,0.26f),col(0.38f,0.78f,0.32f),n), ELEMENT[theme%10], 0.08f+0.12f*n);
-            if (avg > 1.05f) c = mix(c, col(0.66f,0.62f,0.54f), 0.42f);
-            if (avg > 1.55f) c = mix(c, col(0.92f,0.94f,0.96f), 0.35f);
+            float[] c = avg < -1.02f ? mix(col(0.55f,0.36f,0.08f),col(0.95f,0.72f,0.18f),n)
+                    : avg < -0.35f ? mix(col(0.10f,0.38f,0.55f),col(0.38f,0.16f,0.65f),0.45f)
+                    : mix(mix(col(0.08f,0.14f,0.42f),col(0.22f,0.10f,0.55f),n), ELEMENT[theme%10], 0.10f+0.14f*n);
+            if (avg > 1.05f) c = mix(c, col(0.20f,0.16f,0.42f), 0.42f);
+            if (avg > 1.55f) c = mix(c, col(0.65f,0.90f,1.00f), 0.35f);
             b.quad(p(x0,h00,z0),p(x1,h10,z0),p(x1,h11,z1),p(x0,h01,z1),c,0);
         }
         int waterSeg = q == 0 ? 20 : q == 1 ? 28 : 32;
@@ -660,7 +759,7 @@ public final class World3DGeometry {
             float r0 = 38f + islandRing * 4.5f + ring * 3.4f, r1 = r0 + 3.4f;
             for (int i = 0; i < waterSeg; i++) {
                 double a0=i*Math.PI*2/waterSeg, a1=(i+1)*Math.PI*2/waterSeg;
-                float[] wc = ring%2==0 ? cola(0.10f,0.48f,0.86f,0.78f) : cola(0.16f,0.58f,0.90f,0.72f);
+                float[] wc = ring%2==0 ? cola(0.16f,0.10f,0.62f,0.82f) : cola(0.05f,0.65f,0.90f,0.76f);
                 b.quad(p((float)Math.cos(a0)*r0,-0.72f,(float)Math.sin(a0)*r0),
                        p((float)Math.cos(a1)*r0,-0.72f,(float)Math.sin(a1)*r0),
                        p((float)Math.cos(a1)*r1,-0.72f,(float)Math.sin(a1)*r1),
@@ -674,17 +773,17 @@ public final class World3DGeometry {
         for(int i=0;i<(q==0?10:26);i++){double a=hash(i*41+theme)*6.283f;float r=islandRadius(iRing)+4f+hash(i*67)*15f;
             disc(b,(float)Math.cos(a)*r,-0.60f,(float)Math.sin(a)*r,1.5f,0.42f,cola(0.85f,0.96f,1f,0.58f),6f,8);}
         float cy=terrainHeight(0,0,theme);
-        disc(b,0,cy+0.10f,0,7.6f,6.4f,col(0.78f,0.70f,0.56f),0,28);
+        disc(b,0,cy+0.10f,0,7.6f,6.4f,INK,0,28);
         disc(b,0,cy+0.14f,0,6.5f,5.45f,EMERALD,0,28);
-        disc(b,0,cy+0.18f,0,5.2f,4.35f,col(0.88f,0.80f,0.62f),0,28);
+        disc(b,0,cy+0.18f,0,5.2f,4.35f,col(0.16f,0.08f,0.38f),0,28);
         disc(b,0,cy+0.22f,0,2.15f,1.80f,GOLD,5f,24);
         for(int i=0;i<12;i++){double a=i*Math.PI/6;
             disc(b,(float)Math.cos(a)*5.85f,cy+0.20f,(float)Math.sin(a)*4.9f,0.42f,0.42f,i%2==0?GOLD:ELEMENT[(theme+i)%10],5f,10);}
         int clouds=q==0?3:q==1?5:6;
         for(int i=0;i<clouds;i++){float x=-48+hash(i*37+theme)*96,z=-46+hash(i*53+theme)*92,y=27+hash(i*71)*10;
-            sphere(b,x,y,z,5.5f,1.25f,2.6f,cola(1f,1f,1f,0.82f),3f,8);
-            sphere(b,x+3.4f,y+0.55f,z+0.5f,3.8f,1.05f,2.1f,cola(1f,0.98f,0.94f,0.78f),3f,7);
-            sphere(b,x-3.2f,y+0.35f,z-0.4f,3.2f,0.9f,1.9f,cola(0.92f,0.96f,1f,0.75f),3f,7);}
+            sphere(b,x,y,z,5.5f,1.25f,2.6f,cola(0.55f,0.35f,0.95f,0.78f),3f,8);
+            sphere(b,x+3.4f,y+0.55f,z+0.5f,3.8f,1.05f,2.1f,cola(0.25f,0.75f,1f,0.72f),3f,7);
+            sphere(b,x-3.2f,y+0.35f,z-0.4f,3.2f,0.9f,1.9f,cola(0.85f,0.35f,0.95f,0.70f),3f,7);}
         sphere(b,-42,34,-38,3.2f,3.2f,3.2f,cola(1f,0.86f,0.42f,0.95f),5f,14);
         if(q>0)for(int i=0;i<3;i++){double a=i*1.27+0.5;float x=(float)Math.cos(a)*(52+i*3),z=(float)Math.sin(a)*(46+i*3),y=10+i*2.2f;
             cone(b,x,y-3.2f,z,4.6f,3.4f,9,col(0.55f,0.48f,0.40f),0);
@@ -712,8 +811,8 @@ public final class World3DGeometry {
             if (i==4||i==13) continue;
             float x=(float)Math.cos(a)*17.5f, z=(float)Math.sin(a)*15.5f;
             float y=terrainHeight(x,z,theme);
-            box(b,x,y+0.85f,z,3.4f,1.7f,0.65f,col(0.62f,0.60f,0.58f),0,(float)-a);
-            box(b,x,y+1.85f,z,3.5f,0.35f,0.85f,col(0.45f,0.42f,0.45f),0,(float)-a);
+            box(b,x,y+0.95f,z,3.4f,1.9f,0.75f,OBSIDIAN,0,(float)-a);
+            box(b,x,y+2.05f,z,3.5f,0.38f,0.95f,GOLD,5f,(float)-a);
         }
         districts(b, districtsUnlocked, theme, q);
         expansionRings(b, iRing, theme, q);
@@ -740,8 +839,8 @@ public final class World3DGeometry {
                 else if ("habitat".equals(e.kind)) habitat(b,e,theme,sel);
                 else if ("pet16".equals(e.kind) || "boss16".equals(e.kind)) {
                     // 16.0 pets d'habitats, pet sauvage et boss de guilde visibles en 3D
-                    Pet pp = new Pet(e.seed, e.element, Math.min(4, Math.max(0, e.level - 1)), e.rot, e.x, e.z);
-                    pp.scale = "boss16".equals(e.kind) ? 3.2f : 2.0f; // 21 pets habitats grands, pas miniatures
+                    Pet pp = new Pet(e.seed, e.element, Math.min(9, Math.max(0, e.level - 1)), e.rot, e.x, e.z);
+                    pp.scale = "boss16".equals(e.kind) ? 3.4f : 1.45f + pp.stage * 0.16f; // 21 pets habitats grands, pas miniatures
                     pet(b, pp, theme);
                     if ("boss16".equals(e.kind)) {
                         float by = terrainHeight(e.x, e.z, theme);
@@ -788,8 +887,11 @@ public final class World3DGeometry {
             // Géométrie locale du pet puis translation dans le builder.
             Builder sub = newBuilder(quality);
             sub.particleBudget = Math.min(b.particleBudget, 90);
-            // 20.0 : aucun pet géométrique. Les pets sont les artworks IA
-            // (cartes/sprites) et les GLB de la galerie; ici aura élégante.
+            // 24.0 : pets 3D cel-shading dans le royaume, plan/stade/ADN distincts.
+            Pet local = new Pet(pet.seed, pet.element, pet.stage, pet.plan, 0, 0);
+            local.shiny = pet.shiny; local.variant = pet.variant; local.flying = pet.flying;
+            local.scale = 0.85f + pet.stage * 0.13f;
+            pet(sub, local, theme);
             float[] aura = ELEMENT[Math.abs(pet.element) % 10];
             disc(sub, 0, 0.12f, 0, 1.55f, 1.25f, cola(aura[0], aura[1], aura[2], 0.34f), 5f, 20);
             disc(sub, 0, 0.16f, 0, 1.05f, 0.85f, cola(1f, 0.84f, 0.35f, 0.30f), 5f, 18);

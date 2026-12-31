@@ -134,7 +134,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
             view.setBloomOptions(bloom);
             View.FogOptions fog = new View.FogOptions();
             fog.enabled = true; fog.distance = 95f; fog.cutOffDistance = 190f;
-            fog.maximumOpacity = 0.55f; fog.color = new float[]{0.62f, 0.78f, 0.95f};
+            fog.maximumOpacity = 0.55f; fog.color = new float[]{0.20f, 0.10f, 0.45f};
             view.setFogOptions(fog);
             View.AmbientOcclusionOptions ao = new View.AmbientOcclusionOptions();
             ao.enabled = true; ao.radius = 0.55f; ao.intensity = 0.85f;
@@ -154,7 +154,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
                 view.setMultiSampleAntiAliasingOptions(msaa);
             } catch (Throwable ignored) { /* FXAA/bloom/AO restent actifs */ }
             Renderer.ClearOptions clear = new Renderer.ClearOptions();
-            clear.clearColor = new float[]{0.42f, 0.70f, 0.96f, 1f}; clear.clear = true;
+            clear.clearColor = new float[]{0.10f, 0.05f, 0.32f, 1f}; clear.clear = true;
             renderer.setClearOptions(clear);
 
             matOpaque = loadMaterial("materials/leaf_pbr.filamat.b64");
@@ -172,7 +172,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
             instGlow.setParameter("metallic", 0.10f);
             instGlow.setParameter("emissiveBoost", 0.55f);
 
-            Skybox skybox = new Skybox.Builder().color(0.42f, 0.70f, 0.96f, 1f).build(engine);
+            Skybox skybox = new Skybox.Builder().color(0.10f, 0.05f, 0.32f, 1f).build(engine);
             scene.setSkybox(skybox);
             IndirectLight ibl = new IndirectLight.Builder()
                     .irradiance(3, new float[]{0.55f,0.65f,0.85f, 0.25f,0.35f,0.55f, 0.10f,0.18f,0.32f,
@@ -491,7 +491,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
         engine.getLightManager().setColor(engine.getLightManager().getInstance(sunEntity),
                 night ? 0.55f : 1f, night ? 0.65f : 0.94f, night ? 1f : 0.82f);
         Renderer.ClearOptions clear = new Renderer.ClearOptions();
-        clear.clearColor = night ? new float[]{0.04f, 0.08f, 0.20f, 1f} : new float[]{0.42f, 0.70f, 0.96f, 1f};
+        clear.clearColor = night ? new float[]{0.04f, 0.08f, 0.20f, 1f} : new float[]{0.10f, 0.05f, 0.32f, 1f};
         clear.clear = true;
         renderer.setClearOptions(clear);
     }

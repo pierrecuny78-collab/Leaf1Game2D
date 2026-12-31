@@ -309,7 +309,7 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                 stepAvatar(dt);
                 stepCamera(dt);
                 if (night) GLES20.glClearColor(0.04f, 0.07f, 0.18f, 1f);
-                else GLES20.glClearColor(0.42f, 0.72f, 0.92f, 1f);
+                else GLES20.glClearColor(0.10f, 0.05f, 0.32f, 1f);
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
                 if (program == 0) { ready = false; return; }
                 int q = effectiveQuality;
@@ -356,7 +356,7 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                     GLES20.glUniform1f(uAmbient, 0.34f);
                 } else {
                     GLES20.glUniform3f(uLight, -0.45f, 0.85f, 0.35f);
-                    GLES20.glUniform3f(uFog, 0.58f, 0.78f, 0.92f);
+                    GLES20.glUniform3f(uFog, 0.22f, 0.12f, 0.48f);
                     GLES20.glUniform1f(uAmbient, 0.52f);
                 }
                 int tris = 0, draws = 0;
