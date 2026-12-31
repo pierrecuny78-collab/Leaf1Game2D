@@ -1,0 +1,75 @@
+{
+  "version": "21.0",
+  "lineages": 2000,
+  "stages": 10,
+  "forms": 20000,
+  "rig_zones": [
+    "wings_top_sides",
+    "head_top_center",
+    "mane_bands",
+    "tail_bottom_sides",
+    "breathing_center",
+    "claws_bottom"
+  ],
+  "poses": [
+    "idle",
+    "walk",
+    "run",
+    "attack_charge",
+    "guard",
+    "hurt",
+    "victory",
+    "lunge",
+    "sleep",
+    "summon"
+  ],
+  "element_fx": {
+    "feu": "flames",
+    "eau": "bubbles",
+    "nature": "leaves",
+    "terre": "dust_crystals",
+    "foudre": "lightning",
+    "glace": "crystal_bubbles",
+    "lumiere": "rays_orbs",
+    "ombre": "wisps",
+    "metal": "gears",
+    "esprit": "planets_chains_orbs"
+  },
+  "stage_intensity": [
+    0.35,
+    0.5,
+    0.65,
+    0.8,
+    0.95,
+    1.1,
+    1.25,
+    1.4,
+    1.6,
+    1.85
+  ],
+  "quality": {
+    "calm": "static",
+    "low": "6x6 mesh 5 particles 8fps",
+    "balanced": "9x9 mesh 9 particles 20fps",
+    "high_auto": "12x12 mesh 14 particles 30fps"
+  },
+  "glb_named_nodes": [
+    "wing_l",
+    "wing_r",
+    "tail",
+    "head",
+    "jaw",
+    "leg_fl",
+    "leg_fr",
+    "leg_bl",
+    "leg_br"
+  ],
+  "cinematics": [
+    "summon",
+    "evolution",
+    "capture",
+    "battle_projectile_impact",
+    "victory",
+    "hatch"
+  ]
+}

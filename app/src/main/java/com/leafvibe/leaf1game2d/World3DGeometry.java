@@ -741,7 +741,7 @@ public final class World3DGeometry {
                 else if ("pet16".equals(e.kind) || "boss16".equals(e.kind)) {
                     // 16.0 pets d'habitats, pet sauvage et boss de guilde visibles en 3D
                     Pet pp = new Pet(e.seed, e.element, Math.min(4, Math.max(0, e.level - 1)), e.rot, e.x, e.z);
-                    if ("boss16".equals(e.kind)) pp.scale = 2.3f;
+                    pp.scale = "boss16".equals(e.kind) ? 3.2f : 2.0f; // 21 pets habitats grands, pas miniatures
                     pet(b, pp, theme);
                     if ("boss16".equals(e.kind)) {
                         float by = terrainHeight(e.x, e.z, theme);

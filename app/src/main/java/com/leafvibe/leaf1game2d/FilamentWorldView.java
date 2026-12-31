@@ -39,6 +39,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Locale;
 
 /**
  * Leaf of Legend 19.0 — rendu PBR Filament aligné concepts pets (Google, Apache-2.0), sans Godot.
@@ -61,6 +64,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
     private AssetLoader gltfLoader; private ResourceLoader gltfResources;
     private final List<FilamentAsset> galleryAssets = new ArrayList<>();
     private final List<float[]> galleryPos = new ArrayList<>();
+    private final Map<Integer,float[]> nodeBaseTransforms = new HashMap<>(); // 21.0 nœuds nommés
     private UbershaderProvider gltfMaterials; private FilamentAsset demoAsset;
     public volatile boolean glbDemoLoaded = false;
     public volatile int glbGalleryLoaded = 0;
@@ -229,9 +233,9 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
                     gltfResources.loadResources(asset);
                     for (int e : asset.getEntities()) scene.addEntity(e);
                     double a = i * Math.PI * 2 / names.length + 0.18;
-                    float radius = (i % 2 == 0) ? 12.5f : 15.5f;
+                    float radius = (i % 2 == 0) ? 13.5f : 17.5f;
                     float x = (float) Math.cos(a) * radius, z = (float) Math.sin(a) * radius * 0.88f;
-                    float scale = stage == 5 ? 0.62f : 0.95f;
+                    float scale = stage == 5 ? 1.05f : 1.6f; // 21 GLB royaume grands et visibles
                     galleryAssets.add(asset);
                     galleryPos.add(new float[]{x, z, (float) (-a + Math.PI / 2), scale, i});
                     if (demoAsset == null) demoAsset = asset;
@@ -244,6 +248,9 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
             glbDemoLoaded = false; glbGalleryLoaded = 0;
         }
     }
+    /** 21.0 GLB vivants : respiration/flottement/tilt/squash racine, Animator glTF
+     *  si le modèle est riggé, sinon rotation procédurale des nœuds nommés
+     *  wing/aile, tail/queue, head/tete, leg/patte, jaw/machoire (templates 2000x10). */
     private void updateGalleryTransforms(float time) {
         if (engine == null || galleryAssets.isEmpty()) return;
         TransformManager tm = engine.getTransformManager();
@@ -251,14 +258,48 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
             FilamentAsset asset = galleryAssets.get(i); float[] pos = galleryPos.get(i);
             int root = asset.getRoot();
             if (!tm.hasComponent(root)) continue;
-            float bob = calm ? 0f : (float) Math.sin(time * 1.7f + pos[4] * 1.31f) * 0.16f;
+            float seed = pos[4] * 1.31f;
+            float bob = calm ? 0f : (float) Math.sin(time * 2.1f + seed) * 0.20f
+                    + (float) Math.max(0, Math.sin(time * 0.9f + seed * 2f)) * 0.12f;
             float y = World3DGeometry.terrainHeight(pos[0], pos[1], theme) + 0.12f + bob;
+            float breathe = calm ? 1f : 1f + (float) Math.sin(time * 2.6f + seed) * 0.035f;
             float[] m = new float[16];
             Matrix.setIdentityM(m, 0);
             Matrix.translateM(m, 0, pos[0], y, pos[1]);
-            Matrix.rotateM(m, 0, (float) Math.toDegrees(pos[2]) + (calm ? 0f : (float) Math.sin(time * 0.7f + pos[4]) * 7f), 0f, 1f, 0f);
-            Matrix.scaleM(m, 0, pos[3], pos[3], pos[3]);
+            Matrix.rotateM(m, 0, (float) Math.toDegrees(pos[2]) + (calm ? 0f : (float) Math.sin(time * 0.8f + seed) * 11f), 0f, 1f, 0f);
+            if (!calm) {
+                Matrix.rotateM(m, 0, (float) Math.sin(time * 1.7f + seed) * 4.5f, 1f, 0f, 0f); // tête/corps avant-arrière
+                Matrix.rotateM(m, 0, (float) Math.sin(time * 2.3f + seed * 1.7f) * 3.5f, 0f, 0f, 1f); // roulis ailes
+            }
+            Matrix.scaleM(m, 0, pos[3] * breathe, pos[3] * (2f - breathe), pos[3] * breathe);
             tm.setTransform(tm.getInstance(root), m);
+            try {
+                com.google.android.filament.gltfio.Animator animator = asset.getInstance().getAnimator();
+                if (animator != null && animator.getAnimationCount() > 0) {
+                    float dur = Math.max(0.1f, animator.getAnimationDuration(0));
+                    animator.applyAnimation(0, calm ? 0f : (time + seed) % dur);
+                    animator.updateBoneMatrices();
+                } else if (!calm) {
+                    for (int e : asset.getEntities()) {
+                        if (e == root || !tm.hasComponent(e)) continue;
+                        String name = asset.getName(e);
+                        if (name == null) continue;
+                        String n = name.toLowerCase(Locale.ROOT);
+                        float ang = 0f; float ax=1f, ay=0f, az=0f;
+                        if (n.contains("wing") || n.contains("aile")) { ang=(float)Math.sin(time*6f+seed)*22f; az=1f; ax=0f; }
+                        else if (n.contains("tail") || n.contains("queue")) { ang=(float)Math.sin(time*3.4f+seed)*16f; ay=1f; ax=0f; }
+                        else if (n.contains("head") || n.contains("tete") || n.contains("tête")) { ang=(float)Math.sin(time*1.9f+seed)*9f; ay=1f; ax=0f; }
+                        else if (n.contains("jaw") || n.contains("machoire") || n.contains("mâchoire")) { ang=(float)Math.max(0,Math.sin(time*2.8f+seed))*13f; }
+                        else if (n.contains("leg") || n.contains("patte")) { ang=(float)Math.sin(time*4.6f+seed+(n.contains("l")?0:Math.PI))*15f; }
+                        else continue;
+                        float[] base = nodeBaseTransforms.get(e);
+                        if (base == null) { base = new float[16]; tm.getTransform(tm.getInstance(e), base); nodeBaseTransforms.put(e, base); }
+                        float[] rot = new float[16]; Matrix.setRotateM(rot,0,ang,ax,ay,az);
+                        float[] out = new float[16]; Matrix.multiplyMM(out,0,base,0,rot,0);
+                        tm.setTransform(tm.getInstance(e), out);
+                    }
+                }
+            } catch (Throwable ignored) { /* un GLB sans rig ne casse pas la galerie */ }
         }
     }
 
