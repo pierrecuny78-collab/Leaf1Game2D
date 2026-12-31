@@ -1628,3 +1628,81 @@ TEST_CASE("30.0 donjon quotidien tour infinie passe succes collection peche fami
   REQUIRE(s["modes30"]["tower"]["best"]==0);
   REQUIRE(s["dragons"].size()>=3);
 }
+
+TEST_CASE("31.0 integration exhaustive pieges bouclier recherches runes quotidien") {
+  reset_game(); cmd("new_game",86400*200);
+  { auto rich=json::parse(export_save());
+    rich["gold"]=9000000; rich["food"]=9000000; rich["gems"]=5000; rich["player_level"]=80;
+    for(auto& d:rich["dragons"]){ d["level"]=80; d["stage"]=8; }
+    import_save(rich.dump()); }
+  int64_t t=86400*200+3600;
+  auto s=cmd("state",t)["state"];
+  REQUIRE(s["modes31"]["total"]==38);
+  REQUIRE(s["modes31"]["entries"].size()==38);
+  int def0=s["modes31"]["defense_power"].get<int>();
+  // Améliorations défense/recherche/pets : niveaux et effets réels
+  for(auto id:{"trap_bomb31","trap_spring31","trap_air31","walls31","vault31","clan_castle31",
+               "research_atk31","research_def31","research_prod31","research_loot31",
+               "rune31","gear31","skill_book31","awakening31","nursery31","breeding_den31"})
+    REQUIRE(cmd("feature31",t,{{"id",id}})["ok"]==true);
+  s=cmd("state",t+1)["state"];
+  REQUIRE(s["modes31"]["defense_power"].get<int>()>def0);
+  // Bouclier puis attaque subie bloquée, revanche disponible puis consommée
+  REQUIRE(cmd("feature31",t+2,{{"id","shield31"}})["ok"]==true);
+  REQUIRE(cmd("state",t+3)["state"]["modes31"]["shield_hours_left"].get<int>()>=12);
+  REQUIRE(cmd("feature31",t+4,{{"id","defense_test31"}})["ok"]==true);
+  s=cmd("state",t+5)["state"];
+  REQUIRE(s["modes31"]["revenge_ready"]==true);
+  REQUIRE(s["modes31"]["defense_log"].size()>=1);
+  REQUIRE(cmd("feature31",t+6,{{"id","revenge31"}})["ok"]==true);
+  REQUIRE(cmd("feature31",t+7,{{"id","revenge31"}})["ok"]==false);
+  // Troupes de clan bornées par la capacité
+  REQUIRE(cmd("feature31",t+8,{{"id","troop_train31"}})["ok"]==true);
+  REQUIRE(cmd("state",t+9)["state"]["modes31"]["clan_troops"].get<int>()>=5);
+  // Quotidien : courrier/calendrier/marchand/bonus une fois par jour
+  REQUIRE(cmd("feature31",t+10,{{"id","mail31"}})["ok"]==true);
+  REQUIRE(cmd("feature31",t+11,{{"id","mail31"}})["ok"]==false);
+  REQUIRE(cmd("feature31",t+12,{{"id","login31"}})["ok"]==true);
+  REQUIRE(cmd("feature31",t+13,{{"id","login31"}})["ok"]==false);
+  REQUIRE(cmd("state",t+14)["state"]["modes31"]["login_streak"]==1);
+  REQUIRE(cmd("feature31",t+86400,{{"id","login31"}})["ok"]==true);
+  REQUIRE(cmd("state",t+86401)["state"]["modes31"]["login_streak"]==2);
+  REQUIRE(cmd("feature31",t+20,{{"id","merchant31"}})["ok"]==true);
+  REQUIRE(cmd("feature31",t+21,{{"id","merchant31"}})["ok"]==false);
+  REQUIRE(cmd("feature31",t+22,{{"id","star_bonus31"}})["ok"]==true);
+  REQUIRE(cmd("feature31",t+23,{{"id","star_bonus31"}})["ok"]==false);
+  // Balayage : tickets consommés puis refus à zéro
+  int tickets=cmd("state",t+24)["state"]["modes31"]["sweep_tickets"].get<int>();
+  REQUIRE(tickets>=3);
+  for(int i=0;i<tickets;++i) REQUIRE(cmd("feature31",t+25+i,{{"id","sweep31"}})["ok"]==true);
+  REQUIRE(cmd("feature31",t+60,{{"id","sweep31"}})["ok"]==false);
+  // Collectes avec cooldown 4 h
+  REQUIRE(cmd("feature31",t+70,{{"id","gem_mine31"}})["ok"]==true);
+  REQUIRE(cmd("feature31",t+71,{{"id","gem_mine31"}})["ok"]==false);
+  REQUIRE(cmd("feature31",t+4*3600+72,{{"id","gem_mine31"}})["ok"]==true);
+  REQUIRE(cmd("feature31",t+80,{{"id","food_farm31"}})["ok"]==true);
+  REQUIRE(cmd("feature31",t+81,{{"id","food_farm31"}})["ok"]==false);
+  // Modes/actions répétables
+  for(auto id:{"spell31","hero_revive31","friend31","maze31","cooking31","mining31",
+               "expedition31","roguelike31","world_boss31","resource_boost31"})
+    REQUIRE(cmd("feature31",t+100,{{"id",id}})["ok"]==true);
+  REQUIRE(cmd("state",t+101)["state"]["modes31"]["friends"].get<int>()>=1);
+  REQUIRE(cmd("feature31",t+102,{{"id","inconnu31"}})["ok"]==false);
+  REQUIRE(cmd("feature31",t+103,{{"id","builder_boost31"}})["ok"]==false); // aucun chantier
+  // Sauvegarde schéma 17 additive v31 + ancienne sans v31 tolérée
+  auto exported=json::parse(export_save());
+  REQUIRE(exported["schema"]==17);
+  REQUIRE(exported.contains("v31"));
+  REQUIRE(import_save(exported.dump()));
+  s=cmd("state",t+200)["state"];
+  REQUIRE(s["modes31"]["login_streak"]==2);
+  REQUIRE(s["modes31"]["defense_power"].get<int>()>def0);
+  exported.erase("v31");
+  REQUIRE(import_save(exported.dump()));
+  s=cmd("state",t+201)["state"];
+  REQUIRE(s["modes31"]["total"]==38);
+  REQUIRE(s["dragons"].size()>=3);
+  // Champs v31 corrompus tolérés
+  exported["v31"]={{"levels","pas-un-objet"},{"shield_until","demain"}};
+  REQUIRE(import_save(exported.dump()));
+}

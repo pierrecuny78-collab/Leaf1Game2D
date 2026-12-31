@@ -603,6 +603,13 @@ struct Game {
   std::map<std::string,int> fish30_collection; int fish30_best_cm=0; int64_t fish30_casts=0;
   int quiz30_streak=0, quiz30_best_streak=0;
   int64_t companion30_care_day=-1; int companion30_cares_today=0; int64_t companion30_cares_total=0;
+  // Leaf of Legend 31.0 (schéma 17, champs additifs "v31") : intégration exhaustive.
+  std::map<std::string,int> levels31, counts31;
+  std::vector<std::string> claimed31, defense_log31, friends31;
+  int64_t shield_until31=0, boost_until31=0, login_day31=-1, mail_day31=-1;
+  int64_t gem_collect31=0, farm_collect31=0;
+  int login_streak31=0, clan_troops31=0, sweep_tickets31=3, revenge_ready31=0;
+  std::string last_attacker31;
 };
 
 Game g;
@@ -687,6 +694,14 @@ int64_t kingdom_upgrade_cost(const KingdomBuildingInfo& b,int level){
 }
 int kingdom_power(){
   int p=0; for(auto& b:kKingdomBuildings) p+=kingdom_level(b.id)*b.power;
+  // 31.0 : pièges, murs renforcés, coffre-fort, château de clan et troupes données
+  for(auto& kv:g.levels31){ const std::string& k=kv.first;
+    if(k.rfind("trap_",0)==0) p+=kv.second*18;
+    else if(k=="walls31") p+=kv.second*22;
+    else if(k=="vault31") p+=kv.second*8;
+    else if(k=="clan_castle31") p+=kv.second*20;
+    else if(k=="research_def31") p+=kv.second*15; }
+  p+=g.clan_troops31*2;
   p+=g.hero_level*8+g.hero_talent*12+g.hero_equipment*10+g.hero_rune*10+g.museum_level*5;
   for(int e=0;e<10;++e) if(g.tower_dragon[e]>=0) p+=15+g.tower_level[e]*3;
   return p;
@@ -738,6 +753,14 @@ int formation_power12(){
   }
   power+=int(elements.size())*45+int(roles.size())*60;
   for(auto& sk:kSkills12)power+=skill_level12(sk.id)*28;
+  // 31.0 : recherches attaque, runes, équipement, livres, éveil, sorts fabriqués
+  for(auto& kv:g.levels31){ const std::string& k=kv.first;
+    if(k=="research_atk31") power+=kv.second*30;
+    else if(k=="rune31") power+=kv.second*26;
+    else if(k=="gear31") power+=kv.second*24;
+    else if(k=="skill_book31") power+=kv.second*18;
+    else if(k=="awakening31") power+=kv.second*45; }
+  auto sp31=g.counts31.find("spell31"); if(sp31!=g.counts31.end()) power+=std::min(200,sp31->second*4);
   return power*(100+synergy_pct30())/100; // 30.0 : bonus de synergie réel
 }
 json strategy12_json(int64_t now){
@@ -1371,6 +1394,107 @@ json modes30_json(int64_t now){
     {"companion",companion},{"synergy",synergy},
     {"quiz_streak",g.quiz30_streak},{"quiz_best_streak",g.quiz30_best_streak},
     {"note","30.0 : donjon quotidien, tour infinie, passe de saison, succès, collection par élément, pêche au timing, familier et synergies — adversaires simulés hors ligne."}};
+}
+
+// ---- Leaf of Legend 31.0 : intégration exhaustive des manquants ----
+// Catalogue original inspiré des mécaniques de référence (Castle Clash,
+// Clash of Lords/Clans/Royale, Monster Legends, Dragon City, Pokémon,
+// Yo-kai, Bubble Gum, Orbo, Adopt Me, Idle Heroes, Summoners) : aucun
+// asset, nom ni musique copié. Chaque entrée a un effet réel (défense,
+// puissance, butin, production, progression) et une entrée UI visible.
+struct Feature31{const char* id;const char* name;const char* cat;const char* desc;
+  int gold;int food;int gems;int max_level;}; // max_level>0 : améliorable ; 0 : action répétable
+constexpr std::array<Feature31,38> kFeatures31={{
+ {"trap_bomb31","💣 Piège bombe","Défense","Explose sur les attaquants au sol : +défense du royaume.",400,0,0,20},
+ {"trap_spring31","🌀 Piège ressort","Défense","Éjecte les pets ennemis hors de ta base : +défense.",450,0,0,20},
+ {"trap_air31","🎈 Mine aérienne","Défense","Dégâts aux pets volants qui attaquent ton village.",500,0,0,20},
+ {"walls31","🧱 Murs renforcés","Défense","Segments de murs plus solides tout autour du royaume.",600,0,0,25},
+ {"vault31","🔐 Coffre-fort royal","Défense","Protège une part de ton or/nourriture lors des attaques.",700,0,0,20},
+ {"clan_castle31","🏯 Château de clan","Défense","Accueille les troupes données par ta guilde (capacité +10/niv.).",800,0,0,15},
+ {"shield31","🛡️ Bouclier royal 12 h","Défense","Aucune perte de butin pendant 12 h (cumulable 72 h).",0,0,10,0},
+ {"defense_test31","⚔️ Attaque subie simulée","Défense","Un dresseur simulé attaque ton royaume : journal + revanche.",0,30,0,0},
+ {"revenge31","🔥 Revanche","Défense","Reprends ton butin à ton dernier attaquant simulé.",0,40,0,0},
+ {"research_atk31","🔬 Recherche Attaque","Recherche","Laboratoire : +puissance de formation permanente.",900,200,0,20},
+ {"research_def31","🔬 Recherche Défense","Recherche","Laboratoire : +défense du royaume permanente.",900,200,0,20},
+ {"research_prod31","🔬 Recherche Production","Recherche","Mines et fermes produisent davantage à chaque collecte.",800,150,0,20},
+ {"research_loot31","🔬 Recherche Butin","Recherche","Revanches, labyrinthe et expéditions rapportent plus.",800,150,0,20},
+ {"rune31","🔮 Runes de pet","Pets","Graver une rune : +puissance, visible dans la formation.",0,0,3,20},
+ {"gear31","🗡️ Équipement héros +","Pets","Renforcer l'équipement du héros (forge avancée).",1200,0,0,25},
+ {"spell31","✨ Fabrique de sorts","Pets","Fabriquer un sort (soin/rage/foudre) : +puissance d'équipe.",300,120,0,0},
+ {"skill_book31","📖 Livres de compétences","Pets","Monter les compétences des pets : +puissance permanente.",600,250,0,20},
+ {"awakening31","🌟 Éveil légendaire","Pets","Éveiller la lignée : gros bonus de puissance, fragments requis.",0,0,5,10},
+ {"nursery31","🥚 Nurserie améliorée","Pets","Emplacements d'œufs et éclosions plus rentables.",1000,300,0,10},
+ {"breeding_den31","💞 Antre d'élevage +","Pets","Reproductions plus rentables, bébés plus forts.",1000,300,0,10},
+ {"troop_train31","🪖 Entraîner des troupes","Royaume","Troupes de garnison dans le château de clan : +défense.",200,150,0,0},
+ {"builder_boost31","🔨 Accélérer les chantiers","Royaume","Tous les chantiers en cours avancent de 30 minutes.",0,0,2,0},
+ {"resource_boost31","⚡ Boost de production 4 h","Royaume","Mines et fermes x2 pendant 4 h.",0,0,4,0},
+ {"gem_mine31","💎 Mine de gemmes","Royaume","Collecter les gemmes produites (toutes les 4 h).",0,0,0,0},
+ {"food_farm31","🌾 Ferme royale","Royaume","Collecter la nourriture produite (toutes les 4 h).",0,0,0,0},
+ {"hero_revive31","⛩️ Autel de résurrection","Royaume","Raviver le héros : XP joueur et or de gloire.",500,100,0,0},
+ {"mail31","📬 Courrier du royaume","Quotidien","Récompenses du jour envoyées par la guilde simulée.",0,0,0,0},
+ {"login31","📅 Calendrier de connexion","Quotidien","Récompense de connexion, série de jours bonifiée.",0,0,0,0},
+ {"merchant31","🧳 Marchand du jour","Quotidien","Offre rotative : tickets, orbes ou fragments à prix doux.",800,0,0,0},
+ {"friend31","🤝 Amis et cadeaux","Quotidien","Nouvel ami simulé + cadeau échangé.",0,50,0,0},
+ {"sweep31","🧹 Balayage de donjon","Quotidien","Ticket de balayage : butin de donjon instantané.",0,0,0,0},
+ {"star_bonus31","⭐ Bonus d'étoiles","Quotidien","Étoiles de raid du jour converties en coffre.",0,0,0,0},
+ {"maze31","🌀 Labyrinthe du trésor","Modes","Choisir un chemin, éviter les pièges, coffre au bout.",0,60,0,0},
+ {"cooking31","🍳 Cuisine royale","Modes","Recette du jour : festin qui rapporte or et XP.",0,180,0,0},
+ {"mining31","⛏️ Mine de cristal","Modes","Creuser : gemmes et fragments de races secrètes.",0,80,0,0},
+ {"expedition31","🗺️ Carte d'expédition","Modes","Nœud d'expédition suivant : butin croissant.",0,90,0,0},
+ {"roguelike31","🎲 Donjon roguelike","Modes","Étage aléatoire, choix risqué, butin ou consolation.",0,70,0,0},
+ {"world_boss31","👹 Boss mondial simulé","Modes","Frapper le boss du jour, classement de dégâts simulé.",0,100,0,0},
+}};
+const Feature31* find_feature31(const std::string& id){
+  for(auto& f:kFeatures31) if(id==f.id) return &f; return nullptr; }
+int level31(const std::string& id){ auto it=g.levels31.find(id); return it==g.levels31.end()?0:it->second; }
+int count31(const std::string& id){ auto it=g.counts31.find(id); return it==g.counts31.end()?0:it->second; }
+bool claimed31_has(const std::string& key){
+  return std::find(g.claimed31.begin(),g.claimed31.end(),key)!=g.claimed31.end(); }
+int defense_power31(){
+  int p=kingdom_power(); return p; }
+int loot_bonus31_pct(){ return level31("research_loot31")*4; }
+int prod_bonus31_pct(){ return level31("research_prod31")*6; }
+json modes31_json(int64_t now){
+  json entries=json::array();
+  for(auto& f:kFeatures31){
+    int lvl=level31(f.id), cnt=count31(f.id);
+    double scale=f.max_level>0?std::pow(1.45,lvl):1.0;
+    int64_t gold=int64_t(f.gold*scale), food=int64_t(f.food*scale);
+    int gems=f.gems+(f.max_level>0?lvl/5:0);
+    std::string status;
+    if(f.max_level>0) status=lvl>=f.max_level?"Niveau MAX":fmt::format("Niveau {}/{}",lvl,f.max_level);
+    else if(std::string(f.id)=="shield31")
+      status=g.shield_until31>now?fmt::format("Actif encore {} h",int((g.shield_until31-now+3599)/3600)):"Inactif";
+    else if(std::string(f.id)=="revenge31")
+      status=g.revenge_ready31?("Contre "+g.last_attacker31):"Aucune revanche en attente";
+    else if(std::string(f.id)=="sweep31") status=fmt::format("{} tickets",g.sweep_tickets31);
+    else if(std::string(f.id)=="gem_mine31"||std::string(f.id)=="food_farm31"){
+      int64_t last=std::string(f.id)=="gem_mine31"?g.gem_collect31:g.farm_collect31;
+      status=now-last>=4*3600?"Prêt à collecter !":fmt::format("Prêt dans {} h",int((4*3600-(now-last)+3599)/3600)); }
+    else if(std::string(f.id)=="mail31") status=g.mail_day31==now/86400?"Déjà récupéré aujourd'hui":"Courrier en attente !";
+    else if(std::string(f.id)=="login31") status=g.login_day31==now/86400?fmt::format("Série {} jours, fait aujourd'hui",g.login_streak31):"À récupérer !";
+    else status=fmt::format("Fait {} fois",cnt);
+    std::string cost;
+    if(gold) cost+=fmt::format("{}🪙 ",gold);
+    if(food) cost+=fmt::format("{}🍖 ",food);
+    if(gems) cost+=fmt::format("{}💎",gems);
+    if(cost.empty()) cost="Gratuit";
+    entries.push_back({{"id",f.id},{"name",f.name},{"cat",f.cat},{"desc",f.desc},
+      {"level",lvl},{"max_level",f.max_level},{"count",cnt},{"status",status},
+      {"cost_label",cost},{"gold",gold},{"food",food},{"gems",gems}});
+  }
+  json log=json::array();
+  for(size_t i=g.defense_log31.size()>5?g.defense_log31.size()-5:0;i<g.defense_log31.size();++i)
+    log.push_back(g.defense_log31[i]);
+  return {{"entries",entries},{"total",int(kFeatures31.size())},
+    {"defense_power",defense_power31()},
+    {"shield_hours_left",g.shield_until31>now?int((g.shield_until31-now+3599)/3600):0},
+    {"boost_hours_left",g.boost_until31>now?int((g.boost_until31-now+3599)/3600):0},
+    {"clan_troops",g.clan_troops31},{"clan_capacity",10+level31("clan_castle31")*10},
+    {"sweep_tickets",g.sweep_tickets31},{"revenge_ready",g.revenge_ready31>0},
+    {"last_attacker",g.last_attacker31},{"defense_log",log},
+    {"friends",int(g.friends31.size())},{"login_streak",g.login_streak31},
+    {"note","31.0 : pièges, bouclier/revanche, recherches, runes, courrier, calendrier, marchand, labyrinthe et plus — dresseurs simulés hors ligne, aucun asset copié."}};
 }
 
 json modes14_json(int64_t now){
@@ -2535,6 +2659,14 @@ json save_json() {
     {"quiz_streak",g.quiz30_streak},{"quiz_best_streak",g.quiz30_best_streak},
     {"companion_care_day",g.companion30_care_day},{"companion_cares_today",g.companion30_cares_today},
     {"companion_cares_total",g.companion30_cares_total}};
+  j["v31"]={{"levels",g.levels31},{"counts",g.counts31},{"claimed",g.claimed31},
+    {"defense_log",g.defense_log31},{"friends",g.friends31},
+    {"shield_until",g.shield_until31},{"boost_until",g.boost_until31},
+    {"login_day",g.login_day31},{"mail_day",g.mail_day31},
+    {"gem_collect",g.gem_collect31},{"farm_collect",g.farm_collect31},
+    {"login_streak",g.login_streak31},{"clan_troops",g.clan_troops31},
+    {"sweep_tickets",g.sweep_tickets31},{"revenge_ready",g.revenge_ready31},
+    {"last_attacker",g.last_attacker31}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -2946,6 +3078,26 @@ bool load_json(const json& j) {
       ng.companion30_cares_today=std::clamp(v.value("companion_cares_today",0),0,6);
       ng.companion30_cares_total=std::max<int64_t>(0,v.value("companion_cares_total",int64_t(0)));
     }catch(...){ /* champs 30.0 corrompus : valeurs par défaut, partie gardée */ }
+    try{ auto v=j.value("v31",json::object()); // 31.0 additif : absent = valeurs par défaut
+      ng.levels31=v.value("levels",std::map<std::string,int>{});
+      ng.counts31=v.value("counts",std::map<std::string,int>{});
+      ng.claimed31=v.value("claimed",std::vector<std::string>{});
+      ng.defense_log31=v.value("defense_log",std::vector<std::string>{});
+      ng.friends31=v.value("friends",std::vector<std::string>{});
+      ng.shield_until31=v.value("shield_until",int64_t(0));
+      ng.boost_until31=v.value("boost_until",int64_t(0));
+      ng.login_day31=v.value("login_day",int64_t(-1));
+      ng.mail_day31=v.value("mail_day",int64_t(-1));
+      ng.gem_collect31=v.value("gem_collect",int64_t(0));
+      ng.farm_collect31=v.value("farm_collect",int64_t(0));
+      ng.login_streak31=std::clamp(v.value("login_streak",0),0,100000);
+      ng.clan_troops31=std::clamp(v.value("clan_troops",0),0,100000);
+      ng.sweep_tickets31=std::clamp(v.value("sweep_tickets",3),0,100000);
+      ng.revenge_ready31=std::clamp(v.value("revenge_ready",0),0,1);
+      ng.last_attacker31=v.value("last_attacker",std::string(""));
+      for(auto& kv:ng.levels31) kv.second=std::clamp(kv.second,0,100);
+      for(auto& kv:ng.counts31) kv.second=std::clamp(kv.second,0,1000000);
+    }catch(...){ /* champs 31.0 corrompus : valeurs par défaut, partie gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -3841,7 +3993,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -6053,6 +6205,207 @@ std::string handle_command(const std::string& command_json) {
       return respond(true,fmt::format("🐾 {} {} : lien {}/200 (niveau {}, +{}% XP joueur) • soins restants aujourd'hui : {}",
         d->name,what,d->bond,companion30_bond_level(),companion30_bond_level(),
         6-g.companion30_cares_today),now).dump();
+    }
+
+    // ---- Leaf of Legend 31.0 : intégration exhaustive (feature31) ----
+    if(op=="feature31"){
+      std::string id=cmd.value("id",std::string(""));
+      const Feature31* f=find_feature31(id);
+      if(!f) return respond(false,"Fonctionnalité 31.0 inconnue",now).dump();
+      int lvl=level31(id);
+      if(f->max_level>0&&lvl>=f->max_level)
+        return respond(false,fmt::format("{} déjà au niveau maximum ({})",f->name,f->max_level),now).dump();
+      double scale=f->max_level>0?std::pow(1.45,lvl):1.0;
+      int64_t gold=int64_t(f->gold*scale), food=int64_t(f->food*scale);
+      int gems=f->gems+(f->max_level>0?lvl/5:0);
+      int64_t day=now/86400;
+      // Refus spécifiques avant paiement
+      if(id=="revenge31"&&!g.revenge_ready31)
+        return respond(false,"Aucune revanche en attente : lance une attaque subie simulée d'abord",now).dump();
+      if(id=="mail31"&&g.mail_day31==day)
+        return respond(false,"Courrier déjà récupéré aujourd'hui, reviens demain",now).dump();
+      if(id=="login31"&&g.login_day31==day)
+        return respond(false,fmt::format("Calendrier déjà récupéré aujourd'hui (série {} jours)",g.login_streak31),now).dump();
+      if(id=="sweep31"&&g.sweep_tickets31<=0)
+        return respond(false,"Plus de ticket de balayage : le marchand du jour et le courrier en donnent",now).dump();
+      if(id=="gem_mine31"&&now-g.gem_collect31<4*3600)
+        return respond(false,fmt::format("Mine de gemmes : prête dans {} h",int((4*3600-(now-g.gem_collect31)+3599)/3600)),now).dump();
+      if(id=="food_farm31"&&now-g.farm_collect31<4*3600)
+        return respond(false,fmt::format("Ferme royale : prête dans {} h",int((4*3600-(now-g.farm_collect31)+3599)/3600)),now).dump();
+      if(id=="merchant31"&&claimed31_has(fmt::format("merchant:{}",day)))
+        return respond(false,"Marchand déjà vu aujourd'hui : nouvelle offre demain",now).dump();
+      if(id=="star_bonus31"&&claimed31_has(fmt::format("stars:{}",day)))
+        return respond(false,"Bonus d'étoiles déjà récupéré aujourd'hui",now).dump();
+      if(id=="builder_boost31"&&g.construction_finish.empty())
+        return respond(false,"Aucun chantier en cours à accélérer",now).dump();
+      if(id=="troop_train31"&&g.clan_troops31>=10+level31("clan_castle31")*10)
+        return respond(false,"Château de clan plein : améliore-le pour accueillir plus de troupes",now).dump();
+      if(g.gold<gold) return respond(false,fmt::format("Il faut {} or pour {}",gold,f->name),now).dump();
+      if(g.food<food) return respond(false,fmt::format("Il faut {} nourriture pour {}",food,f->name),now).dump();
+      if(g.gems<gems) return respond(false,fmt::format("Il faut {} gemmes pour {}",gems,f->name),now).dump();
+      g.gold-=gold; g.food-=food; g.gems-=gems;
+      g.counts31[id]++; pass30_add(6,now);
+      std::string msg;
+      if(f->max_level>0){
+        g.levels31[id]=lvl+1; gain_player_xp(18+lvl*2);
+        msg=fmt::format("{} niveau {}/{} ! Défense du royaume {}, puissance de formation {}",
+          f->name,lvl+1,f->max_level,defense_power31(),formation_power12());
+        if(id=="awakening31"){ g.universal_fragments+=3;
+          msg+=fmt::format(" • +3 fragments universels (races secrètes)"); }
+        if(id=="nursery31"||id=="breeding_den31"){ g.orbs+=2; msg+=" • +2 orbes de capture"; }
+        return respond(true,msg,now).dump();
+      }
+      // Actions répétables / quotidiennes : effets réels
+      int cnt=count31(id);
+      if(id=="shield31"){
+        g.shield_until31=std::min(now+72*3600,std::max(now,g.shield_until31)+12*3600);
+        msg=fmt::format("🛡️ Bouclier royal actif encore {} h : aucune perte de butin",
+          int((g.shield_until31-now+3599)/3600));
+      } else if(id=="defense_test31"){
+        static const char* attackers[]={"Dresseuse Luna","Seigneur Brume","Capitaine Éclair",
+          "Reine des Marées","Baron Cendre","Princesse Sakura","Général Quartz","Sorcière Nocturne"};
+        std::string attacker=attackers[rng_int(8)];
+        int atk=300+g.player_level*35+rng_int(400);
+        int def=defense_power31()+formation_power12()/4;
+        bool shielded=g.shield_until31>now;
+        g.last_attacker31=attacker; g.revenge_ready31=1;
+        if(shielded){
+          msg=fmt::format("🛡️ {} a attaqué ton royaume mais ton bouclier a tout bloqué : 0 perte ! Revanche disponible",attacker);
+          g.defense_log31.push_back(fmt::format("{} bloqué par le bouclier",attacker));
+        } else if(def>=atk){
+          int64_t reward=(250+g.player_level*20)*(100+loot_bonus31_pct())/100;
+          g.gold+=reward; gain_player_xp(25);
+          msg=fmt::format("🏰 Défense victorieuse contre {} (défense {} vs attaque {}) : +{} or, revanche disponible",
+            attacker,def,atk,reward);
+          g.defense_log31.push_back(fmt::format("{} repoussé ({} vs {})",attacker,def,atk));
+        } else {
+          int protect_pct=std::min(80,level31("vault31")*4);
+          int64_t loss_gold=std::min<int64_t>(g.gold/20,400+g.player_level*15)*(100-protect_pct)/100;
+          int64_t loss_food=std::min<int64_t>(g.food/20,200+g.player_level*8)*(100-protect_pct)/100;
+          g.gold-=loss_gold; g.food-=loss_food; gain_player_xp(10);
+          msg=fmt::format("💥 {} a percé tes défenses ({} vs {}) : -{} or, -{} nourriture (coffre-fort -{}%) • revanche disponible, aucun pet perdu",
+            attacker,def,atk,loss_gold,loss_food,protect_pct);
+          g.defense_log31.push_back(fmt::format("{} a volé {} or",attacker,loss_gold));
+        }
+        if(g.defense_log31.size()>20) g.defense_log31.erase(g.defense_log31.begin());
+      } else if(id=="revenge31"){
+        int win=std::clamp(55+(formation_power12()-g.player_level*40)/18,10,97);
+        std::string target=g.last_attacker31; g.revenge_ready31=0;
+        if(rng_int(100)>=win){ int64_t consolation=120+g.player_level*10; g.gold+=consolation;
+          msg=fmt::format("🔥 Revanche contre {} repoussée ({}% annoncé) : +{} or de consolation",target,win,consolation);
+        } else {
+          int64_t loot=(600+g.player_level*45)*(100+loot_bonus31_pct())/100;
+          int64_t food_loot=(250+g.player_level*18)*(100+loot_bonus31_pct())/100;
+          g.gold+=loot; g.food+=food_loot; g.gems+=2; gain_player_xp(35); event_bump("battle",now);
+          msg=fmt::format("🔥 Revanche réussie contre {} ({}% annoncé) : +{} or, +{} nourriture, +2 gemmes !",target,win,loot,food_loot);
+        }
+      } else if(id=="troop_train31"){
+        int add=std::min(5,10+level31("clan_castle31")*10-g.clan_troops31);
+        g.clan_troops31+=add; gain_player_xp(12);
+        msg=fmt::format("🪖 +{} troupes de garnison ({}/{} dans le château de clan) : défense {}",
+          add,g.clan_troops31,10+level31("clan_castle31")*10,defense_power31());
+      } else if(id=="builder_boost31"){
+        int done=0; for(auto& kv:g.construction_finish){ kv.second-=1800; if(kv.second<=now) done++; }
+        complete_constructions(now); gain_player_xp(10);
+        msg=fmt::format("🔨 Chantiers accélérés de 30 min{} !",done?fmt::format(" • {} terminé(s)",done):std::string(""));
+      } else if(id=="resource_boost31"){
+        g.boost_until31=std::min(now+24*3600,std::max(now,g.boost_until31)+4*3600);
+        msg=fmt::format("⚡ Boost de production actif encore {} h : mines et fermes x2",
+          int((g.boost_until31-now+3599)/3600));
+      } else if(id=="gem_mine31"){
+        g.gem_collect31=now;
+        int amount=(2+g.player_level/10)*(100+prod_bonus31_pct())/100;
+        if(g.boost_until31>now) amount*=2;
+        g.gems+=amount; gain_player_xp(8);
+        msg=fmt::format("💎 Mine de gemmes : +{} gemmes{} • prochaine collecte dans 4 h",
+          amount,g.boost_until31>now?" (boost x2)":"");
+      } else if(id=="food_farm31"){
+        g.farm_collect31=now;
+        int64_t amount=(300+g.player_level*30)*(100+prod_bonus31_pct())/100;
+        if(g.boost_until31>now) amount*=2;
+        g.food+=amount; gain_player_xp(8);
+        msg=fmt::format("🌾 Ferme royale : +{} nourriture{} • prochaine collecte dans 4 h",
+          amount,g.boost_until31>now?" (boost x2)":"");
+      } else if(id=="hero_revive31"){
+        int64_t reward=200+g.player_level*15; g.gold+=reward; gain_player_xp(30);
+        msg=fmt::format("⛩️ Héros ravivé à l'autel : +{} or de gloire, XP joueur bonifiée",reward);
+      } else if(id=="mail31"){
+        g.mail_day31=day; g.sweep_tickets31+=1;
+        int64_t reward=300+g.player_level*25; g.gold+=reward; g.orbs+=2; gain_player_xp(15);
+        msg=fmt::format("📬 Courrier de la guilde : +{} or, +2 orbes, +1 ticket de balayage",reward);
+      } else if(id=="login31"){
+        g.login_streak31=(g.login_day31==day-1)?g.login_streak31+1:1;
+        g.login_day31=day;
+        int64_t reward=(250+g.login_streak31*60)*(100+std::min(50,g.login_streak31*5))/100;
+        g.gold+=reward; if(g.login_streak31%7==0) g.gems+=10;
+        gain_player_xp(15);
+        msg=fmt::format("📅 Connexion jour {} d'affilée : +{} or{}",g.login_streak31,reward,
+          g.login_streak31%7==0?", +10 gemmes (semaine complète !)":"");
+      } else if(id=="merchant31"){
+        g.claimed31.push_back(fmt::format("merchant:{}",day));
+        int offer=int(day%4);
+        if(offer==0){ g.sweep_tickets31+=3; msg="🧳 Marchand : +3 tickets de balayage"; }
+        else if(offer==1){ g.orbs+=8; msg="🧳 Marchand : +8 orbes de capture"; }
+        else if(offer==2){ g.universal_fragments+=12; msg="🧳 Marchand : +12 fragments universels (races secrètes)"; }
+        else { g.gems+=6; msg="🧳 Marchand : +6 gemmes à prix doux"; }
+        gain_player_xp(12);
+      } else if(id=="friend31"){
+        static const char* names[]={"Milo","Sakura","Raven","Pivoine","Atlas","Lune","Braise","Ondine","Kaito","Flora"};
+        std::string name=names[cnt%10];
+        if(std::find(g.friends31.begin(),g.friends31.end(),name)==g.friends31.end())
+          g.friends31.push_back(name);
+        int64_t reward=150+g.player_level*10; g.gold+=reward; gain_player_xp(12);
+        msg=fmt::format("🤝 {} est ton ami simulé ({} amis) : cadeau échangé +{} or",
+          name,int(g.friends31.size()),reward);
+      } else if(id=="sweep31"){
+        g.sweep_tickets31--;
+        int64_t loot=(450+g.player_level*35)*(100+loot_bonus31_pct())/100;
+        g.gold+=loot; g.universal_fragments+=2; gain_player_xp(20); g.dungeons_won++;
+        msg=fmt::format("🧹 Balayage de donjon : +{} or, +2 fragments • tickets restants {}",
+          loot,g.sweep_tickets31);
+      } else if(id=="star_bonus31"){
+        g.claimed31.push_back(fmt::format("stars:{}",day));
+        int stars=std::min(15,g.raid25_wins%16);
+        int64_t reward=(200+stars*80)*(100+loot_bonus31_pct())/100;
+        g.gold+=reward; g.gems+=1+stars/5; gain_player_xp(15);
+        msg=fmt::format("⭐ Bonus d'étoiles ({} victoires de raid) : +{} or, +{} gemmes",
+          g.raid25_wins,reward,1+stars/5);
+      } else if(id=="spell31"){
+        static const char* spells[]={"Soin royal","Rage de braise","Foudre céleste","Bouclier de cristal"};
+        gain_player_xp(10);
+        msg=fmt::format("✨ Sort « {} » fabriqué ({} sorts) : puissance de formation {}",
+          spells[cnt%4],cnt,formation_power12());
+      } else if(id=="maze31"||id=="expedition31"||id=="roguelike31"){
+        int win=std::clamp(60+(formation_power12()-g.player_level*35)/20,15,97);
+        g.mode_plays++;
+        if(rng_int(100)>=win){ int64_t consolation=100+g.player_level*8; g.gold+=consolation;
+          msg=fmt::format("{} repoussé ({}% annoncé) : +{} or de consolation, aucun pet perdu",
+            f->name,win,consolation);
+        } else {
+          int64_t loot=(400+cnt*25+g.player_level*30)*(100+loot_bonus31_pct())/100;
+          g.gold+=loot; if(cnt%3==0) g.gems+=2; gain_player_xp(28);
+          msg=fmt::format("{} réussi ({}% annoncé, {} fois) : +{} or{} !",
+            f->name,win,cnt,loot,cnt%3==0?", +2 gemmes":"");
+        }
+      } else if(id=="cooking31"){
+        int64_t reward=(350+g.player_level*20)*(100+prod_bonus31_pct())/100;
+        g.gold+=reward; gain_player_xp(22);
+        msg=fmt::format("🍳 Festin royal servi au village : +{} or, tout le royaume est content",reward);
+      } else if(id=="mining31"){
+        int gems_found=1+rng_int(3); g.gems+=gems_found; g.universal_fragments+=3;
+        gain_player_xp(14);
+        msg=fmt::format("⛏️ Mine de cristal : +{} gemmes, +3 fragments universels (races secrètes)",gems_found);
+      } else if(id=="world_boss31"){
+        int damage=formation_power12()/2+rng_int(500);
+        int64_t reward=(300+g.player_level*25)*(100+loot_bonus31_pct())/100;
+        g.gold+=reward; g.orbs+=3; gain_player_xp(30); event_bump("guild",now);
+        msg=fmt::format("👹 Boss mondial simulé frappé pour {} dégâts : +{} or, +3 orbes (classement simulé hors ligne)",
+          damage,reward);
+      } else {
+        gain_player_xp(10);
+        msg=fmt::format("{} fait ({} fois)",f->name,cnt);
+      }
+      return respond(true,msg,now).dump();
     }
 
     if(op=="openworld_buy_island"){

@@ -4810,7 +4810,8 @@ public class MainActivity extends Activity {
                     + m.optInt("recipes") + " recettes", 90, 4.0f), 6, y + 7, 4.0f, Color.WHITE, true);
             text(c, fit(m.optString("note"), 90, 3.0f), 6, y + 13.5f, 3.0f, 0xFF67E8F9, false);
             y += 23;
-            y = drawModes30Section(c, y); // 30.0 : nouveaux modes en tête de l'onglet Modes
+            y = drawModes31Section(c, y); // 31.0 : intégration exhaustive en tête
+            y = drawModes30Section(c, y); // 30.0 : modes précédents
             card(c, 3, y, 94, 20, 0xFF263238);
             text(c, fit("🌍 Quiz : " + m.optString("quiz_question"), 90, 3.8f),
                     6, y + 7, 3.8f, Color.WHITE, true);
@@ -5039,6 +5040,67 @@ public class MainActivity extends Activity {
                 if (i == coll.length() - 1) y += 15.5f;
             }
             return y + 5;
+        }
+
+        // ---- 31.0 Intégration exhaustive : pièges, bouclier/revanche,
+        // recherches, runes, courrier, calendrier, marchand, labyrinthe… ----
+        private float drawModes31Section(Canvas c, float y) {
+            JSONObject m31 = state.optJSONObject("modes31");
+            if (m31 == null) return y;
+            card(c, 3, y, 94, 20, 0xFF311B92);
+            text(c, fit("🧩 Nouveautés 31.0 • " + m31.optInt("total")
+                    + " fonctionnalités • 🏰 défense " + m31.optInt("defense_power")
+                    + (m31.optInt("shield_hours_left") > 0
+                        ? " • 🛡️ bouclier " + m31.optInt("shield_hours_left") + " h" : "")
+                    + (m31.optInt("boost_hours_left") > 0
+                        ? " • ⚡ boost " + m31.optInt("boost_hours_left") + " h" : ""),
+                    90, 4.1f), 6, y + 7, 4.1f, Color.WHITE, true);
+            text(c, fit("🪖 Troupes de clan " + m31.optInt("clan_troops") + "/"
+                    + m31.optInt("clan_capacity") + " • 🧹 tickets " + m31.optInt("sweep_tickets")
+                    + " • 🤝 " + m31.optInt("friends") + " amis • 📅 série "
+                    + m31.optInt("login_streak") + " jours"
+                    + (m31.optBoolean("revenge_ready")
+                        ? " • 🔥 revanche contre " + m31.optString("last_attacker") : ""),
+                    90, 3.1f), 6, y + 13.5f, 3.1f, 0xFF67E8F9, false);
+            y += 23;
+            JSONArray log = m31.optJSONArray("defense_log");
+            if (log != null && log.length() > 0) {
+                card(c, 3, y, 94, 13, 0xFF263238);
+                StringBuilder sb = new StringBuilder("📜 Journal de défense : ");
+                for (int i = 0; i < log.length(); i++) {
+                    if (i > 0) sb.append(" • ");
+                    sb.append(log.optString(i));
+                }
+                text(c, fit(sb.toString(), 90, 3.1f), 6, y + 8, 3.1f, 0xFFFFE58A, false);
+                y += 16;
+            }
+            JSONArray entries = m31.optJSONArray("entries");
+            String lastCat = "";
+            int col = 0;
+            if (entries != null) for (int i = 0; i < entries.length(); i++) {
+                JSONObject e = entries.optJSONObject(i); if (e == null) continue;
+                String cat = e.optString("cat");
+                if (!cat.equals(lastCat)) {
+                    if (col == 1) { y += 24; col = 0; }
+                    lastCat = cat;
+                    text(c, "— " + cat + " —", 3, y + 5, 3.9f, 0xFFFFD54F, true);
+                    y += 8;
+                }
+                float x = (col == 0) ? 3 : 51;
+                card(c, x, y, 46, 21, 0xFF1E1B4B);
+                text(c, fit(e.optString("name"), 42, 3.6f), x + 3, y + 6, 3.6f, Color.WHITE, true);
+                text(c, fit(e.optString("desc"), 42, 2.7f), x + 3, y + 11, 2.7f, 0xFFD8B4FE, false);
+                text(c, fit(e.optString("status"), 42, 2.9f), x + 3, y + 15.5f, 2.9f, 0xFF67E8F9, false);
+                final String fid = e.optString("id");
+                boolean maxed = e.optInt("max_level") > 0 && e.optInt("level") >= e.optInt("max_level");
+                button(c, x + 24, y + 13.5f, 19, 6.5f,
+                        maxed ? "MAX" : "▶ " + e.optString("cost_label"),
+                        maxed ? 0xFF37474F : 0xFFAD1457,
+                        () -> command("feature31", extra("id", fid), true));
+                col++;
+                if (col == 2 || i == entries.length() - 1) { y += 24; col = 0; }
+            }
+            return y + 4;
         }
 
         private float drawAttacksTab(Canvas c, float y) {
