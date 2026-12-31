@@ -430,6 +430,7 @@ public final class CreatureMesh {
             accessoryFront(headX, headY, headR, grow);
             face(headX, headY, headR, grow);
             varietyLayer(bodyX, bodyY, bodyW, bodyH, headX, headY, headR, grow);
+            detail151(bodyX, bodyY, bodyW, bodyH, headX, headY, headR, grow);
 
             if (giant || rarity >= 5 || stage == 4) {
                 star(headX - headR * 0.2f, headY + headR + 0.16f * grow,
@@ -905,6 +906,37 @@ public final class CreatureMesh {
                 else if (faceVar == 3) ellipse(hx+hr*0.92f, hy-hr*0.68f, hr*0.16f, hr*0.10f, -0.25f, col(1f,0.48f,0.58f,1f), col(1f,0.48f,0.58f,1f), PART_BODY);
                 else if (faceVar == 4) spike(hx+hr*0.62f, hy-hr*0.55f, hx+hr*0.66f, hy-hr*0.88f, 0.026f*grow, col(1f,0.99f,0.94f,1f), PART_BODY);
                 else ellipse(hx+hr*0.72f, hy-hr*0.42f, hr*0.20f, hr*0.11f, col(1f,0.55f,0.60f,0.42f), PART_BODY);
+            }
+        }
+
+
+        /** 15.1 finition jeu populaire: écailles/fourrure en arcs, joues,
+         *  sourcil expressif, collier-gemme, orteils et reflets. Borné. */
+        private void detail151(float bx,float by,float bw,float bh,float hx,float hy,float hr,float grow){
+            if (silhouette) return;
+            int rows = quality==0?2:3;
+            for(int r=0;r<rows;r++) for(int i=0;i<5;i++){
+                float px=bx-bw*0.55f+i*bw*0.27f+(r%2)*bw*0.10f;
+                float py=by+bh*(0.42f-r*0.34f);
+                ribbon(new float[][]{{px-bw*0.11f,py},{px,py-bh*0.16f},{px+bw*0.11f,py}},
+                    0.012f*grow,0.010f*grow,alpha(mix(belly,acc,0.28f),0.62f),PART_BODY);
+            }
+            // Joues, sourcil, reflet museau, petite dent supplémentaire.
+            ellipse(hx+hr*0.58f,hy-hr*0.48f,hr*0.20f,hr*0.11f,-0.2f,
+                alpha(col(1f,0.48f,0.58f,1f),0.48f),alpha(col(1f,0.48f,0.58f,1f),0.48f),PART_BODY);
+            ribbon(new float[][]{{hx+hr*0.05f,hy+hr*0.62f},{hx+hr*0.38f,hy+hr*0.72f},{hx+hr*0.72f,hy+hr*0.58f}},
+                0.020f*grow,0.014f*grow,shade(seco,0.48f),PART_BODY);
+            ellipse(hx+hr*1.05f,hy-hr*0.02f,hr*0.16f,hr*0.07f,-0.35f,
+                alpha(col(1,1,1,1),0.42f),alpha(col(1,1,1,1),0.42f),PART_BODY);
+            // Collier et gemme élémentaire au cou.
+            ribbon(new float[][]{{hx-hr*0.78f,hy-hr*0.55f},{hx-hr*0.38f,hy-hr*0.88f},{hx+hr*0.08f,hy-hr*0.72f}},
+                0.045f*grow,0.040f*grow,col(0.98f,0.76f,0.28f,1f),PART_BODY);
+            diamond(hx-hr*0.36f,hy-hr*0.96f,0.055f*grow,0.085f*grow,acc,PART_BODY);
+            ellipse(hx-hr*0.38f,hy-hr*0.92f,0.018f*grow,0.018f*grow,col(1,1,1,0.95f),PART_BODY);
+            // Touffes de fourrure/crête le long du dos.
+            for(int i=0;i<5;i++){
+                float px=bx+bw*(0.55f-i*0.27f), py=by+bh*(0.82f-Math.abs(i-2)*0.08f);
+                spike(px,py,px-bw*0.10f,py+bh*0.34f,0.035f*grow,mix(acc,prim,0.35f),PART_BODY);
             }
         }
 

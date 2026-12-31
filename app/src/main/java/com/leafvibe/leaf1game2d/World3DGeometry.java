@@ -82,7 +82,7 @@ public final class World3DGeometry {
 
     static final class Builder {
         float[] v = new float[1 << 15]; int n = 0;
-        int particleScalePct = 100; int particlesUsed = 0; int particleBudget = 100000;
+        int quality = 1; int particleScalePct = 100; int particlesUsed = 0; int particleBudget = 100000;
         final java.util.ArrayList<Integer> ranges = new java.util.ArrayList<>();
         private int rangeStart = 0; private float rangeCx = 0, rangeCz = 0;
         void mark(float cx, float cz) {
@@ -225,6 +225,9 @@ public final class World3DGeometry {
         float[] leaf=mix(col(0.12f,0.55f,0.24f),ELEMENT[theme%10],0.18f);
         cone(b,x,y+1.1f*s,z,1.25f*s,2.5f*s,9,leaf,3f);
         cone(b,x,y+2.1f*s,z,0.9f*s,2.0f*s,9,mix(leaf,col(1,1,1),0.12f),3f);
+        if(b.quality>1)sphere(b,x-0.55f*s,y+2.0f*s,z+0.25f*s,0.72f*s,0.62f*s,0.72f*s,mix(leaf,col(1,1,1),0.08f),3f,6);
+        if(b.quality>1)sphere(b,x+0.58f*s,y+2.35f*s,z-0.18f*s,0.66f*s,0.58f*s,0.66f*s,mix(leaf,ELEMENT[(theme+3)%10],0.16f),3f,6);
+        for(int i=0;i<(b.quality<2?0:2);i++){double a=seed+i*1.7;sphere(b,x+(float)Math.cos(a)*0.82f*s,y+(1.75f+(i%2)*0.55f)*s,z+(float)Math.sin(a)*0.82f*s,0.11f*s,0.11f*s,0.11f*s,col(1f,0.48f,0.30f),5f,6);}
         if(hash(seed)>0.55f)particles(b,x,y+2.2f*s,z,col(1f,0.9f,0.4f),4,1.1f*s,seed);
     }
     private static void rock(Builder b,float x,float z,float s,int theme,int seed){
@@ -232,6 +235,8 @@ public final class World3DGeometry {
         sphere(b,x,y+0.35f*s,z,1.1f*s,0.75f*s,0.85f*s,
                 mix(col(0.48f,0.52f,0.58f),ELEMENT[theme%10],0.10f),0,8);
         cone(b,x+0.55f*s,y+0.2f*s,z-0.2f*s,0.42f*s,1.25f*s,6,col(0.62f,0.68f,0.75f),0);
+        if(b.quality>1)sphere(b,x-0.35f*s,y+0.92f*s,z+0.25f*s,0.55f*s,0.18f*s,0.45f*s,col(0.28f,0.62f,0.32f),0,7);
+        if(b.quality>1)cone(b,x-0.65f*s,y+0.25f*s,z-0.35f*s,0.20f*s,0.85f*s,6,cola(ELEMENT[theme%10][0],ELEMENT[theme%10][1],ELEMENT[theme%10][2],0.88f),5f);
     }
 
     private static void building(Builder b,Entity e,int theme,boolean selected){
@@ -261,6 +266,15 @@ public final class World3DGeometry {
             cone(b,e.x+(float)Math.cos(a)*2.45f*sc,y+0.4f,e.z+(float)Math.sin(a)*2.1f*sc,
                     0.38f*sc,2.4f*ht,6,cola(accent[0],accent[1],accent[2],0.88f),5f);
         }
+        // 15.1 texture: assises de pierre, tuiles, cadres/volets, enseigne.
+        for(int i=0;i<(b.quality<2?0:3);i++)box(b,e.x,y+(0.85f+i*0.62f)*ht,e.z+1.82f*sc,4.14f*sc,0.09f,0.06f,mix(wall,col(0,0,0),0.18f),0,rot);
+        for(int i=(b.quality<2?3:-1);i<=(b.quality<2?2:1);i++)box(b,e.x+i*0.82f*sc,y+0.44f+3.28f*ht,e.z+1.55f*sc,0.62f*sc,0.10f,0.72f*sc,mix(roof,col(1,1,1),0.10f),0,rot);
+        for(int i=-1;i<=1;i+=2){ if(b.quality<2) break;
+            box(b,e.x+i*1.25f*sc-0.42f*sc,y+1.75f*ht,e.z+1.87f*sc,0.18f*sc,0.82f*ht,0.07f,accent,0,rot);
+            box(b,e.x+i*1.25f*sc+0.42f*sc,y+1.75f*ht,e.z+1.87f*sc,0.18f*sc,0.82f*ht,0.07f,accent,0,rot);
+        }
+        if(b.quality>0)box(b,e.x,y+2.35f*ht,e.z+1.88f*sc,1.25f*sc,0.42f*ht,0.08f,col(0.98f,0.76f,0.28f),5f,rot);
+        if(b.quality>0)sphere(b,e.x,y+2.35f*ht,e.z+1.95f*sc,0.20f*sc,0.20f*sc,0.08f,accent,5f,8);
         if(selected)disc(b,e.x,y+0.10f,e.z,3.5f*sc,3.0f*sc,cola(1f,0.85f,0.2f,0.34f),5f,24);
     }
     private static void tower(Builder b,Entity e,int theme,boolean selected){
@@ -377,6 +391,15 @@ public final class World3DGeometry {
             cone(b,pet.x+(0.55f-i*0.42f)*s,y+0.68f*s,pet.z,0.18f*s,(0.42f+pet.stage*0.08f)*s,5,
                     pet.stage>=4?col(1f,0.84f,0.3f):dark,1f);
         if(pet.stage>=2)disc(b,pet.x,y-0.62f*s,pet.z,1.35f*s,1.05f*s,cola(body[0],body[1],body[2],0.30f),5f,20);
+        // 15.1 visage/collier/écailles lisibles même en petit.
+        for(int side=-1;side<=1;side+=2){
+            sphere(b,pet.x+1.48f*s,y+0.66f*s,pet.z+side*0.38f*s,0.035f*s,0.045f*s,0.035f*s,col(1,1,1),5f,6);
+            if(b.quality>0)sphere(b,pet.x+1.28f*s,y+0.30f*s,pet.z+side*0.52f*s,0.16f*s,0.10f*s,0.10f*s,cola(1f,0.50f,0.60f,0.72f),1f,7);
+            if(b.quality>0)cone(b,pet.x+0.72f*s,y+0.72f*s,pet.z+side*0.48f*s,0.10f*s,0.42f*s,6,belly,1f);
+        }
+        disc(b,pet.x+0.72f*s,y+0.02f*s,pet.z,0.18f*s,0.52f*s,col(0.98f,0.76f,0.28f),1f,12);
+        if(b.quality>0)sphere(b,pet.x+0.78f*s,y-0.42f*s,pet.z,0.16f*s,0.20f*s,0.16f*s,cola(body[0],body[1],body[2],0.95f),5f,8);
+        for(int i=0;i<(b.quality==0?1:4);i++)sphere(b,pet.x+(0.35f-i*0.28f)*s,y+(0.62f-Math.abs(i-1.5f)*0.08f)*s,pet.z,0.16f*s,0.10f*s,0.30f*s,mix(body,col(1,1,1),0.22f),1f,7);
         particles(b,pet.x,y+0.5f*s,pet.z,body,pet.shiny?14:6+pet.stage*2,1.35f*s,pet.seed);
     }
 
@@ -489,7 +512,7 @@ public final class World3DGeometry {
 
     private static Builder newBuilder(int quality) {
         Builder b = new Builder();
-        int q = Math.max(0, Math.min(2, quality));
+        int q = Math.max(0, Math.min(2, quality)); b.quality=q;
         b.particleScalePct = q == 0 ? 35 : q == 1 ? 70 : 100;
         b.particleBudget = PARTICLE_BUDGET[q];
         return b;
@@ -549,8 +572,8 @@ public final class World3DGeometry {
             float h11=terrainHeight(x1,z1,theme), h01=terrainHeight(x0,z1,theme);
             float avg=(h00+h10+h11+h01)/4f;
             if (Math.hypot((x0+x1)/2,(z0+z1)/2) > islandRadius(iRing)) continue;
-            float[] c = avg < -0.55f ? col(0.76f,0.66f,0.42f)
-                    : mix(col(0.24f,0.68f,0.30f), ELEMENT[theme%10], 0.16f+0.10f*hash(i*73+j*131+theme));
+            float[] c = avg < -1.02f ? col(0.84f,0.72f,0.46f)
+                    : mix(col(0.22f,0.66f,0.28f), ELEMENT[theme%10], 0.10f+0.16f*hash(i*73+j*131+theme));
             if (avg > 1.25f) c = mix(c, col(0.62f,0.58f,0.50f), 0.45f);
             b.quad(p(x0,h00,z0),p(x1,h10,z0),p(x1,h11,z1),p(x0,h01,z1),c,0);
         }
@@ -571,6 +594,14 @@ public final class World3DGeometry {
             disc(b,x,terrainHeight(x,z,theme)+0.07f,z,1.15f,0.82f,col(0.78f,0.72f,0.60f),0,10);
             float z2=-22+44*t, x2=(float)Math.cos(t*5.5)*5f;
             disc(b,x2,terrainHeight(x2,z2,theme)+0.07f,z2,0.95f,1.1f,col(0.72f,0.68f,0.58f),0,10);
+        }
+        // 15.1 fleurs, touffes et pierres de chemin bornées par qualité.
+        int flora=q==0?0:q==1?12:8;
+        for(int i=0;i<flora;i++){
+            float a=hash(i*41+theme)*6.283f,r=7f+hash(i*67+theme)*27f;
+            float x=(float)Math.cos(a)*r,z=(float)Math.sin(a)*r*0.92f,y=terrainHeight(x,z,theme);
+            if(i%3==0)sphere(b,x,y+0.22f,z,0.16f,0.16f,0.16f,ELEMENT[(theme+i)%10],5f,6);
+            else cone(b,x,y,z,0.28f,0.62f,5,col(0.20f,0.66f,0.28f),3f);
         }
         // Murs/portes du cœur + districts du grand royaume.
         for (int i = 0; i < 18; i++) {

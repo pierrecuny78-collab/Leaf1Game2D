@@ -12,7 +12,7 @@ import java.util.List;
 import javax.imageio.ImageIO;
 
 /**
- * Aperçu 3D LeafDragons 15.0 : rastérise hors ligne la VRAIE géométrie
+ * Aperçu 3D Leaf of Legend 15.1 : rastérise hors ligne la VRAIE géométrie
  * World3DGeometry (terrain, bâtiments par palier, pets volumiques).
  */
 public final class World3DPreview {
@@ -118,7 +118,7 @@ public final class World3DPreview {
         g.fillRoundRect(24, 20, 1050, 92, 18, 18);
         g.setColor(Color.WHITE);
         g.setFont(new Font("SansSerif", Font.BOLD, 34));
-        g.drawString("Leaf of Legend 15.0 — monde ouvert 3D", 44, 62);
+        g.drawString("Leaf of Legend 15.1 — monde ouvert 3D", 44, 62);
         g.setFont(new Font("SansSerif", Font.PLAIN, 20));
         g.setColor(new Color(255, 229, 138));
         g.drawString("Îles achetées sur place • pets sauvages • forge • cartes • fluidité VBO/LOD", 44, 92);

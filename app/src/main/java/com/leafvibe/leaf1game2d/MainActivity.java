@@ -27,6 +27,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
@@ -58,7 +59,14 @@ import java.util.Locale;
  * LeafStudio2D (studio module) is untouched by this game.
  */
 public class MainActivity extends Activity {
-    static { System.loadLibrary("leafengine"); }
+    private static final boolean NATIVE_READY;
+    private static final String NATIVE_ERROR;
+    static {
+        boolean ok = false; String err = "";
+        try { System.loadLibrary("leafengine"); ok = true; }
+        catch (Throwable t) { err = String.valueOf(t); }
+        NATIVE_READY = ok; NATIVE_ERROR = err;
+    }
     private native String nativeDragonsCommand(String commandJson);
     // Legacy native entry points kept for compatibility with older tools.
     private native void nativeMove(int dx, int dy);
@@ -95,13 +103,13 @@ public class MainActivity extends Activity {
     private final Deque<Integer> navForward = new ArrayDeque<>();
     private int lastScreen = SCR_MENU;
     private boolean suppressHistory = false;
-    private float scroll = scrollFor(screen);
     private final Map<Integer, Float> scrollByScreen = new HashMap<>();
+    private float scroll = 0f; // 15.1: jamais scrollFor() avant scrollByScreen (crash 15.0)
     private int attackScope = 0;
     private boolean breedShowResults = true, breedShowCatalog = false;
     private int eggsTab15 = 0; // 0 Œufs 1 Index 2 Élevage
-    private float scrollFor(int scr) { Float v = scrollByScreen.get(scr); return v == null ? 0f : v; }
-    private void saveScroll() { scrollByScreen.put(screen, scroll); }
+    private float scrollFor(int scr) { if (scrollByScreen == null) return 0f; Float v = scrollByScreen.get(scr); return v == null ? 0f : v; }
+    private void saveScroll() { if (scrollByScreen != null) scrollByScreen.put(screen, scroll); }
     private int selectedDragon = -1;
     private int breedA = -1, breedB = -1;
     private int shopElement = 0;
@@ -141,6 +149,10 @@ public class MainActivity extends Activity {
     private boolean favOnly = false;
     private String toastMsg = "";
     private long toastUntil = 0;
+    private long rewardBurstUntil = 0;
+    private boolean safeStartup = false;
+    private String startupError = "";
+    private FrameLayout rootLayout;
     private SharedPreferences prefs;
     private int profileSlot = 1;
     private GameView view;
@@ -164,7 +176,7 @@ public class MainActivity extends Activity {
     private float textScale() { return prefs.getFloat("text_scale", 1f); }
     private int loadingMode() { return prefs.getInt("loading_mode", 1); } // 0 rapide, 1 normal, 2 réduit
     private int glQuality() { return calmMode() ? 0 : prefs.getInt("gl_quality", 3); } // 0 Calme 1 Équilibré 2 Élevé 3 Auto LOD FPS
-    private boolean glEnabled() { return prefs.getBoolean("gl_enabled", true); }
+    private boolean glEnabled() { return !safeStartup && prefs != null && prefs.getBoolean("gl_enabled", true); }
     private void showTransition(String title, String subtitle, String icon, Runnable after) {
         int mode = loadingMode();
         if (mode == 2 || calmMode()) { if (after != null) after.run(); if (view != null) view.invalidate(); return; }
@@ -181,42 +193,84 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         installCrashJournal();
-        prefs = getSharedPreferences("leafdragons", MODE_PRIVATE);
-        profileSlot = prefs.getInt("profile_slot", 1);
-        try { tones = new ToneGenerator(AudioManager.STREAM_MUSIC, 55); } catch (Exception ignored) {}
-        loadProfile();
-        view = new GameView(this);
-        FrameLayout root = new FrameLayout(this);
-        // 9.0 couches strictes : OpenGL DERRIÈRE (fond seulement), Canvas devant
-        // (île, structures, créatures, effets, UI). Jamais d'overlay GL sur l'UI.
         try {
-            glView = new LeafGLView(this);
-            root.addView(glView, new FrameLayout.LayoutParams(-1, -1));
-        } catch (Throwable ignored) { glView = null; } // repli Canvas si OpenGL indisponible
-        try {
-            world3DView = new World3DView(this);
-            world3DView.setVisibility(View.GONE);
-            root.addView(world3DView, new FrameLayout.LayoutParams(-1, -1));
-        } catch (Throwable ignored) { world3DView = null; }
-        root.addView(view, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(root);
-        handler.postDelayed(new Runnable() {
-            @Override public void run() {
+            prefs = getSharedPreferences("leafdragons", MODE_PRIVATE);
+            safeStartup = prefs.getBoolean("startup_incomplete", false) || !NATIVE_READY;
+            prefs.edit().putBoolean("startup_incomplete", true).commit();
+            profileSlot = prefs.getInt("profile_slot", 1);
+            try { tones = new ToneGenerator(AudioManager.STREAM_MUSIC, 55); } catch (Throwable ignored) {}
+            if (!NATIVE_READY) throw new IllegalStateException("Moteur natif indisponible: " + NATIVE_ERROR);
+            loadProfile();
+            if (state == null) throw new IllegalStateException("État du jeu vide après chargement");
+            view = new GameView(this);
+            rootLayout = new FrameLayout(this);
+            rootLayout.addView(view, new FrameLayout.LayoutParams(-1, -1));
+            setContentView(rootLayout); // Canvas d'abord: premier écran garanti sans GL
+            if (safeStartup) {
+                toastMsg = "Mode sûr: OpenGL désactivé après un démarrage interrompu";
+                toastUntil = System.currentTimeMillis() + 5000;
+            }
+            handler.postDelayed(() -> {
+                if (prefs != null) prefs.edit().putBoolean("startup_incomplete", false).apply();
+                if (!safeStartup && glEnabled()) attachGLViews();
                 if (view != null) view.invalidate();
-                // 13.0 fluidité : pas de redraw Canvas complet au repos.
-                boolean animated = screen == SCR_WORLD3D || screen == SCR_EXPLORE
-                        || screen == SCR_MENU || screen == SCR_KINGDOM || screen == SCR_BATTLE
-                        || System.currentTimeMillis() < toastUntil
-                        || System.currentTimeMillis() < transitionUntil;
-                handler.postDelayed(this, calmMode() ? 1000 : animated ? 120 : 600);
+            }, 650);
+            handler.postDelayed(new Runnable() {
+                @Override public void run() {
+                    if (view != null) view.invalidate();
+                    boolean animated = screen == SCR_WORLD3D || screen == SCR_EXPLORE
+                            || screen == SCR_MENU || screen == SCR_KINGDOM || screen == SCR_BATTLE
+                            || System.currentTimeMillis() < toastUntil
+                            || System.currentTimeMillis() < rewardBurstUntil
+                            || System.currentTimeMillis() < transitionUntil;
+                    handler.postDelayed(this, calmMode() ? 1000 : animated ? 120 : 600);
+                }
+            }, 120);
+            handler.postDelayed(new Runnable() {
+                @Override public void run() {
+                    try { command("tick", null, false); } catch (Throwable t) { journal(t); }
+                    handler.postDelayed(this, 30000);
+                }
+            }, 30000);
+        } catch (Throwable t) {
+            journal(t);
+            startupError = String.valueOf(t);
+            showStartupError(t);
+        }
+    }
+    private void attachGLViews() {
+        if (rootLayout == null || view == null) return;
+        try {
+            if (glView == null) {
+                glView = new LeafGLView(this);
+                rootLayout.addView(glView, 0, new FrameLayout.LayoutParams(-1, -1));
             }
-        }, 120);
-        handler.postDelayed(new Runnable() {
-            @Override public void run() {
-                command("tick", null, false);
-                handler.postDelayed(this, 30000);
+        } catch (Throwable t) { journal(t); glView = null; safeStartup = true; }
+        try {
+            if (world3DView == null) {
+                world3DView = new World3DView(this);
+                world3DView.setVisibility(View.GONE);
+                rootLayout.addView(world3DView, 0, new FrameLayout.LayoutParams(-1, -1));
             }
-        }, 30000);
+        } catch (Throwable t) { journal(t); world3DView = null; safeStartup = true; }
+    }
+    private void journal(Throwable error) {
+        try {
+            File f = new File(getFilesDir(), "leafdragons_crash.txt");
+            try (FileWriter w = new FileWriter(f, true)) {
+                w.write(new java.util.Date() + " " + error + "\n");
+                for (StackTraceElement e : error.getStackTrace()) w.write("  " + e + "\n");
+            }
+        } catch (Throwable ignored) {}
+    }
+    private void showStartupError(Throwable t) {
+        try {
+            TextView tv = new TextView(this);
+            tv.setText("Leaf of Legend — démarrage protégé\n\nLe jeu ne s'est pas fermé: une erreur a été isolée et ta sauvegarde n'a pas été effacée.\n\n" + t + "\n\nFerme puis rouvre l'application: le prochain lancement utilisera le mode sûr Canvas sans OpenGL. Envoie une capture de cet écran si cela recommence.");
+            tv.setTextColor(0xFFFFFFFF); tv.setBackgroundColor(0xFF10251C);
+            tv.setTextSize(20); tv.setPadding(48, 48, 48, 48);
+            setContentView(tv);
+        } catch (Throwable ignored) {}
     }
 
     private void installCrashJournal() {
@@ -273,6 +327,7 @@ public class MainActivity extends Activity {
     }
 
     private JSONObject commandRaw(String op, JSONObject extra) {
+        if (!NATIVE_READY) { toastMsg = "Moteur natif indisponible"; toastUntil = System.currentTimeMillis() + 4000; return new JSONObject(); }
         try {
             JSONObject cmd = extra == null ? new JSONObject() : extra;
             cmd.put("op", op);
@@ -297,8 +352,9 @@ public class MainActivity extends Activity {
             }
             persist();
             return r;
-        } catch (Exception e) {
-            toastMsg = "Erreur : " + e.getMessage();
+        } catch (Throwable e) {
+            journal(e);
+            toastMsg = "Erreur isolée : " + e.getMessage();
             toastUntil = System.currentTimeMillis() + 3500;
             return new JSONObject();
         }
@@ -324,7 +380,7 @@ public class MainActivity extends Activity {
             toastUntil = System.currentTimeMillis() + 3800;
             boolean ok = r.optBoolean("ok", false);
             beep(ok ? ToneGenerator.TONE_PROP_ACK : ToneGenerator.TONE_PROP_NACK);
-            if (ok) vibrate(25);
+            if (ok) { vibrate(25); rewardBurstUntil = System.currentTimeMillis() + 1400; }
         }
         if (view != null) view.invalidate();
     }
@@ -969,17 +1025,26 @@ public class MainActivity extends Activity {
             paint.setStyle(Paint.Style.FILL);
         }
         private void card(Canvas c, float x, float y, float w, float h, int color) {
-            paint.setColor(color);
-            c.drawRoundRect(new RectF(x * u(), y * u(), (x + w) * u(), (y + h) * u()),
-                    3 * u(), 3 * u(), paint);
+            RectF r = new RectF(x * u(), y * u(), (x + w) * u(), (y + h) * u());
+            paint.setShader(null); paint.setColor(0x55000000);
+            c.drawRoundRect(new RectF(r.left, r.top + 0.45f * u(), r.right, r.bottom + 0.45f * u()), 3 * u(), 3 * u(), paint);
+            int light = shiftHue(color, 0, 0.92f, 1.22f), dark = shiftHue(color, 0, 1.05f, 0.72f);
+            paint.setShader(new LinearGradient(0, r.top, 0, r.bottom, light, dark, Shader.TileMode.CLAMP));
+            c.drawRoundRect(r, 3 * u(), 3 * u(), paint);
+            paint.setShader(null);
+            paint.setColor(0x38FFFFFF);
+            c.drawRoundRect(new RectF(r.left + 0.7f*u(), r.top + 0.45f*u(), r.right - 0.7f*u(), r.top + Math.min(h*0.38f,2.2f)*u()), 2.2f*u(), 2.2f*u(), paint);
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1f, 0.16f*u()));
+            paint.setColor(0x66FFFFFF); c.drawRoundRect(r, 3*u(), 3*u(), paint);
+            paint.setStyle(Paint.Style.FILL);
         }
         private void button(Canvas c, float x, float y, float w, float h, String label, int color, Runnable action) {
             card(c, x, y, w, h, color);
-            paint.setColor(0x55000000);
-            c.drawRoundRect(new RectF(x * u(), (y + h - 1.2f) * u(), (x + w) * u(), (y + h) * u()),
-                    3 * u(), 3 * u(), paint);
+            paint.setColor(0x33000000);
+            c.drawRoundRect(new RectF(x * u(), (y + h - 1.1f) * u(), (x + w) * u(), (y + h) * u()), 3 * u(), 3 * u(), paint);
             float size = Math.min(3.7f, h * 0.42f);
             if (label.length() > 0) size = Math.min(size, w / (label.length() * 0.58f));
+            textCenter(c, label, x + w / 2f, y + h / 2f + size * 0.36f + 0.12f, size, 0x88000000, true);
             textCenter(c, label, x + w / 2f, y + h / 2f + size * 0.36f, size, Color.WHITE, true);
             buttons.add(new Btn(ox() + x * u(), (y - buttonScrollOffset) * u(), w * u(), h * u(), label, color, action));
         }
@@ -2411,7 +2476,7 @@ public class MainActivity extends Activity {
             touch(right - 24, 43, 21, 13, () -> goScreen(SCR_BREED, "Nurserie", "Œufs, généalogie et reproduction…", "🥚"));
             // Titre + profil/ressources
             textCenter(c, "🏰 Leaf of Legend", 50, 10.5f, 7.5f, Color.WHITE, true);
-            textCenter(c, "15.0 • Tour Menu, Royaume 3D, Œufs (Index), Combat",
+            textCenter(c, "15.1 • Tour Menu, Royaume 3D, Œufs (Index), Combat",
                     50, 16, 3.4f, 0xFFFFE58A, true);
             card(c, left + 3, 19, 34, 12, 0xE6123B2A);
             text(c, "👤 " + state.optString("profile", "Royaume") + "  Niv." + state.optInt("player_level"),
@@ -3155,6 +3220,21 @@ public class MainActivity extends Activity {
         }
 
         @Override protected void onDraw(Canvas c) {
+            try { onDrawInternal(c); }
+            catch (Throwable t) {
+                journal(t); safeStartup = true; glActiveThisFrame = false;
+                try {
+                    c.drawColor(0xFF10251C);
+                    paint.setShader(null); paint.setColor(Color.WHITE); paint.setTextSize(4.2f*u());
+                    c.drawText("Leaf of Legend — mode sûr", 6*u(), 12*u(), paint);
+                    paint.setTextSize(3.2f*u());
+                    c.drawText("Erreur d'affichage isolée, sauvegarde conservée.", 6*u(), 19*u(), paint);
+                    c.drawText(String.valueOf(t), 6*u(), 25*u(), paint);
+                    c.drawText("Ferme puis rouvre: Canvas sans OpenGL au prochain lancement.", 6*u(), 31*u(), paint);
+                } catch (Throwable ignored) {}
+            }
+        }
+        private void onDrawInternal(Canvas c) {
             super.onDraw(c);
             buttons.clear();
             glSprites.clear();
@@ -3276,7 +3356,7 @@ public class MainActivity extends Activity {
             float maxScroll = Math.max(0, contentHeight - (bottom - top) + 4);
             if (scroll > maxScroll) scroll = maxScroll;
             if (scroll < 0) scroll = scrollFor(screen);
-            // 15.0 monde ouvert 3D : plus d'overlay 2D
+            drawRewardBurst(c);
             drawNav(c); // 9.0 : plus de HUD superposé sur la scène
             if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
                 card(c, 4, bottom - 11, 92, 9, 0xEE263238);
@@ -3300,6 +3380,23 @@ public class MainActivity extends Activity {
                 }
             }
             return null;
+        }
+        private void drawRewardBurst(Canvas c) {
+            long remain = rewardBurstUntil - System.currentTimeMillis();
+            if (remain <= 0 || calmMode()) return;
+            float p = 1f - remain / 1400f;
+            for (int i = 0; i < 28; i++) {
+                double a = i * 2.399963;
+                float r = 4f + p * 30f;
+                float x = 50f + (float)Math.cos(a) * r;
+                float y = 34f + (float)Math.sin(a) * r * 0.55f - p * 7f;
+                paint.setShader(null);
+                paint.setColor(i % 3 == 0 ? 0xFFFFD54F : i % 3 == 1 ? 0xFF69F0AE : 0xFF40C4FF);
+                paint.setAlpha((int)(255 * (1f - p)));
+                c.drawCircle(x*u(), y*u(), (0.55f + (i%4)*0.16f)*u(), paint);
+            }
+            paint.setAlpha(255);
+            textCenter(c, "✨ Récompense ✨", 50, 30 - p*5f, 4.6f, 0xFFFFE58A, true);
         }
         private void drawWorld3DHUD(Canvas c) {
             float hU = viewH(), left = -ox() / u(), right = left + getWidth() / u();
@@ -3910,7 +4007,7 @@ public class MainActivity extends Activity {
                 drawDragonEx(c, 20+i*20, 24+bob+(i%2)*5, 11, sp, d==null?2:d.optInt("stage"), i%2==1, d);
             }
             textCenter(c, "🏰 Leaf of Legend", 50, 12, 7, Color.WHITE, true);
-            textCenter(c, "15.0 • Menu tour, Royaume 3D, Œufs (Index), Combat", 50, 18, 3.8f, 0xFFFFE58A, true);
+            textCenter(c, "15.1 • Menu tour, Royaume 3D, Œufs (Index), Combat", 50, 18, 3.8f, 0xFFFFE58A, true);
             float p = Math.min(1f, (System.currentTimeMillis()-loadingStart)/(loadingMode() == 2 ? 250f : loadingMode() == 0 ? 900f : 1800f));
             bar(c, 24, hUnits-10, 52, 3.2f, p, 0xFFFFD166);
             String[] tips={"Astuce : touche les bulles d'or sur les habitats.",
@@ -5988,7 +6085,7 @@ public class MainActivity extends Activity {
             text(c, "🗺️ Aventure méthodique — grille de chapitres", 3, y + 5, 5.2f, Color.WHITE, true);
             y += 9;
             if (adv == null) { text(c, "Aventure en chargement…", 3, y + 6, 4, Color.WHITE, false); return y + 12; }
-            text(c, "⭐ " + adv.optInt("total_stars") + " étoiles 15.0 • chapitre " + adv.optInt("chapter")
+            text(c, "⭐ " + adv.optInt("total_stars") + " étoiles 15.1 • chapitre " + adv.optInt("chapter")
                     + " • nœud " + adv.optInt("node") + "/12 • quasi infini, sans long balayage",
                     3, y + 5, 3.9f, 0xFFFFE58A, true);
             y += 9;
@@ -8355,7 +8452,7 @@ public class MainActivity extends Activity {
                 }
             }
             y += 4;
-            textCenter(c, "Leaf of Legend 15.0.0 — Menu, Royaume, Œufs (Index), Combat, monde ouvert 3D, aucun achat réel, aucune pub.",
+            textCenter(c, "Leaf of Legend 15.1.0 — Menu, Royaume, Œufs (Index), Combat, monde ouvert 3D, aucun achat réel, aucune pub.",
                     50, y + 4, 3.4f, 0xFF81C784, false);
             return y + 9;
         }

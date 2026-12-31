@@ -1,6 +1,18 @@
-# Leaf of Legend 15.0.0 (anciennement LeafDragons) — navigation restructurée, monde ouvert 3D (C++ natif, sans Godot)
+# Leaf of Legend 15.1.0 (anciennement LeafDragons) — navigation restructurée, monde ouvert 3D (C++ natif, sans Godot)
 
-## Nouveautés 15.0.0 (versionCode 150, sauvegarde schéma 16, migration sans perte)
+## Nouveautés 15.1.0 (versionCode 151, sauvegarde schéma 16, migration sans perte)
+- **Crash d'ouverture 15.0 corrigé** : cause exacte prouvée dans le code,
+  `scroll = scrollFor(screen)` était initialisé avant `scrollByScreen`,
+  donc NullPointerException pendant la construction de l'Activity, avant
+  `onCreate`. Ordre corrigé, accès null-safe, Canvas affiché avant OpenGL,
+  GL différé, marqueur de démarrage incomplet -> mode sûr Canvas au
+  lancement suivant, erreurs de démarrage/dessin isolées avec écran lisible
+  et journal, sauvegarde jamais effacée par le mode sûr.
+- **Graphisme/gameplay 15.1** : cartes/boutons en relief dégradé, éclat de
+  récompense, créatures écailles/fourrure/joues/sourcil/collier-gemme,
+  bâtiments assises/tuiles/volets/enseigne, arbres fruitiers, rochers
+  mousse/cristal, fleurs/herbes, terrain plus vert, pets 3D collier/écailles.
+  Détails bornés par qualité pour tenir les budgets triangles.
 - **Navigation du bas exactement 4 boutons** : Menu, Royaume, Œufs (Index),
   Combat. L'Index vit avec les Œufs et l'Élevage (onglets), retiré de
   l'inventaire ; l'inventaire (pets, équipes, trade façon Adopt Me) reste
@@ -37,7 +49,7 @@
   quotidienne, ligues/divisions/bonus, ouverture de coffre quantités.
 - **Schéma 16** : champs v15 persistants, migration depuis schéma 15 sans
   perte, champs corrompus tolérés. Installation par-dessus, sans désinstaller.
-- **Preuves** : tests C++ dont cas 15.0, `tools/verify_layout_15.py`,
+- **Preuves** : tests C++ dont cas 15.0, `tools/verify_layout_151.py`,
   porte Debug/Release 0 classe manquante, LeafStudio2D intact. Ouverture,
   fluidité et rendu restent à valider sur le Samsung de Pierre.
 
