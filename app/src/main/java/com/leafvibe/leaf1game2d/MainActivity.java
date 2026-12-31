@@ -91,7 +91,8 @@ public class MainActivity extends Activity {
             SCR_SHOP = 14, SCR_CUSTOMIZE = 15, SCR_THEMED = 16, SCR_TOWERS = 17,
             SCR_STRUCTURES = 18, SCR_TRADE = 19, SCR_EVO_INDEX = 20, SCR_AGES = 21,
             SCR_INVENTORY = 22, SCR_EGGS = 23, SCR_TEAM = 24, SCR_MENU = 25, SCR_GUILD = 26,
-            SCR_WORLD3D = 27, SCR_STRATEGY = 28, SCR_KINGDOM16 = 29, SCR_PET_DETAIL = 30; // 21 fiche pet plein écran
+            SCR_WORLD3D = 27, SCR_STRATEGY = 28, SCR_KINGDOM16 = 29, SCR_PET_DETAIL = 30,
+            SCR_RAID25 = 31, SCR_RAID_BATTLE25 = 32; // 25 raid cartes royaume ennemi
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -165,6 +166,13 @@ public class MainActivity extends Activity {
     private GameView view;
     private LeafGLView glView;
     private World3DRenderer world3DView;
+    private Raid3DView raid3DView;
+    private Raid25.Battle raidBattle;
+    private Raid25.Assets raidAssets;
+    private Raid25.Audio raidAudio;
+    private JSONObject raidSelectedTarget;
+    private String raidScope = "world";
+    private boolean raidResultShown = false;
     private boolean filamentFailed = false;
     private int world3dIsland = -999;
     private boolean world3dMoveMode = false;
@@ -220,6 +228,8 @@ public class MainActivity extends Activity {
             rootLayout = new FrameLayout(this);
             rootLayout.addView(view, new FrameLayout.LayoutParams(-1, -1));
             setContentView(rootLayout); // Canvas d'abord: premier écran garanti sans GL
+            try { raidAssets = new Raid25.Assets(this); } catch (Throwable ignored) {}
+            try { raidAudio = new Raid25.Audio(this); raidAudio.setEnabled(soundOn()); } catch (Throwable ignored) {}
             if (safeStartup) {
                 toastMsg = "Mode sûr: OpenGL désactivé après un démarrage interrompu";
                 toastUntil = System.currentTimeMillis() + 5000;
@@ -255,6 +265,13 @@ public class MainActivity extends Activity {
     }
     private void attachGLViews() {
         if (rootLayout == null || view == null) return;
+        try {
+            if (raid3DView == null) {
+                raid3DView = new Raid3DView(this);
+                raid3DView.setVisibility(View.GONE);
+                rootLayout.addView(raid3DView, 0, new FrameLayout.LayoutParams(-1, -1));
+            }
+        } catch (Throwable t) { journal(t); raid3DView = null; }
         try {
             if (glView == null) {
                 glView = new LeafGLView(this);
@@ -297,6 +314,49 @@ public class MainActivity extends Activity {
             } catch (Throwable t2) { journal(t2); world3DView = null; safeStartup = true; }
         }
     }
+
+    private void startRaid25(JSONObject target, String scope) {
+        if (target == null) return;
+        raidSelectedTarget = target;
+        raidScope = scope == null ? "world" : scope;
+        raidResultShown = false;
+        raidBattle = new Raid25.Battle(state, target, raidScope, new Raid25.Listener() {
+            @Override public void onRaidFinished(Raid25.Battle battle) {
+                handler.post(() -> {
+                    if (raidResultShown) return;
+                    raidResultShown = true;
+                    JSONObject extra = extra("bot_id", battle.botId, "destruction", battle.destruction(),
+                            "town_hall", battle.townHallDown() ? 1 : 0,
+                            "seconds", (int)Math.round(battle.elapsed), "deployed", battle.deployed,
+                            "scope", battle.scope);
+                    command("raid25_finish", extra, false);
+                    if (raidAudio != null) {
+                        raidAudio.play(battle.stars() > 0 ? "victory" : "defeat");
+                        raidAudio.playMusic("menu");
+                    }
+                    if (view != null) view.invalidate();
+                });
+            }
+            @Override public void onRaidSound(String name) {
+                if (raidAudio != null) raidAudio.play(name);
+            }
+        });
+        if (raid3DView != null) { raid3DView.setBattle(raidBattle); raid3DView.recenter(); }
+        if (raidAssets != null) {
+            raidAssets.preload("biomes", raidBattle.biome, 1400, () -> { if (view != null) view.postInvalidate(); });
+            for (Raid25.CardDef card : raidBattle.hand)
+                raidAssets.preload("cards", card.art, 512, () -> { if (view != null) view.postInvalidate(); });
+        }
+        if (raidAudio != null) { raidAudio.setEnabled(soundOn()); raidAudio.playMusic("raid"); }
+        goScreen(SCR_RAID_BATTLE25, "Raid du royaume ennemi",
+                "Déploie tes cartes dans la zone cyan et détruis la citadelle…", "⚔️");
+    }
+    private void leaveRaid25() {
+        if (raid3DView != null) raid3DView.setActive(false);
+        if (raidAudio != null) raidAudio.playMusic("menu");
+        goScreen(SCR_RAID25, "Raid royaume ennemi", "Cibles, deck, butin et replays…", "🏰");
+    }
+
     private void journal(Throwable error) {
         try {
             File f = new File(getFilesDir(), "leafdragons_crash.txt");
@@ -677,6 +737,7 @@ public class MainActivity extends Activity {
             case SCR_EGGS: return "Œufs"; case SCR_TEAM: return "Équipe"; case SCR_GUILD: return "Guilde";
             case SCR_WORLD3D: return "Citadelle dragon"; case SCR_STRATEGY: return "Stratégie";
             case SCR_KINGDOM16: return "Royaume manipulable"; case SCR_PET_DETAIL: return "Fiche pet";
+            case SCR_RAID25: return "Raid royaume ennemi"; case SCR_RAID_BATTLE25: return "Raid en cours";
             default: return "Leaf of Legend";
         }
     }
@@ -711,11 +772,14 @@ public class MainActivity extends Activity {
         if (view != null) view.invalidate();
         if (glView != null) try { glView.onResume(); } catch (Throwable ignored) {}
         if (world3DView != null) try { world3DView.onResume(); } catch (Throwable ignored) {}
+        if (raidAudio != null) raidAudio.resume();
     }
     @Override protected void onPause() {
         activityResumed = false; // pause animations Canvas hors écran
         if (glView != null) try { glView.onPause(); } catch (Throwable ignored) {}
         if (world3DView != null) try { world3DView.onPause(); } catch (Throwable ignored) {}
+        if (raid3DView != null) try { raid3DView.setActive(false); } catch (Throwable ignored) {}
+        if (raidAudio != null) raidAudio.pause();
         super.onPause();
         command("tick", null, false);
         persist();
@@ -1265,8 +1329,9 @@ public class MainActivity extends Activity {
             int idx = Math.floorMod(index, 32);
             Bitmap b = artCellCache.get(idx);
             if (b != null) return b;
-            // 24.0 : 16 pets individuels haute résolution détourés, plus de crop de planche.
-            try (InputStream in = getContext().getAssets().open(String.format("art/pets24/pet%02d.webp", idx))) {
+            // 25.0 : pets HD du pack raid25, décodés échantillonnés (chargement progressif).
+            if (raidAssets != null) b = raidAssets.bitmap("pets_hd", idx, 768);
+            if (b == null) try (InputStream in = getContext().getAssets().open(String.format("art/pets24/pet%02d.webp", idx))) {
                 b = BitmapFactory.decodeStream(in);
             } catch (Throwable ignored) { b = null; }
             if (b == null) {
@@ -3192,10 +3257,25 @@ public class MainActivity extends Activity {
                 world3DView.setActive(show3d);
                 if (show3d) syncWorld3D(false);
             }
+            boolean raidActive = screen == SCR_RAID_BATTLE25 && raidBattle != null
+                    && System.currentTimeMillis() >= transitionUntil;
+            if (raid3DView != null) {
+                raid3DView.setBattle(raidBattle);
+                raid3DView.setActive(raidActive && !safeStartup);
+            }
             if (!world3dActive) drawAnimeBackdrop(c, w, h); // fond peint anime
             c.save(); c.translate(ox(), 0);
             if (state == null || System.currentTimeMillis() - loadingStart < (loadingMode() == 2 ? 250 : loadingMode() == 0 ? 900 : 1800)) {
                 drawLoading(c);
+                flushGL(true);
+                c.restore();
+                return;
+            }
+            if (raidActive) {
+                suppressGLFrame = true;
+                if (raid3DView == null || safeStartup || !raid3DView.isReady()) drawRaidFallback25(c);
+                drawRaidBattleHUD25(c);
+                drawNav(c); drawCinematicOverlay(c);
                 flushGL(true);
                 c.restore();
                 return;
@@ -3277,6 +3357,7 @@ public class MainActivity extends Activity {
                 case SCR_WORLD3D: y = drawKingdomPanel15(c, y); break; // repli panneau si GL absent, plus de vue 2D
                 case SCR_KINGDOM16: y = drawKingdom16(c, y); break;
                 case SCR_PET_DETAIL: y = drawPetDetail(c, y); break;
+                case SCR_RAID25: y = drawRaid25(c, y); break;
                 default: y = drawMore(c, y); break;
             }
             contentHeight = y - top;
@@ -6398,6 +6479,262 @@ public class MainActivity extends Activity {
             return y;
         }
 
+
+        private void drawRaidAsset25(Canvas c, String group, int index, float x, float y, float w, float h) {
+            Bitmap bmp = raidAssets == null ? null : raidAssets.bitmap(group, index, Math.max(256, (int)(w * 18)));
+            if (bmp == null) {
+                card(c, x, y, w, h, 0xFF2A1450);
+                textCenter(c, "🐉", x + w / 2, y + h / 2 + 2, 6, 0xFFFFD54F, true);
+                return;
+            }
+            float scale = Math.max(w / bmp.getWidth(), h / bmp.getHeight());
+            float dw = bmp.getWidth() * scale, dh = bmp.getHeight() * scale;
+            c.save(); c.clipRect(x * u(), y * u(), (x + w) * u(), (y + h) * u());
+            c.drawBitmap(bmp, null, new RectF((x + (w - dw) / 2) * u(), (y + (h - dh) / 2) * u(),
+                    (x + (w + dw) / 2) * u(), (y + (h + dh) / 2) * u()), paint);
+            c.restore();
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1.2f, 0.22f * u()));
+            paint.setColor(0xFFFFD54F); c.drawRect(x * u(), y * u(), (x + w) * u(), (y + h) * u(), paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+        private float drawRaid25(Canvas c, float y) {
+            JSONObject raid = state.optJSONObject("raid25");
+            if (raid == null) raid = new JSONObject();
+            text(c, "🏰 RAID — déploie tes cartes dans un royaume ennemi", 3, y + 5, 5.2f, Color.WHITE, true);
+            y += 8;
+            text(c, "Choisis une cible, reconnais murs/tours/ressources/héros/pets, puis joue tes cartes en 3D pour le butin.",
+                    3, y + 4, 3.4f, 0xFFD8B4FE, false);
+            y += 7;
+            card(c, 3, y, 94, 15, 0xFF17082E);
+            text(c, "🏆 " + raid.optString("league", "Bronze Leaf") + " • " + raid.optInt("league_points") + " pts"
+                    + " • Victoires " + raid.optInt("wins") + " • Défaites " + raid.optInt("losses")
+                    + " • Record " + raid.optInt("best_destruction") + "%", 6, y + 6, 3.8f, 0xFFFFE58A, true);
+            text(c, "Butin total : " + raid.optLong("loot_gold") + " or • " + raid.optLong("loot_gems")
+                    + " gemmes • " + raid.optLong("loot_fragments") + " fragments • "
+                    + raid.optInt("cards_won") + " cartes • " + raid.optInt("eggs_won") + " œufs"
+                    + (raid.optBoolean("shield_active") ? " • 🛡️ bouclier actif" : ""), 6, y + 12, 3.4f, Color.WHITE, false);
+            y += 18;
+            String[] scopes = {"🌐 Mondial", "🛡️ Guilde", "↩️ Revanche"};
+            String[] scopeIds = {"world", "guild", "revenge"};
+            for (int i = 0; i < 3; i++) {
+                final String sc = scopeIds[i];
+                button(c, 3 + i * 32, y, 30, 9, scopes[i], sc.equals(raidScope) ? 0xFF7C3AED : 0xFF312E81,
+                        () -> { raidScope = sc; invalidate(); });
+            }
+            y += 12;
+            button(c, 3, y, 30, 9, "⏩ Simuler +1 jour", 0xFF155E75,
+                    () -> command("raid25_simulate", extra("days", 1), true));
+            button(c, 35, y, 30, 9, "⏩ Simuler +7 jours", 0xFF155E75,
+                    () -> command("raid25_simulate", extra("days", 7), true));
+            button(c, 67, y, 30, 9, "👹 Boss / Tournoi", 0xFF6A1B9A,
+                    () -> goScreen(SCR_GUILD, "Guilde", "Boss, guerre et tournois simulés…", "🛡️"));
+            y += 13;
+            text(c, "🎯 Cibles ennemies — reconnaissance avant attaque", 3, y + 5, 4.8f, Color.WHITE, true);
+            y += 8;
+            JSONArray targets = raid.optJSONArray("targets");
+            if (targets != null) for (int i = 0; i < Math.min(12, targets.length()); i++) {
+                JSONObject t = targets.optJSONObject(i); if (t == null) continue;
+                float x = 3 + (i % 2) * 48;
+                if (i % 2 == 0 && i > 0) y += 31;
+                card(c, x, y, 46, 29, t.optBoolean("shield_active") ? 0xFF263238 : 0xFF17082E);
+                drawRaidAsset25(c, "biomes", t.optInt("biome"), x + 1.5f, y + 1.5f, 17, 16);
+                text(c, trunc(t.optString("name"), 24), x + 20, y + 6, 3.7f, Color.WHITE, true);
+                text(c, "Niv." + t.optInt("level") + " • " + trunc(t.optString("guild"), 18), x + 20, y + 11, 3.1f, 0xFFD8B4FE, false);
+                text(c, trunc(t.optString("biome_name"), 24), x + 20, y + 15.5f, 3.0f, 0xFF67E8F9, false);
+                text(c, "🧱" + t.optInt("walls") + " 🗼" + t.optInt("towers") + " 👑" + t.optInt("heroes")
+                        + " 🐉" + t.optInt("pets") + " ⚔️" + t.optInt("defense_power"), x + 2, y + 22, 3.2f, Color.WHITE, false);
+                text(c, "Butin " + t.optInt("loot_gold") + " or • " + t.optInt("loot_gems") + " gemmes • "
+                        + t.optInt("loot_fragments") + " fragments", x + 2, y + 26, 3.0f, 0xFFFFE58A, false);
+                final JSONObject target = t;
+                if (t.optBoolean("shield_active")) {
+                    button(c, x + 31, y + 18, 13, 8, "🛡️ Bouclier", 0xFF37474F,
+                            () -> { toastMsg = "Bouclier de paix actif sur ce royaume simulé"; toastUntil = System.currentTimeMillis() + 3000; invalidate(); });
+                } else {
+                    button(c, x + 29, y + 18, 15, 8, t.optBoolean("revenge") ? "↩️ Revanche" : "⚔️ Attaquer", 0xFFB91C1C,
+                            () -> startRaid25(target, t.optBoolean("revenge") ? "revenge" : raidScope));
+                }
+                touch(x + 1.5f, y + 1.5f, 17, 16, () -> {
+                    raidSelectedTarget = target;
+                    toastMsg = "Reconnaissance : " + target.optString("layout_name") + ", murs " + target.optInt("walls")
+                            + ", tours " + target.optInt("towers") + ", héros " + target.optInt("heroes")
+                            + ", pets " + target.optInt("pets");
+                    toastUntil = System.currentTimeMillis() + 4200; invalidate();
+                });
+            }
+            y += 34;
+            text(c, "🃏 Deck de raid — héros, pets, troupes, sorts et siège", 3, y + 5, 4.8f, Color.WHITE, true);
+            y += 8;
+            for (int d = 0; d < 4; d++) {
+                final int deck = d;
+                button(c, 3 + d * 24, y, 22, 9, (raid.optInt("deck") == d ? "✓ " : "") + "Deck " + (d + 1),
+                        raid.optInt("deck") == d ? 0xFF7C3AED : 0xFF312E81,
+                        () -> command("raid25_deck", extra("deck", deck), true));
+            }
+            y += 12;
+            JSONArray cards = raid.optJSONArray("cards");
+            if (cards != null) for (int i = 0; i < cards.length(); i++) {
+                JSONObject card = cards.optJSONObject(i); if (card == null) continue;
+                float x = 3 + (i % 4) * 24;
+                if (i % 4 == 0 && i > 0) y += 30;
+                card(c, x, y, 22, 28, 0xFF17082E);
+                drawRaidAsset25(c, "cards", card.optInt("art", i), x + 2, y + 1.5f, 18, 15);
+                textCenterFit(c, card.optString("name"), x + 11, y + 20.5f, 2.9f, Color.WHITE, true, 21);
+                textCenter(c, card.optString("kind") + " • 💧" + card.optInt("cost") + " • Niv." + card.optInt("level"),
+                        x + 11, y + 24.5f, 2.8f, 0xFF67E8F9, false);
+                final String cid = card.optString("id");
+                button(c, x + 3, y + 25.2f, 16, 2.6f, "", 0x00000000, () -> {});
+                touch(x, y, 22, 28, () -> command("raid25_card_upgrade", extra("id", cid), true));
+            }
+            y += 34;
+            text(c, "Touche une carte du deck pour l'améliorer avec de l'or. En raid, touche la carte puis la zone cyan.",
+                    3, y + 4, 3.3f, 0xFFD8B4FE, false);
+            y += 8;
+            text(c, "🏰 Base ennemie — bâtiments uniques à détruire", 3, y + 5, 4.8f, Color.WHITE, true);
+            y += 8;
+            String[] buildingNames25 = {"Citadelle","Porte","Tour arcane","Canon magma","Forteresse glace","Coffre or","Mine gemmes","Autel héros","Portail guilde","Nid dragon","Laboratoire","Forge siège"};
+            for (int i = 0; i < 12; i++) {
+                float x = 3 + (i % 6) * 16;
+                if (i % 6 == 0 && i > 0) y += 24;
+                card(c, x, y, 14.5f, 22, 0xFF17082E);
+                drawRaidAsset25(c, "buildings", i, x + 1, y + 1, 12.5f, 14);
+                textCenterFit(c, buildingNames25[i], x + 7.25f, y + 19.5f, 2.7f, Color.WHITE, true, 14);
+            }
+            y += 27;
+            text(c, "🌍 Classement mondial simulé évolutif", 3, y + 5, 4.8f, Color.WHITE, true);
+            y += 8;
+            JSONArray ranking = raid.optJSONArray("world_ranking");
+            if (ranking != null) for (int i = 0; i < Math.min(8, ranking.length()); i++) {
+                JSONObject r = ranking.optJSONObject(i); if (r == null) continue;
+                card(c, 3 + (i % 2) * 48, y + (i / 2) * 10, 46, 8.5f, 0xFF17082E);
+                text(c, "#" + r.optInt("rank") + " " + trunc(r.optString("name"), 18) + " • "
+                        + trunc(r.optString("guild"), 18) + " • " + r.optInt("points") + " pts",
+                        5 + (i % 2) * 48, y + (i / 2) * 10 + 5.8f, 3.2f, Color.WHITE, false);
+            }
+            y += 43;
+            text(c, "🎬 Replays et journal de raid", 3, y + 5, 4.8f, Color.WHITE, true);
+            y += 8;
+            JSONArray replays = raid.optJSONArray("replays");
+            if (replays == null || replays.length() == 0) {
+                text(c, "Aucun raid terminé pour l'instant : attaque une cible pour créer ton premier replay.",
+                        3, y + 4, 3.4f, 0xFFD8B4FE, false);
+                y += 8;
+            } else {
+                for (int i = replays.length() - 1; i >= Math.max(0, replays.length() - 6); i--) {
+                    card(c, 3, y, 94, 10, 0xFF17082E);
+                    text(c, trunc(replays.optString(i), 92), 5, y + 6.5f, 3.1f, Color.WHITE, false);
+                    y += 11.5f;
+                }
+            }
+            JSONArray journal = raid.optJSONArray("journal");
+            if (journal != null) for (int i = journal.length() - 1; i >= Math.max(0, journal.length() - 5); i--) {
+                text(c, "• " + trunc(journal.optString(i), 94), 3, y + 4, 3.1f, 0xFFB39DDB, false);
+                y += 6;
+            }
+            text(c, raid.optString("note"), 3, y + 5, 3.2f, 0xFF67E8F9, false);
+            return y + 10;
+        }
+
+        private void drawRaidFallback25(Canvas c) {
+            // Repli Canvas isométrique si OpenGL indisponible : même bataille jouable.
+            float w = getWidth() / u(), h = getHeight() / u();
+            drawRaidAsset25(c, "biomes", raidBattle.biome, 0, 0, w, h);
+            paint.setColor(0x55060A24); c.drawRect(0, 0, getWidth(), getHeight(), paint);
+            for (Raid25.Building b : raidBattle.buildings) {
+                float sx = 50 + (b.x - b.z) * 1.55f, sy = 38 + (b.x + b.z) * 0.78f;
+                card(c, sx - 3, sy - 5, 6, 7, b.alive ? 0xFF2A1450 : 0xFF1A1026);
+                textCenter(c, b.kind == 0 ? "🏰" : b.kind == 1 ? "🗼" : b.kind == 7 ? "🧱" : "🏠",
+                        sx, sy, 4, Color.WHITE, true);
+            }
+            for (Raid25.Unit unit : raidBattle.units) if (unit.alive) {
+                float sx = 50 + (unit.x - unit.z) * 1.55f, sy = 38 + (unit.x + unit.z) * 0.78f;
+                textCenter(c, unit.hero ? "👑🐉" : "🐉", sx, sy, 4.5f,
+                        unit.friendly ? 0xFF67E8F9 : 0xFFFFAB91, true);
+            }
+            textCenter(c, "Mode sûr Canvas — raid jouable, 3D OpenGL indisponible", 50, 13, 3.4f, 0xFFFFE58A, true);
+        }
+
+        private void drawRaidBattleHUD25(Canvas c) {
+            if (raidBattle == null) return;
+            float hU = getHeight() / u();
+            float bottom = hU - 9;
+            // Bandeau supérieur : cible, destruction, étoiles, minuteur, butin.
+            card(c, 1, 0.7f, 98, 11.5f, 0xE617082E);
+            text(c, "⚔️ " + trunc(raidBattle.targetName, 30) + " • " + raidBattle.biomeName(),
+                    3, 5.2f, 4.2f, Color.WHITE, true);
+            int stars = raidBattle.stars();
+            text(c, "Destruction " + raidBattle.destruction() + "%  "
+                    + (stars >= 1 ? "⭐" : "☆") + (stars >= 2 ? "⭐" : "☆") + (stars >= 3 ? "⭐" : "☆")
+                    + "  ⏱️ " + raidBattle.secondsLeft() + "s  🏰 " + (raidBattle.townHallDown() ? "détruite" : "debout"),
+                    3, 10.2f, 3.7f, 0xFFFFE58A, true);
+            JSONObject t = raidBattle.target;
+            text(c, "Butin max " + t.optInt("loot_gold") + " or • " + t.optInt("loot_gems")
+                    + " gemmes • " + t.optInt("loot_fragments") + " fragments", 58, 5.2f, 3.4f, 0xFF67E8F9, false);
+            button(c, 82, 6.8f, 7.5f, 4.6f, raidBattle.paused ? "▶" : "⏸", 0xFF312E81,
+                    () -> { raidBattle.paused = !raidBattle.paused; invalidate(); });
+            button(c, 90.5f, 6.8f, 8, 4.6f, raidBattle.speedMul > 1 ? "x2" : "x1", 0xFF155E75,
+                    () -> { raidBattle.speedMul = raidBattle.speedMul > 1 ? 1f : 2f; invalidate(); });
+            // Message + ultime + retraite.
+            card(c, 18, 12.7f, 64, 7.2f, 0xCC17082E);
+            textCenterFit(c, raidBattle.message, 50, 17.4f, 3.5f, Color.WHITE, true, 62);
+            float ult = 0;
+            for (Raid25.Unit unit : raidBattle.units)
+                if (unit.alive && unit.friendly && unit.hero) ult = Math.max(ult, unit.ultimate);
+            button(c, 1, 12.7f, 15.5f, 7.2f, ult >= 100 ? "✨ ULTIME !" : "✨ " + Math.round(ult) + "%",
+                    ult >= 100 ? 0xFFB45309 : 0xFF312E81, () -> { raidBattle.useUltimate(); invalidate(); });
+            button(c, 83.5f, 12.7f, 15.5f, 7.2f, raidBattle.finished ? "↩️ Retour" : "🏳️ Retraite", 0xFF7F1D1D,
+                    () -> { if (raidBattle.finished) leaveRaid25(); else raidBattle.surrender(); invalidate(); });
+            if (!raidBattle.effects.isEmpty()) {
+                Raid25.Effect fx = raidBattle.effects.get(raidBattle.effects.size() - 1);
+                drawRaidAsset25(c, "effects", Math.max(0, Math.min(15, fx.art)), 44, 20.5f, 12, 10);
+            }
+            // Mana / élixir.
+            float manaY = bottom - 24.5f;
+            card(c, 1, manaY, 98, 5.2f, 0xE617082E);
+            for (int i = 0; i < 10; i++) {
+                float x = 3 + i * 9.4f;
+                card(c, x, manaY + 0.8f, 8.2f, 3.6f, raidBattle.mana >= i + 1 ? 0xFF0891B2 : 0xFF1E293B);
+            }
+            textCenter(c, "💧 Mana " + String.format(java.util.Locale.FRANCE, "%.1f", raidBattle.mana) + "/10",
+                    50, manaY + 4.1f, 3.2f, Color.WHITE, true);
+            // Main de 8 cartes + prochaine.
+            float cardY = bottom - 18.6f, cardH = 17.8f;
+            for (int i = 0; i < raidBattle.hand.size(); i++) {
+                Raid25.CardDef card = raidBattle.hand.get(i);
+                float x = 1 + i * 11.55f;
+                boolean selected = i == raidBattle.selected;
+                boolean affordable = raidBattle.mana >= card.cost;
+                card(c, x, cardY - (selected ? 1.6f : 0), 10.8f, cardH,
+                        selected ? 0xFF7C3AED : affordable ? 0xFF17082E : 0xFF263238);
+                drawRaidAsset25(c, "cards", card.art, x + 0.7f, cardY - (selected ? 1.6f : 0) + 0.7f, 9.4f, 10.2f);
+                textCenterFit(c, card.name, x + 5.4f, cardY - (selected ? 1.6f : 0) + 13.2f, 2.45f, Color.WHITE, true, 10.4f);
+                textCenter(c, card.kind + " 💧" + card.cost, x + 5.4f,
+                        cardY - (selected ? 1.6f : 0) + 16.2f, 2.7f,
+                        affordable ? 0xFF67E8F9 : 0xFFFFAB91, true);
+                final int idx = i;
+                touch(x, cardY - 1.6f, 10.8f, cardH + 1.6f,
+                        () -> { raidBattle.selected = idx; raidBattle.message = card.name + " sélectionné : touche la zone cyan ou la base pour un sort."; invalidate(); });
+            }
+            if (!raidBattle.queue.isEmpty()) {
+                Raid25.CardDef next = raidBattle.queue.get(0);
+                card(c, 93.8f, cardY, 5.4f, cardH, 0xFF17082E);
+                drawRaidAsset25(c, "cards", next.art, 94.2f, cardY + 1, 4.6f, 8);
+                textCenter(c, "Suiv.", 96.5f, cardY + 12.5f, 2.4f, Color.WHITE, true);
+                textCenter(c, "💧" + next.cost, 96.5f, cardY + 16, 2.5f, 0xFF67E8F9, true);
+            }
+            if (raidBattle.finished) {
+                card(c, 22, 24, 56, 30, 0xF217082E);
+                drawRaidAsset25(c, "effects", stars > 0 ? 11 : 12, 43, 25.5f, 14, 11);
+                textCenter(c, stars > 0 ? "🏆 VICTOIRE !" : "💫 DÉFAITE — revanche disponible",
+                        50, 41.5f, 5.2f, stars > 0 ? 0xFFFFE58A : 0xFFFFAB91, true);
+                textCenter(c, raidBattle.destruction() + "% détruit • " + stars + " étoile(s) • "
+                        + raidBattle.deployed + " carte(s) déployée(s)", 50, 46.5f, 3.7f, Color.WHITE, false);
+                textCenterFit(c, state.optJSONObject("raid25") == null ? "" :
+                        state.optJSONObject("raid25").optString("last_result"), 50, 50.5f, 3.0f, 0xFFD8B4FE, false, 54);
+                button(c, 34, 52.5f, 32, 8, "🎁 Récupérer / Retour", 0xFF7C3AED, () -> leaveRaid25());
+            }
+        }
+
         private float drawBattle(Canvas c, float y) {
             JSONObject battle = state.optJSONObject("battle");
             if (battle == null || battle.optBoolean("finished", false) && false) {
@@ -6405,7 +6742,11 @@ public class MainActivity extends Activity {
             }
             if (battle == null) {
                 text(c, "⚔️ Combats en équipe de 3", 3, y + 5, 5.2f, Color.WHITE, true);
-                y += 10;
+                y += 9;
+                button(c, 3, y, 94, 13, "🏰 RAID 25 — Cartes dans un royaume ennemi 3D • butin, étoiles, replay",
+                        0xFFB91C1C, () -> goScreen(SCR_RAID25, "Raid royaume ennemi",
+                                "Cibles, reconnaissance, deck et butin…", "🏰"));
+                y += 16;
                 textCenter(c, "Ton équipe : tes 3 dragons les plus puissants", 50, y + 5, 4, 0xFFD8B4FE, false);
                 y += 9;
                 List<JSONObject> list = filteredDragons();
@@ -6429,8 +6770,8 @@ public class MainActivity extends Activity {
                                 if ("adv".equals(act)) goScreen(SCR_ADVENTURE, "Aventure", "Grille de chapitres méthodique…", "🗺️");
                                 else if ("open".equals(act)) goScreen(SCR_EXPLORE, "Monde ouvert", "Pets sauvages, capture, îles…", "🌍");
                                 else if ("inv".equals(act)) goScreen(SCR_INVENTORY, "Inventaire", "Pets et équipes, sans Index…", "🎒");
-                                else if ("guild".equals(act)) command("kingdom_attack15", extra("scope", "guilde"), true);
-                                else if ("world".equals(act)) command("kingdom_attack15", extra("scope", "mondial"), true);
+                                else if ("guild".equals(act)) { raidScope = "guild"; goScreen(SCR_RAID25, "Guerre de guilde", "Choisis un royaume ennemi et déploie tes cartes…", "🛡️"); }
+                                else if ("world".equals(act)) { raidScope = "world"; goScreen(SCR_RAID25, "Attaque mondiale", "Choisis un royaume ennemi et déploie tes cartes…", "🌐"); }
                                 else if ("tourn".equals(act)) command("tournament15", null, true);
                                 else if ("boss".equals(act)) command("boss_war15", null, true);
                                 else if ("visit".equals(act)) command("visit_kingdom15", null, true);
@@ -9162,26 +9503,33 @@ public class MainActivity extends Activity {
                             && yUnits >= islandSceneTop - scroll && yUnits <= islandSceneBottom - scroll;
                     return true;
                 case MotionEvent.ACTION_POINTER_DOWN:
-                    if ((screen == SCR_KINGDOM || screen == SCR_WORLD3D) && event.getPointerCount() >= 2) {
+                    if ((screen == SCR_KINGDOM || screen == SCR_WORLD3D || screen == SCR_RAID_BATTLE25) && event.getPointerCount() >= 2) {
                         pinchDist = (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
                         pinchMidX = (event.getX(0)+event.getX(1))/2f; pinchMidY = (event.getY(0)+event.getY(1))/2f;
                         dragged = true;
                     }
                     return true;
                 case MotionEvent.ACTION_MOVE:
-                    if ((screen == SCR_KINGDOM || screen == SCR_WORLD3D) && event.getPointerCount() >= 2 && pinchDist > 0) {
+                    if ((screen == SCR_KINGDOM || screen == SCR_WORLD3D || screen == SCR_RAID_BATTLE25) && event.getPointerCount() >= 2 && pinchDist > 0) {
                         float nd = (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
                         float mx=(event.getX(0)+event.getX(1))/2f, my=(event.getY(0)+event.getY(1))/2f;
                         if (screen == SCR_WORLD3D && world3DView != null) {
                             world3DView.zoom(nd / pinchDist);
                             world3DView.pan(mx-pinchMidX, my-pinchMidY);
                         }
+                        if (screen == SCR_RAID_BATTLE25 && raid3DView != null) {
+                            raid3DView.zoom(nd / pinchDist);
+                            raid3DView.pan(mx-pinchMidX, my-pinchMidY);
+                        }
                         camZoom = Math.max(0.62f, Math.min(2.4f, camZoom * nd / pinchDist));
                         pinchDist = nd; pinchMidX=mx; pinchMidY=my; dragged = true; invalidate(); return true;
                     }
                     float dy = (lastY - y) / u();
                     if (Math.abs(y - downY) > 14 || Math.abs(x - downX) > 14) dragged = true;
-                    if (dragged && screen == SCR_WORLD3D) {
+                    if (dragged && screen == SCR_RAID_BATTLE25) {
+                        if (raid3DView != null) raid3DView.orbit(x-lastX, y-lastY);
+                        invalidate();
+                    } else if (dragged && screen == SCR_WORLD3D) {
                         // 24.0 vraie 3D : 1 doigt orbite, pince zoom, 2 doigts pan.
                         if (world3DView != null) world3DView.orbit(x-lastX, y-lastY);
                         camX = Math.max(-24f, Math.min(24f, camX + (x - lastX) / u() * 0.55f));
@@ -9210,6 +9558,17 @@ public class MainActivity extends Activity {
                                 hit = true;
                                 break;
                             }
+                        }
+                        if (!hit && screen == SCR_RAID_BATTLE25 && raidBattle != null) {
+                            float[] ground = raid3DView == null ? null : raid3DView.groundPoint(x, y);
+                            if (ground == null) {
+                                float tx = (x - ox()) / u(), ty = y / u();
+                                float gx = ((tx - 50f) / 1.55f + (ty - 38f) / 0.78f) / 2f;
+                                float gz = ((ty - 38f) / 0.78f - (tx - 50f) / 1.55f) / 2f;
+                                ground = new float[]{gx, gz};
+                            }
+                            raidBattle.deploySelected(ground[0], ground[1]);
+                            invalidate();
                         }
                         if (!hit && screen == SCR_WORLD3D && state != null) {
                             World3DGeometry.Entity picked = world3DView == null ? null : world3DView.pick(x,y);

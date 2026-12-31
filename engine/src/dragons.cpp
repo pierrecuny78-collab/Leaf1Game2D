@@ -588,6 +588,13 @@ struct Game {
   std::string visit16_target; int visit16_count=0;
   std::string evo16_species; int evo16_stage=0;
   int loading16_seen=0, menu16_battles=0;
+  // Leaf of Legend 25.0 : raid temps réel cartes -> royaume ennemi.
+  int raid25_deck=0, raid25_wins=0, raid25_losses=0, raid25_best_destruction=0;
+  int64_t raid25_loot_gold=0, raid25_loot_gems=0, raid25_loot_fragments=0;
+  int raid25_cards_won=0, raid25_eggs_won=0, raid25_sim_day=0;
+  std::map<std::string,int> raid25_card_levels;
+  std::vector<std::string> raid25_replays, raid25_journal;
+  std::string raid25_last_target, raid25_last_result;
 };
 
 Game g;
@@ -2053,6 +2060,48 @@ json kingdom16_json(int64_t now){
     {"note","Royaume manipulable : améliorer, entrer, déplacer, stocker, supprimer, placer. Dresseurs concrets hors ligne, pas de vrais humains."}};
 }
 
+
+// ---- Leaf of Legend 25.0 : cibles, deck, simulation monde/guilde ----
+json raid25_json(int64_t now){
+  static const char* biomes[]={"Citadelle Obsidienne","Forteresse Magma","Sanctuaire Abyssal","Royaume Engrenages"};
+  static const char* layouts[]={"Anneau de murs","Couloirs croisés","Îlots défensifs","Spirale de tours"};
+  json targets=json::array();
+  for(size_t i=0;i<bot_catalog().size();++i){auto& b=bot_catalog()[i];int lv=bot_level(b,now);
+    int seed=int(hash64(uint64_t(i*1000003+now/3600+g.raid25_sim_day*7919))%100000);
+    targets.push_back({{"bot_id",b.id},{"name",std::string("Royaume de ")+b.name},{"owner",b.name},
+      {"guild",b.guild},{"level",lv},{"biome",int(i%4)},{"biome_name",biomes[i%4]},
+      {"layout",int((i+g.raid25_sim_day)%4)},{"layout_name",layouts[(i+g.raid25_sim_day)%4]},
+      {"seed",seed},{"defense_power",300+lv*70+int(i%7)*55},
+      {"towers",4+int(i%5)},{"walls",18+int(i%13)},{"heroes",1+int(i%3)},
+      {"pets",3+int(i%6)},{"loot_gold",900+lv*180},{"loot_gems",3+lv/3},
+      {"loot_fragments",12+lv*2},{"shield_active",((now/3600+int(i))%17)==0},
+      {"revenge",std::find(g.revenge_targets.begin(),g.revenge_targets.end(),std::string(b.id))!=g.revenge_targets.end()},
+      {"simulated",true}});}
+  static const char* card_ids[]={"hero_dragon","hero_phoenix","golem_cristal","loup_foudre","serpent_abysse","chevalier_engrenage","canon_dragon","forteresse_volante","meteore","prison_glace","soin_feuille","tempete","dome_bouclier","fleur_poison","gravite","resurrection"};
+  static const char* card_names[]={"Héros Dragon Obsidienne","Héros Phénix Solaire","Golems Cristal","Meute Foudre","Serpent des Abysses","Chevalier Engrenage","Canon-Dragon de siège","Forteresse volante","Météore Leaf","Prison de glace","Soin de feuille","Tempête céleste","Dôme bouclier","Fleur poison","Gravité orbitale","Résurrection phénix"};
+  static const char* kinds[]={"Héros","Héros","Troupe","Troupe","Pet","Troupe","Siège","Siège","Sort","Sort","Sort","Sort","Sort","Sort","Sort","Sort"};
+  json cards=json::array();
+  for(int i=0;i<16;++i){int lvl=g.raid25_card_levels.count(card_ids[i])?g.raid25_card_levels.at(card_ids[i]):1;
+    cards.push_back({{"id",card_ids[i]},{"name",card_names[i]},{"kind",kinds[i]},{"art",i},
+      {"cost",2+(i%5)},{"level",lvl},{"hp",420+i*95+lvl*45},{"dps",55+i*13+lvl*8},
+      {"count",i==2?3:i==3?5:1},{"ultimate",i<2},{"upgrade_cost",250*lvl*lvl}});}
+  json world=json::array();
+  for(int i=0;i<12;++i){const auto& b=bot_catalog()[i%bot_catalog().size()];
+    world.push_back({{"rank",i+1},{"name",b.name},{"guild",b.guild},
+      {"points",g.league_points+int(hash64(uint64_t(i*131+g.raid25_sim_day*17))%2400)},
+      {"simulated",true}});}
+  return {{"targets",targets},{"cards",cards},{"deck",g.raid25_deck},
+    {"wins",g.raid25_wins},{"losses",g.raid25_losses},
+    {"best_destruction",g.raid25_best_destruction},{"loot_gold",g.raid25_loot_gold},
+    {"loot_gems",g.raid25_loot_gems},{"loot_fragments",g.raid25_loot_fragments},
+    {"cards_won",g.raid25_cards_won},{"eggs_won",g.raid25_eggs_won},
+    {"sim_day",g.raid25_sim_day},{"replays",g.raid25_replays},{"journal",g.raid25_journal},
+    {"last_target",g.raid25_last_target},{"last_result",g.raid25_last_result},
+    {"world_ranking",world},{"league",league_name13(g.league_points)},
+    {"league_points",g.league_points},{"shield_active",g.shield_until>now},
+    {"note","Royaumes, guildes et classement simulés hors ligne et évolutifs; aucun vrai joueur attaqué."}};
+}
+
 // ---------------------------------------------------------------- save
 json save_json() {
   json j;
@@ -2207,6 +2256,13 @@ json save_json() {
     {"guild_coffers",g.guild16_coffers},{"visit_target",g.visit16_target},
     {"visit_count",g.visit16_count},{"evo_species",g.evo16_species},{"evo_stage",g.evo16_stage},
     {"loading_seen",g.loading16_seen},{"menu_battles",g.menu16_battles}};
+  j["v25"]={{"deck",g.raid25_deck},{"wins",g.raid25_wins},{"losses",g.raid25_losses},
+    {"best_destruction",g.raid25_best_destruction},{"loot_gold",g.raid25_loot_gold},
+    {"loot_gems",g.raid25_loot_gems},{"loot_fragments",g.raid25_loot_fragments},
+    {"cards_won",g.raid25_cards_won},{"eggs_won",g.raid25_eggs_won},
+    {"sim_day",g.raid25_sim_day},{"card_levels",g.raid25_card_levels},
+    {"replays",g.raid25_replays},{"journal",g.raid25_journal},
+    {"last_target",g.raid25_last_target},{"last_result",g.raid25_last_result}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -2335,6 +2391,25 @@ bool load_json(const json& j) {
       ng.loading16_seen=std::max(0,v.value("loading_seen",0));
       ng.menu16_battles=std::max(0,v.value("menu_battles",0));
     }catch(...){ /* champs 16.0 corrompus : valeurs par défaut, partie gardée */ }
+    try{auto v=j.value("v25",json::object());
+      ng.raid25_deck=std::clamp(v.value("deck",0),0,3);
+      ng.raid25_wins=std::max(0,v.value("wins",0)); ng.raid25_losses=std::max(0,v.value("losses",0));
+      ng.raid25_best_destruction=std::clamp(v.value("best_destruction",0),0,100);
+      ng.raid25_loot_gold=std::max<int64_t>(0,v.value("loot_gold",int64_t(0)));
+      ng.raid25_loot_gems=std::max<int64_t>(0,v.value("loot_gems",int64_t(0)));
+      ng.raid25_loot_fragments=std::max<int64_t>(0,v.value("loot_fragments",int64_t(0)));
+      ng.raid25_cards_won=std::max(0,v.value("cards_won",0));
+      ng.raid25_eggs_won=std::max(0,v.value("eggs_won",0));
+      ng.raid25_sim_day=std::max(0,v.value("sim_day",0));
+      ng.raid25_card_levels=v.value("card_levels",std::map<std::string,int>{});
+      for(auto& kv:ng.raid25_card_levels)kv.second=std::clamp(kv.second,1,20);
+      ng.raid25_replays=v.value("replays",std::vector<std::string>{});
+      ng.raid25_journal=v.value("journal",std::vector<std::string>{});
+      if(ng.raid25_replays.size()>30)ng.raid25_replays.erase(ng.raid25_replays.begin(),ng.raid25_replays.end()-30);
+      if(ng.raid25_journal.size()>60)ng.raid25_journal.erase(ng.raid25_journal.begin(),ng.raid25_journal.end()-60);
+      ng.raid25_last_target=v.value("last_target",std::string(""));
+      ng.raid25_last_result=v.value("last_result",std::string(""));
+    }catch(...){/* champs 25 corrompus: défauts, sauvegarde conservée */}
     ng.schema=17; ng.schema_v2=17; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
     auto ef=j.value("element_fragments",json::array()); for(size_t i=0;i<std::min<size_t>(ef.size(),10);++i) ng.element_fragments[i]=ef[i].get<int>();
     ng.species_fragments=j.value("species_fragments",std::map<std::string,int>{});
@@ -3103,7 +3178,7 @@ json snapshot(int64_t now, bool full=false) {
                    {"dungeons",16},{"archetypes",1000},{"creature_kinds",50},{"eras",8},
                    {"kingdom_buildings",10},{"rival_kingdoms",int(bot_catalog().size())},{"decor_types",int(decor_catalog().size())},{"events",int(event_catalog().size())},
                    {"bots",int(bot_catalog().size())},{"interiors",int(decor_catalog().size())+16},
-                   {"route_islands",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","17.0.0"},{"egg_types",40},{"islands_total",25},{"placement","libre sans quadrillage"},{"creature_renderer","Filament PBR + repli OpenGL"},{"deck_slots",6},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
+                   {"route_islands",25},{"market_offers",12},{"titles",int(title_catalog().size())},{"version","25.0.0"},{"raid25_cards",16},{"raid25_biomes",4},{"egg_types",40},{"islands_total",25},{"placement","libre sans quadrillage"},{"creature_renderer","Filament PBR + repli OpenGL"},{"deck_slots",6},{"shop_categories",6},{"people",int(bot_catalog().size())},{"animations",7},{"materials",12},
                    {"body_plans",16},{"mesh_materials",6},{"mesh_accessories",9},{"mesh_mutations",8},{"mesh_face_variants",6},{"families",500},{"variants",4},{"themed_islands",8},{"guardian_towers",10},
                    {"world_zones",12},{"structure_types",52},{"orientation","landscape"},
                    {"renderer","OpenGL ES vraie 3D low-poly"},{"building_tiers",6},
@@ -3494,6 +3569,7 @@ json snapshot(int64_t now, bool full=false) {
   s["breed_catalog15"]=breed_catalog15_json(now);
   s["extras15"]=extras15_json(now);
   s["kingdom16"]=kingdom16_json(now);
+  s["raid25"]=raid25_json(now);
   // Last journal lines for the in-game journal screen.
   std::string log_text = g_log_stream.str();
   if (log_text.size() > 4000) log_text = log_text.substr(log_text.size() - 4000);
@@ -6089,6 +6165,70 @@ std::string handle_command(const std::string& command_json) {
     }
     if(op=="loading16_seen"){g.loading16_seen++;
       return respond(true,"Chargement Leaf of Legend terminé",now).dump();}
+
+    if(op=="raid25_deck"){g.raid25_deck=std::clamp(cmd.value("deck",0),0,3);
+      return respond(true,fmt::format("Deck de raid {} sélectionné : héros, pets, troupes, sorts et siège prêts",g.raid25_deck+1),now).dump();}
+    if(op=="raid25_card_upgrade"){
+      std::string id=cmd.value("id",std::string("hero_dragon"));
+      int lvl=g.raid25_card_levels.count(id)?g.raid25_card_levels.at(id):1;
+      int64_t cost=250LL*lvl*lvl;
+      if(g.gold<cost)return respond(false,fmt::format("Il faut {} or pour améliorer cette carte niveau {}",cost,lvl+1),now).dump();
+      g.gold-=cost;g.raid25_card_levels[id]=std::min(20,lvl+1);gain_player_xp(18);
+      return respond(true,fmt::format("Carte de raid améliorée niveau {} : PV et dégâts augmentent en raid",g.raid25_card_levels[id]),now).dump();}
+    if(op=="raid25_simulate"){
+      int days=std::clamp(cmd.value("days",1),1,30);g.raid25_sim_day+=days;
+      for(int d=0;d<days;++d){
+        const auto& b=bot_catalog()[(g.raid25_sim_day*7+d)%bot_catalog().size()];
+        g.bot_xp[b.id]+=18;g.guild_xp+=12;
+        std::string line=fmt::format("Jour simulé {} : {} renforce son royaume, sa guilde {} gagne une guerre, le classement mondial bouge (hors ligne).",
+          g.raid25_sim_day,b.name,b.guild);
+        g.raid25_journal.push_back(line);g.sim_journal.push_back(line);}
+      if(g.raid25_journal.size()>60)g.raid25_journal.erase(g.raid25_journal.begin(),g.raid25_journal.end()-60);
+      if(g.sim_journal.size()>80)g.sim_journal.erase(g.sim_journal.begin(),g.sim_journal.end()-80);
+      return respond(true,fmt::format("Simulation hors ligne avancée de {} jour(s) : royaumes, guildes, boss, tournois et classement ont évolué",days),now).dump();}
+    if(op=="raid25_finish"){
+      const BotInfo* bot=find_bot(cmd.value("bot_id",std::string("lina")));
+      if(!bot)return respond(false,"Royaume ennemi simulé introuvable",now).dump();
+      int destruction=std::clamp(cmd.value("destruction",0),0,100);
+      int town_hall=std::clamp(cmd.value("town_hall",0),0,1);
+      int seconds=std::clamp(cmd.value("seconds",0),0,600);
+      int deployed=std::clamp(cmd.value("deployed",0),0,80);
+      int stars=destruction>=100?3:(destruction>=50&&town_hall)?2:(destruction>=50||town_hall)?1:0;
+      int lv=bot_level(*bot,now);
+      int64_t loot_gold=(900+lv*180)*destruction/100;
+      int64_t loot_gems=destruction>=50?(3+lv/3):0;
+      int64_t loot_fragments=(12+lv*2)*destruction/100;
+      int cards=stars>=2?2:stars==1?1:0;
+      int eggs=(stars==3&&rng_chance(35))?1:0;
+      g.gold+=loot_gold;g.gems+=loot_gems;g.universal_fragments+=int(loot_fragments);
+      g.raid25_loot_gold+=loot_gold;g.raid25_loot_gems+=loot_gems;g.raid25_loot_fragments+=loot_fragments;
+      g.raid25_cards_won+=cards;g.raid25_eggs_won+=eggs;
+      g.raid25_best_destruction=std::max(g.raid25_best_destruction,destruction);
+      g.raid_stars+=stars;g.raid_loot_gold+=loot_gold;
+      g.trophies=std::max(0,g.trophies+(stars?8+stars*6:-6));
+      g.league_points=std::max(0,g.league_points+(stars?stars*22+lv:-8));
+      std::string scope=cmd.value("scope",std::string("world"));
+      if(scope=="guild"){g.war_attack_points+=stars*45;g.guild_war_points+=stars*45;g.guild_xp+=stars*18;if(stars>=2)g.guild_war_wins++;}
+      if(stars>0){g.raid25_wins++;g.raid_wins++;g.shield_until=now+4*3600;
+        g.revenge_targets.erase(std::remove(g.revenge_targets.begin(),g.revenge_targets.end(),std::string(bot->id)),g.revenge_targets.end());}
+      else{g.raid25_losses++;g.raid_losses++;
+        if(std::find(g.revenge_targets.begin(),g.revenge_targets.end(),std::string(bot->id))==g.revenge_targets.end())g.revenge_targets.push_back(bot->id);}
+      if(cards>0){static const char* ids[]={"hero_dragon","hero_phoenix","golem_cristal","loup_foudre","serpent_abysse","chevalier_engrenage","canon_dragon","forteresse_volante","meteore","prison_glace","soin_feuille","tempete","dome_bouclier","fleur_poison","gravite","resurrection"};
+        for(int i=0;i<cards;++i)g.card_collection15[ids[rng_int(16)]]++;}
+      if(eggs>0){const Species& sp=catalog()[rng_int(int(catalog().size()))];Egg e;e.id=g.next_id++;e.species=sp.id;e.shiny=rng_chance(5);e.total=egg_seconds(&sp);e.ready_at=now+e.total;g.eggs.push_back(e);discover_species(sp.id);}
+      std::string line=fmt::format("Raid cartes contre {} ({}) : {}% détruit, hôtel de ville {}, {} carte(s) déployée(s), {}s, {} étoile(s), butin {} or, {} gemmes, {} fragments, {} carte(s), {} œuf(s) (simulé hors ligne).",
+        bot->name,bot->guild,destruction,town_hall?"détruit":"debout",deployed,seconds,stars,loot_gold,loot_gems,loot_fragments,cards,eggs);
+      g.raid25_last_target=bot->id;g.raid25_last_result=line;
+      g.raid25_replays.push_back(line);g.raid25_journal.push_back(line);
+      g.battle_replay.push_back(line);g.raid_history.push_back(line);g.replays15.push_back(line);
+      if(g.raid25_replays.size()>30)g.raid25_replays.erase(g.raid25_replays.begin(),g.raid25_replays.end()-30);
+      if(g.raid25_journal.size()>60)g.raid25_journal.erase(g.raid25_journal.begin(),g.raid25_journal.end()-60);
+      if(g.battle_replay.size()>20)g.battle_replay.erase(g.battle_replay.begin(),g.battle_replay.end()-20);
+      if(g.raid_history.size()>30)g.raid_history.erase(g.raid_history.begin(),g.raid_history.end()-30);
+      if(g.replays15.size()>30)g.replays15.erase(g.replays15.begin(),g.replays15.end()-30);
+      gain_player_xp(stars?45:15);event_bump("battle",now);
+      return respond(stars>0,line+fmt::format(" Ligue {} ({} pts){}.",league_name13(g.league_points),g.league_points,
+        stars?" Bouclier 4 h activé":" Revanche disponible, aucun pet perdu"),now).dump();}
     if(op=="menu16_battle"){g.menu16_battles++;
       return respond(true,"⚔️ Bataille du lobby lancée",now).dump();}
     if (op == "import_save") {
