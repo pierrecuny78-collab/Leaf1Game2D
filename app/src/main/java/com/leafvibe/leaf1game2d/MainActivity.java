@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
             SCR_WORLD3D = 27, SCR_STRATEGY = 28, SCR_KINGDOM16 = 29, SCR_PET_DETAIL = 30,
             SCR_RAID25 = 31, SCR_RAID_BATTLE25 = 32, SCR_MODE26 = 33,
             SCR_ARENA27 = 34, SCR_CLAN27 = 35, SCR_SHEET27 = 36, SCR_KINGDOMS28 = 37,
-            SCR_PLAY32 = 38; // 32 tous les jeux jouables visibles
+            SCR_PLAY32 = 38, SCR_LEGEND33 = 39; // 33 La Légende Vivante
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -186,6 +186,7 @@ public class MainActivity extends Activity {
     private long promotion26Until = 0;
     private final Arena27 arena27 = new Arena27();
     private final Play32 play32 = new Play32(); // 32 hub jeux jouables
+    private final Legend33 legend33 = new Legend33(); // 33 arbre géant 2027
     private String sheet27Item = "tour_cristal", sheet27Label = "Tour Cristal Leaf";
     private boolean raidResultShown = false;
     private boolean filamentFailed = false;
@@ -279,6 +280,38 @@ public class MainActivity extends Activity {
         else play32.openGame(gameId, System.currentTimeMillis());
         if ("arene32".equals(gameId)) return; // déjà routé vers l'arène cartes
         goScreen(SCR_PLAY32, "Jeux 32", "Tous tes jeux, jouables au doigt…", "🎮");
+    }
+    // 33.0 : La Légende Vivante, arbre géant alimenté par les vraies actions.
+    private void openLegend33() {
+        ensureArenaSprites28();
+        legend33.petSprites = arena27.petSprites;
+        legend33.buildingSprites = arena27.buildingSprites;
+        legend33.cardSprites = arena27.cardSprites;
+        legend33.setState(state == null ? null : state.optJSONObject("legend33"));
+        legend33.setCallback(new Legend33.Callback() {
+            @Override public void onCommand(String op, JSONObject extra) {
+                command(op, extra, true);
+                legend33.setState(state == null ? null : state.optJSONObject("legend33"));
+            }
+            @Override public void onAction(String action) {
+                switch (action) {
+                    case "raid": openMode26(6); break;
+                    case "capture": openPlay32("capture32"); break;
+                    case "elevage": goScreen(SCR_BREED, "Élevage", "Parents visibles et combinaisons…", "💞"); break;
+                    case "jeux": openPlay32(null); break;
+                    case "guilde": goScreen(SCR_GUILD, "Guilde", "Membres, boss, quêtes, boutique…", "🛡️"); break;
+                    case "royaume": goScreen(SCR_WORLD3D, "Mon royaume", "Ton royaume en 3D…", "🏰"); break;
+                    case "collection": goScreen(SCR_EGGS, "Œufs (Index)", "Œufs, index des 2 000 et élevage…", "🥚"); break;
+                    case "aventure": goScreen(SCR_ADVENTURE, "Aventure", "Chapitres méthodiques et boss…", "🗺️"); break;
+                    case "rift": openLegend33(); break;
+                    case "guardian": openLegend33(); break;
+                    case "tree": openLegend33(); break;
+                    default: openPlay32(null); break;
+                }
+            }
+        });
+        legend33.open();
+        goScreen(SCR_LEGEND33, "La Légende Vivante", "Ton arbre 2027 grandit par tes vraies actions…", "🌳");
     }
     private void goScreen(int target, String title, String subtitle, String icon) {
         saveScroll(); showTransition(title, subtitle, icon, () -> { screen = target; scroll = scrollFor(target); if (target == SCR_EXPLORE) syncAvatarFromState(); });
@@ -864,6 +897,7 @@ public class MainActivity extends Activity {
             case SCR_MODE26: return mode26Title();
             case SCR_ARENA27: return "Arène cartes"; case SCR_CLAN27: return "Guerre de clan"; case SCR_SHEET27: return "Fiche défense";
             case SCR_KINGDOMS28: return "Royaumes"; case SCR_PLAY32: return "Jeux 32";
+            case SCR_LEGEND33: return "La Légende Vivante";
             default: return "Leaf of Legend";
         }
     }
@@ -2828,7 +2862,7 @@ public class MainActivity extends Activity {
             String[][] rowA = {
                     {"🏡", "Village"}, {"🏙️", "Ville"}, {"🃏", "Arène 3v3"}, {"👹", "Boss vagues"},
                     {"⭐", "Campagne idle"}, {"🌍", "Monde MMO"}, {"🏰", "Raid"}, {"🏆", "Ligues/clan"},
-                    {"⚔️", "Combat"}, {"🗺️", "Aventure"}, {"🧭", "Route 25 îles"}, {"🛡️", "Guilde"}, {"🎮", "Jeux 32"}};
+                    {"⚔️", "Combat"}, {"🗺️", "Aventure"}, {"🧭", "Route 25 îles"}, {"🛡️", "Guilde"}, {"🎮", "Jeux 32"}, {"🌳", "Légende 2027"}};
             Runnable[] actA = {
                     () -> openMode26(0), () -> openMode26(1), () -> openMode26(2), () -> openMode26(3),
                     () -> openMode26(4), () -> openMode26(5), () -> openMode26(6), () -> openMode26(7),
@@ -2836,7 +2870,7 @@ public class MainActivity extends Activity {
                     () -> goScreen(SCR_ADVENTURE, "Aventure", "Chapitres méthodiques et boss…", "🗺️"),
                     () -> { screen = SCR_ROUTE; scroll = scrollFor(screen); invalidate(); },
                     () -> goScreen(SCR_GUILD, "Guilde", "Membres, boss, quêtes, boutique…", "🛡️"),
-                    () -> openPlay32(null)};
+                    () -> openPlay32(null), () -> openLegend33()};
             // Rangée 2 : gestion du royaume et des pets.
             String[][] rowB = {
                     {"🎒", "Inventaire"}, {"💞", "Élevage"}, {"🛍️", "Boutique"}, {"🥚", "Index/œufs"},
@@ -3577,6 +3611,19 @@ public class MainActivity extends Activity {
                 if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
                     card(c, 4, bottomP - 11, 92, 9, 0xEE263238);
                     textCenter(c, toastMsg, 50, bottomP - 5.2f, 3.6f, 0xFFFFE58A, true);
+                }
+                if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
+                flushGL(true); c.restore(); return;
+            }
+            if (screen == SCR_LEGEND33) {
+                suppressGLFrame = true;
+                legend33.setState(state == null ? null : state.optJSONObject("legend33"));
+                legend33.draw(c, 100f * u(), h - 9f * u(), System.currentTimeMillis());
+                drawNav(c); drawCinematicOverlay(c);
+                float bottomL = h / u() - 9;
+                if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
+                    card(c, 4, bottomL - 11, 92, 9, 0xEE263238);
+                    textCenter(c, toastMsg, 50, bottomL - 5.2f, 3.6f, 0xFFFFE58A, true);
                 }
                 if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
                 flushGL(true); c.restore(); return;
@@ -4391,6 +4438,8 @@ public class MainActivity extends Activity {
             text(c, "Glisse : orbite • pince : zoom", left + 4, 20.5f, 2.8f, 0xFF67E8F9, false);
             text(c, world3dMoveMode ? "Touche le sol : déplacer ici" : "2 doigts : déplacer caméra", left + 4, 24.5f, 2.8f, 0xFFFFE58A, false);
             text(c, "Habitants • héros • pets • fontaines", left + 4, 28.5f, 2.6f, 0xFF67E8F9, false);
+            button(c, left + 2, 29.5f, 34, 7, "🌳 LÉGENDE VIVANTE 2027", 0xE62E7D32,
+                    () -> openLegend33());
             String[] labels = {"⚔️ ATTACK !", "🛍️ SHOP", "🃏 Arène cartes",
                     "🏆 Guerre clan", "🏰 Raid ennemi", "🏗️ Placement", "👀 Visiter"};
             for (int i = 0; i < labels.length; i++) {
@@ -10597,6 +10646,11 @@ public class MainActivity extends Activity {
                     return true;
                 case MotionEvent.ACTION_UP:
                     if (!dragged) {
+                        if (screen == SCR_LEGEND33 && y < getHeight() - 9*u()) {
+                            legend33.touch(x - ox(), y, 100f * u(), getHeight() - 9f * u(),
+                                    System.currentTimeMillis());
+                            invalidate(); return true;
+                        }
                         if (screen == SCR_PLAY32 && y < getHeight() - 9*u()) {
                             play32.touch(x - ox(), y, 100f * u(), getHeight() - 9f * u(),
                                     System.currentTimeMillis());

@@ -617,6 +617,14 @@ struct Game {
   int arena32_wins=0, arena32_losses=0, arena32_draws=0;
   int arena32_streak=0, arena32_best_streak=0, td32_best_wave=0;
   std::vector<std::string> arena32_claimed;
+  // Leaf of Legend 33.0 (schéma 17, champs additifs "v33") : La Légende Vivante.
+  std::map<std::string,int> branch33, week_branch33, month_sap33, choices33, daily_op33;
+  int sap33=0, total_actions33=0, guardian_bond33=0, streak33=0;
+  int64_t last_day33=-1, rift_week33=-1;
+  int rift_progress33=0, rift_wins33=0;
+  int boss_damage33=0, boss_attempts33=0, boss_wins33=0;
+  int64_t boss_day33=-1;
+  std::vector<std::string> claimed33, journal33, titles33;
 };
 
 Game g;
@@ -699,6 +707,7 @@ int64_t kingdom_upgrade_cost(const KingdomBuildingInfo& b,int level){
   double cost=double(b.base_cost)*std::pow(1.55,level)*(1.0+level*0.18);
   return int64_t(std::min(50000000.0,std::max(100.0,cost)));
 }
+int legend_choice33(const std::string& id){ auto it=g.choices33.find(id); return it==g.choices33.end()?-1:it->second; }
 int kingdom_power(){
   int p=0; for(auto& b:kKingdomBuildings) p+=kingdom_level(b.id)*b.power;
   // 31.0 : pièges, murs renforcés, coffre-fort, château de clan et troupes données
@@ -710,6 +719,7 @@ int kingdom_power(){
     else if(k=="research_def31") p+=kv.second*15; }
   p+=g.clan_troops31*2;
   p+=g.hero_level*8+g.hero_talent*12+g.hero_equipment*10+g.hero_rune*10+g.museum_level*5;
+  if(legend_choice33("couronne")==1) p=p*103/100; // choix permanent Défense
   for(int e=0;e<10;++e) if(g.tower_dragon[e]>=0) p+=15+g.tower_level[e]*3;
   return p;
 }
@@ -768,7 +778,7 @@ int formation_power12(){
     else if(k=="skill_book31") power+=kv.second*18;
     else if(k=="awakening31") power+=kv.second*45; }
   auto sp31=g.counts31.find("spell31"); if(sp31!=g.counts31.end()) power+=std::min(200,sp31->second*4);
-  return power*(100+synergy_pct30())/100; // 30.0 : bonus de synergie réel
+  int total=power*(100+synergy_pct30())/100; if(legend_choice33("couronne")==0) total=total*103/100; return total;
 }
 json strategy12_json(int64_t now){
   json buildings=json::array();
@@ -1459,7 +1469,7 @@ bool claimed31_has(const std::string& key){
   return std::find(g.claimed31.begin(),g.claimed31.end(),key)!=g.claimed31.end(); }
 int defense_power31(){
   int p=kingdom_power(); return p; }
-int loot_bonus31_pct(){ return level31("research_loot31")*4; }
+int loot_bonus31_pct(){ return level31("research_loot31")*4+(legend_choice33("couronne")==2?5:0); }
 int prod_bonus31_pct(){ return level31("research_prod31")*6; }
 json modes31_json(int64_t now){
   json entries=json::array();
@@ -1594,6 +1604,380 @@ json modes32_json(int64_t now){
     {"td_best_wave",g.td32_best_wave},
     {"note","32.0 : chaque jeu est une boucle jouable visible (placement, timing, choix, fusion, récolte) reliée à ta progression. Dresseurs simulés hors ligne, aucun asset copié."}};
 }
+// ---- Leaf of Legend 33.0 : La Légende Vivante (cadeau 2027) ----
+// Arbre géant alimenté par les vraies actions réussies dans tous les modes.
+// Aucun bouton de probabilité : sève, branches, fruits, constellation,
+// gardien, quêtes, faille et boss progressent par ce que Pierre fait.
+void gain_player_xp(int xp);
+json respond(bool ok,const std::string& msg,int64_t now,bool full=false);
+struct LegendBranch33{const char* id;const char* name;const char* icon;const char* desc;int sprite;};
+constexpr std::array<LegendBranch33,8> kLegendBranches33={{
+ {"raid","Raid & défense","🏰","Raids, arène, clan, défense du royaume",4},
+ {"capture","Capture","🎯","Pets sauvages approchés, affaiblis, capturés",12},
+ {"elevage","Élevage & liens","💞","Reproduction, éclosion, nourriture, évolution, familier",8},
+ {"jeux","Jeux 32","🎮","Les 30 jeux jouables au doigt",19},
+ {"guilde","Guilde","🛡️","Dons, quêtes, boss et entraide simulée",26},
+ {"royaume","Royaume","🏗️","Bâtiments, habitats, placement, collectes, recherches",2},
+ {"collection","Collection","🥚","Invocation, œufs, trade, index, personnalisation",15},
+ {"aventure","Aventure","🗺️","Campagne, donjons, monde, tournois, boss",22},
+}};
+struct LegendMonth33{const char* name;const char* season;const char* fruit;const char* desc;int goal;};
+constexpr std::array<LegendMonth33,12> kLegendMonths33={{
+ {"Janvier","Hiver","Fruit de Givre","La première feuille perce la neige.",35},
+ {"Février","Hiver","Fruit du Lien","Le gardien apprend ton style.",40},
+ {"Mars","Printemps","Fruit des Bourgeons","Les branches se réveillent.",45},
+ {"Avril","Printemps","Fruit de Pluie","Chaque action fait grandir une feuille.",50},
+ {"Mai","Printemps","Fruit des Fleurs","La constellation s'illumine.",55},
+ {"Juin","Été","Fruit du Soleil","Le royaume chante sous la canopée.",60},
+ {"Juillet","Été","Fruit des Marées","La faille hebdomadaire devient légende.",65},
+ {"Août","Été","Fruit d'Or","Les fruits mûrissent avec tes victoires.",70},
+ {"Septembre","Automne","Fruit des Routes","Chaque mode laisse une trace.",75},
+ {"Octobre","Automne","Fruit de Brume","Le boss annuel observe tes choix.",80},
+ {"Novembre","Automne","Fruit des Anciens","Les souvenirs deviennent des titres.",90},
+ {"Décembre","Hiver","Fruit de la Légende","Le dernier fruit ouvre le cœur de l'arbre.",100},
+}};
+int legend_count33(const std::map<std::string,int>& m,const std::string& id){
+  auto it=m.find(id); return it==m.end()?0:it->second; }
+bool legend_claimed33(const std::string& key){
+  return std::find(g.claimed33.begin(),g.claimed33.end(),key)!=g.claimed33.end(); }
+void legend_journal33(const std::string& line){
+  if(!g.journal33.empty()&&g.journal33.back()==line) return;
+  g.journal33.push_back(line);
+  if(g.journal33.size()>80) g.journal33.erase(g.journal33.begin(),g.journal33.end()-80); }
+void legend_title33(const std::string& title){
+  if(std::find(g.titles33.begin(),g.titles33.end(),title)==g.titles33.end()){
+    g.titles33.push_back(title); legend_journal33("👑 Titre gagné : "+title); } }
+struct LegendDate33{int year,month,day;};
+LegendDate33 legend_date33(int64_t now){
+  int64_t z=now/86400+719468;
+  int64_t era=(z>=0?z:z-146096)/146097;
+  int64_t doe=z-era*146097;
+  int64_t yoe=(doe-doe/1460+doe/36524-doe/146096)/365;
+  int64_t y=yoe+era*400;
+  int64_t doy=doe-(365*yoe+yoe/4-yoe/100);
+  int64_t mp=(5*doy+2)/153;
+  int64_t d=doy-(153*mp+2)/5+1;
+  int64_t m=mp<10?mp+3:mp-9;
+  return {int(y+(m<=2)),int(m),int(d)}; }
+std::string legend_month_key33(int year,int month){ return fmt::format("{}-{:02d}",year,month); }
+int legend_level33(){ return 1+int(std::sqrt(std::max(0,g.sap33)/25.0)); }
+int legend_guardian_stage33(){
+  int v=g.sap33+g.guardian_bond33*2;
+  return v>=900?5:v>=550?4:v>=320?3:v>=160?2:v>=60?1:0; }
+const LegendBranch33& legend_dominant33(){
+  const LegendBranch33* best=&kLegendBranches33[0];
+  for(auto& b:kLegendBranches33)
+    if(legend_count33(g.branch33,b.id)>legend_count33(g.branch33,best->id)) best=&b;
+  return *best; }
+const LegendBranch33& legend_weakest33(){
+  const LegendBranch33* best=&kLegendBranches33[0];
+  for(auto& b:kLegendBranches33)
+    if(legend_count33(g.branch33,b.id)<legend_count33(g.branch33,best->id)) best=&b;
+  return *best; }
+std::vector<std::string> legend_rift_steps33(int64_t now){
+  static const char* pool[]={"raid","capture","jeux","guilde","elevage","royaume","collection","aventure"};
+  int64_t week=now/(7*86400); std::vector<std::string> out;
+  for(int i=0;i<5;++i) out.push_back(pool[(week*3+i*2)%8]);
+  return out; }
+std::string legend_branch_name33(const std::string& id){
+  for(auto& b:kLegendBranches33) if(id==b.id) return std::string(b.icon)+" "+b.name;
+  return id; }
+void legend_refresh_week33(int64_t now){
+  int64_t week=now/(7*86400);
+  if(g.rift_week33!=week){ g.rift_week33=week; g.rift_progress33=0; g.week_branch33.clear(); } }
+std::string legend_record33(const std::string& op,const json& cmd,int64_t now){
+  legend_refresh_week33(now);
+  std::string cat; int sap=2;
+  auto has=[&](const char* s){ return op.find(s)!=std::string::npos; };
+  if(op=="play32_result"){
+    std::string id=cmd.value("id",std::string(""));
+    cat=id=="capture32"?"capture":id=="guilde32"?"guilde":id=="td32"||id=="arene32"||id=="survie32"?"raid":"jeux";
+    sap=cmd.value("win",0)?6:3;
+  } else if(op=="arena32_result"||op=="raid25_finish"||op=="raid_attack"||op=="raid_attack13"||
+            op=="kingdom_attack15"||op=="clan_war15"||op=="defense_wave"||op=="defense_test"){cat="raid";sap=6;}
+  else if(op=="encounter_action"||op=="wild16_capture"||op=="wild_action15"){cat="capture";sap=5;}
+  else if(has("breed")||op=="egg_hatch"||op=="feed"||op=="evolve"||op=="fusion"||
+          op=="companion_care30"||op=="companion"){cat="elevage";sap=4;}
+  else if(has("guild")||op=="boss16_attack"||op=="boss16_join"||op=="bot_help"||op=="bot_gift"){cat="guilde";sap=4;}
+  else if(has("building")||has("habitat")||has("structure")||op=="collect"||op=="collect_habitat"||
+          op=="kingdom_upgrade"||op=="feature31"||op=="terraform"||op=="expand_island"||op=="island_expand"){cat="royaume";sap=3;}
+  else if(has("summon")||has("trade")||op=="egg_shop_buy"||op=="buy_egg"||op=="index_reward_claim"||
+          has("customize")||op=="evolution_attempt"||op=="form_awaken"){cat="collection";sap=4;}
+  else if(has("battle")||has("dungeon")||has("adventure")||has("explore")||has("world")||
+          has("route")||has("island_travel")||has("tournament")||has("boss")||op=="daily_dungeon30"||
+          op=="endless_tower30"){cat="aventure";sap=4;}
+  else if(op=="quiz_answer"||op=="fishing_cast30"||has("bubble")||op=="mode_play"){cat="jeux";sap=3;}
+  else return "";
+  int64_t day=now/86400;
+  if(g.last_day33!=day){
+    g.streak33=(g.last_day33==day-1)?g.streak33+1:1;
+    g.last_day33=day; g.daily_op33.clear();
+    if(g.streak33==7) legend_title33("Gardien de la semaine");
+    if(g.streak33==30) legend_title33("Sève de trente jours");
+  }
+  std::string dkey=fmt::format("{}:{}",day,op);
+  int today=legend_count33(g.daily_op33,dkey); g.daily_op33[dkey]=today+1;
+  if(today>=12) sap=1; // anti-farm : l'action compte, la sève ralentit
+  if(legend_choice33("saison")==1&&cat=="elevage") sap+=1;
+  if(legend_choice33("constellation")==2) sap+=1;
+  LegendDate33 date=legend_date33(now);
+  std::string mk=legend_month_key33(date.year,date.month);
+  g.sap33+=sap; g.total_actions33++; g.branch33[cat]++; g.week_branch33[cat]++;
+  g.month_sap33[mk]+=sap;
+  if(cat=="elevage"||cat=="capture") g.guardian_bond33=std::min(1000,g.guardian_bond33+1);
+  if(cat=="raid"||cat=="aventure") g.boss_damage33+=sap*25;
+  std::string note;
+  auto steps=legend_rift_steps33(now);
+  if(g.rift_progress33<5&&steps[g.rift_progress33]==cat){
+    g.rift_progress33++;
+    note=fmt::format(" 🌌 Faille hebdomadaire {}/5 : {}",g.rift_progress33,
+      g.rift_progress33>=5?"récompense prête dans La Légende Vivante !":
+      "prochaine étape "+legend_branch_name33(steps[g.rift_progress33]));
+    if(g.rift_progress33>=5) legend_journal33("🌌 Faille hebdomadaire complétée par tes vraies actions.");
+  }
+  if(g.total_actions33==1){ legend_journal33("🌱 Première feuille de 2027 : "+legend_branch_name33(cat)+".");
+    legend_title33("Première feuille 2027"); }
+  if(g.total_actions33==50) legend_title33("Ami de l'Arbre");
+  if(g.total_actions33==200) legend_title33("Branches de légende");
+  if(g.sap33>=500) legend_title33("Cœur de sève");
+  if(g.sap33>=1500) legend_title33("Légende vivante 2027");
+  int mi=std::clamp(date.month-1,0,11);
+  if(date.year==2027&&g.month_sap33[mk]>=kLegendMonths33[mi].goal&&
+     !legend_claimed33("fruit:"+mk)&&g.month_sap33[mk]-sap<kLegendMonths33[mi].goal){
+    note+=fmt::format(" 🍎 {} prêt à cueillir !",kLegendMonths33[mi].fruit);
+    legend_journal33(std::string("🍎 ")+kLegendMonths33[mi].fruit+" a mûri grâce à tes actions.");
+  }
+  return note;
+}
+json legend33_json(int64_t now){
+  legend_refresh_week33(now);
+  LegendDate33 date=legend_date33(now);
+  int mi=std::clamp(date.month-1,0,11);
+  json branches=json::array(), stars=json::array();
+  static const int tiers[]={5,15,30,60,100};
+  for(auto& b:kLegendBranches33){
+    int n=legend_count33(g.branch33,b.id), wn=legend_count33(g.week_branch33,b.id);
+    int lvl=1+int(std::sqrt(n/3.0));
+    branches.push_back({{"id",b.id},{"name",b.name},{"icon",b.icon},{"desc",b.desc},
+      {"actions",n},{"week_actions",wn},{"level",lvl},{"sprite",b.sprite}});
+    for(int t=0;t<5;++t){
+      std::string key=fmt::format("star:{}:{}",b.id,t+1);
+      stars.push_back({{"branch",b.id},{"tier",t+1},{"goal",tiers[t]},{"progress",std::min(n,tiers[t])},
+        {"ready",n>=tiers[t]&&!legend_claimed33(key)},{"claimed",legend_claimed33(key)}});
+    }
+  }
+  json months=json::array();
+  for(int i=0;i<12;++i){
+    std::string mk=legend_month_key33(2027,i+1);
+    int sap=legend_count33(g.month_sap33,mk);
+    bool current=date.year==2027&&date.month==i+1;
+    bool unlocked=date.year>2027||(date.year==2027&&date.month>=i+1);
+    months.push_back({{"month",i+1},{"name",kLegendMonths33[i].name},{"season",kLegendMonths33[i].season},
+      {"fruit",kLegendMonths33[i].fruit},{"desc",kLegendMonths33[i].desc},{"goal",kLegendMonths33[i].goal},
+      {"sap",sap},{"current",current},{"unlocked",unlocked},
+      {"ready",unlocked&&sap>=kLegendMonths33[i].goal&&!legend_claimed33("fruit:"+mk)},
+      {"claimed",legend_claimed33("fruit:"+mk)}});
+  }
+  const LegendBranch33& dom=legend_dominant33();
+  const LegendBranch33& weak=legend_weakest33();
+  int stage=legend_guardian_stage33();
+  static const char* stages[]={"Graine gardienne","Pousse curieuse","Jeune gardien","Gardien des branches","Ancien de la canopée","Légende vivante"};
+  static const int stage_need[]={0,60,160,320,550,900};
+  json guardian={{"name","Sylvaris, gardien de ta légende"},{"style",dom.id},{"style_name",legend_branch_name33(dom.id)},
+    {"stage",stage},{"stage_name",stages[stage]},{"sprite",(dom.sprite+stage*3)%32},
+    {"bond",g.guardian_bond33},{"bond_next",stage<5?stage_need[stage+1]:stage_need[5]},
+    {"progress_value",g.sap33+g.guardian_bond33*2},
+    {"desc","Son apparence et son style suivent la branche que tu nourris le plus. Nourris-le, joue avec lui, entraîne-le : il évolue avec toi."}};
+  int64_t week=now/(7*86400);
+  auto steps=legend_rift_steps33(now);
+  json rift_steps=json::array();
+  for(int i=0;i<5;++i) rift_steps.push_back({{"branch",steps[i]},{"name",legend_branch_name33(steps[i])},
+    {"done",i<g.rift_progress33},{"current",i==g.rift_progress33}});
+  json rift={{"week",week},{"progress",g.rift_progress33},{"goal",5},{"steps",rift_steps},
+    {"ready",g.rift_progress33>=5&&!legend_claimed33(fmt::format("rift:{}",week))},
+    {"claimed",legend_claimed33(fmt::format("rift:{}",week))},{"wins",g.rift_wins33}};
+  int distinct_week=0; for(auto& b:kLegendBranches33) if(legend_count33(g.week_branch33,b.id)>0) distinct_week++;
+  auto quest=[&](const char* id,const std::string& name,const std::string& desc,int prog,int goal,
+                 const std::string& launch){
+    std::string key=fmt::format("quest:{}:{}",id,week);
+    return json{{"id",id},{"name",name},{"desc",desc},{"progress",std::min(prog,goal)},{"goal",goal},
+      {"ready",prog>=goal&&!legend_claimed33(key)},{"claimed",legend_claimed33(key)},{"launch",launch}};
+  };
+  json quests=json::array({
+    quest("weak","Nourrir la branche fragile",
+      "Fais 3 vraies actions en "+legend_branch_name33(weak.id)+" cette semaine.",
+      legend_count33(g.week_branch33,weak.id),3,weak.id),
+    quest("strong","Signature de ton style",
+      "Fais 5 vraies actions en "+legend_branch_name33(dom.id)+", ta branche dominante.",
+      legend_count33(g.week_branch33,dom.id),5,dom.id),
+    quest("variety","Arc-en-ciel de modes","Touche 4 branches différentes cette semaine.",distinct_week,4,"jeux"),
+    quest("rift","Traverser la faille","Avance de 3 étapes dans la faille hebdomadaire.",g.rift_progress33,3,"rift"),
+    quest("guardian","Lien du gardien","Atteins 25 de lien avec Sylvaris (soins, capture, élevage).",g.guardian_bond33,25,"guardian"),
+    quest("month","Fruit du mois","Fais mûrir le fruit de "+std::string(kLegendMonths33[mi].name)+".",
+      legend_count33(g.month_sap33,legend_month_key33(date.year,date.month)),kLegendMonths33[mi].goal,"tree")
+  });
+  struct Choice{const char* id;const char* name;const char* desc;const char* a;const char* b;const char* c;};
+  static const Choice choices[]={
+    {"couronne","Couronne de l'Arbre","Choix permanent, cosmétique + bonus réel.",
+     "Couronne d'épines : +3% puissance de formation","Couronne de pierre : +3% défense du royaume","Couronne d'or : +5% récompenses de la Légende"},
+    {"saison","Saison du cœur","La saison que l'arbre portera pour toi.",
+     "Printemps éternel : +nourriture des fruits","Été du lien : +1 sève en élevage","Hiver étoilé : +gemmes des fruits"},
+    {"gardien","Serment du gardien","Comment Sylvaris grandira à tes côtés.",
+     "Protecteur : +dégâts boss annuel","Compagnon : soins du gardien renforcés","Explorateur : +sève dans la faille"},
+    {"constellation","Constellation personnelle","La forme de tes souvenirs dans le ciel.",
+     "Dragon : +XP des récompenses Légende","Feuille : +or des récompenses Légende","Étoile filante : +1 sève par vraie action"}};
+  json choices_json=json::array();
+  for(auto& ch:choices) choices_json.push_back({{"id",ch.id},{"name",ch.name},{"desc",ch.desc},
+    {"options",json::array({ch.a,ch.b,ch.c})},{"selected",legend_choice33(ch.id)}});
+  int boss_hp=1000000;
+  int seals=std::min(12,g.sap33/125);
+  json boss={{"name","Cœur d'Ombre 2027"},{"hp",std::max(0,boss_hp-g.boss_damage33)},{"max_hp",boss_hp},
+    {"damage",g.boss_damage33},{"seals",seals},{"seals_total",12},
+    {"attempts_left",g.boss_day33==now/86400?std::max(0,3-g.boss_attempts33):3},
+    {"wins",g.boss_wins33},{"defeated",g.boss_damage33>=boss_hp},
+    {"desc","Boss final annuel : tes raids, aventures et attaques au timing brisent ses 12 sceaux. Aucun pet perdu."}};
+  json journal=json::array();
+  for(size_t i=g.journal33.size()>14?g.journal33.size()-14:0;i<g.journal33.size();++i)
+    journal.push_back(g.journal33[i]);
+  return {{"year",date.year},{"month",date.month},{"day",date.day},
+    {"month_name",kLegendMonths33[mi].name},{"season",kLegendMonths33[mi].season},
+    {"sap",g.sap33},{"level",legend_level33()},{"total_actions",g.total_actions33},
+    {"streak",g.streak33},{"branches",branches},{"months",months},{"guardian",guardian},
+    {"quests",quests},{"rift",rift},{"choices",choices_json},{"constellation",stars},
+    {"boss",boss},{"journal",journal},{"titles",g.titles33},
+    {"note","33.0 La Légende Vivante : cadeau 2027. L'arbre grandit par tes vraies actions dans tous les modes ; dresseurs/guilde simulés hors ligne."}};
+}
+std::string legend33_command(const std::string& op,const json& cmd,int64_t now){
+  legend_refresh_week33(now);
+  LegendDate33 date=legend_date33(now);
+  auto reward=[&](int64_t gold,int64_t food,int gems,int frags,int orbs){
+    if(legend_choice33("couronne")==2) gold=gold*105/100;
+    if(legend_choice33("constellation")==1) gold=gold*110/100;
+    g.gold+=gold; g.food+=food; g.gems+=gems; g.universal_fragments+=frags; g.orbs+=orbs;
+    gain_player_xp(legend_choice33("constellation")==0?45:30);
+    return fmt::format("+{} or, +{} nourriture, +{} gemmes, +{} fragments, +{} orbes",gold,food,gems,frags,orbs);
+  };
+  if(op=="legend_claim_fruit"){
+    int month=std::clamp(cmd.value("month",date.month),1,12);
+    std::string mk=legend_month_key33(2027,month);
+    if(date.year<2027||(date.year==2027&&date.month<month))
+      return respond(false,"Ce fruit n'est pas encore né : reviens en "+std::string(kLegendMonths33[month-1].name)+" 2027",now).dump();
+    if(legend_claimed33("fruit:"+mk)) return respond(false,"Fruit déjà cueilli : il reste dans ton journal",now).dump();
+    int sap=legend_count33(g.month_sap33,mk), goal=kLegendMonths33[month-1].goal;
+    if(sap<goal) return respond(false,fmt::format("{} : {}/{} sève ce mois-ci, nourris l'arbre par tes vraies actions",
+      kLegendMonths33[month-1].fruit,sap,goal),now).dump();
+    g.claimed33.push_back("fruit:"+mk);
+    int64_t food=250+month*40+(legend_choice33("saison")==0?300:0);
+    int gems=5+month+(legend_choice33("saison")==2?5:0);
+    std::string r=reward(1200+month*350,food,gems,10+month,4);
+    legend_title33(std::string("Cueilleur de ")+kLegendMonths33[month-1].name);
+    legend_journal33(std::string("🍎 Fruit cueilli : ")+kLegendMonths33[month-1].fruit+".");
+    return respond(true,fmt::format("🍎 {} cueilli ! {}",kLegendMonths33[month-1].fruit,r),now).dump();
+  }
+  if(op=="legend_star_claim"){
+    std::string branch=cmd.value("branch",std::string(""));
+    int tier=std::clamp(cmd.value("tier",1),1,5);
+    static const int tiers[]={5,15,30,60,100};
+    bool known=false; for(auto& b:kLegendBranches33) known=known||branch==b.id;
+    if(!known) return respond(false,"Branche inconnue",now).dump();
+    std::string key=fmt::format("star:{}:{}",branch,tier);
+    if(legend_claimed33(key)) return respond(false,"Étoile déjà allumée dans ta constellation",now).dump();
+    int n=legend_count33(g.branch33,branch);
+    if(n<tiers[tier-1]) return respond(false,fmt::format("Constellation {} : {}/{} actions pour cette étoile",
+      legend_branch_name33(branch),n,tiers[tier-1]),now).dump();
+    g.claimed33.push_back(key);
+    std::string r=reward(500*tier,120*tier,2*tier,4*tier,2);
+    legend_journal33("⭐ Étoile allumée : "+legend_branch_name33(branch)+" niveau "+std::to_string(tier)+".");
+    return respond(true,"⭐ Constellation mémoire : "+legend_branch_name33(branch)+" • "+r,now).dump();
+  }
+  if(op=="legend_quest_claim"){
+    std::string id=cmd.value("id",std::string(""));
+    json st=legend33_json(now);
+    for(auto& q:st["quests"]) if(q.value("id",std::string(""))==id){
+      if(q.value("claimed",false)) return respond(false,"Quête déjà récompensée cette semaine",now).dump();
+      if(!q.value("ready",false)) return respond(false,fmt::format("Quête personnalisée : {}/{}",
+        q.value("progress",0),q.value("goal",0)),now).dump();
+      g.claimed33.push_back(fmt::format("quest:{}:{}",id,now/(7*86400)));
+      std::string r=reward(900,220,4,8,3);
+      legend_journal33("📜 Quête de la Légende accomplie : "+q.value("name",std::string(""))+".");
+      return respond(true,"📜 "+q.value("name",std::string(""))+" accomplie ! "+r,now).dump();
+    }
+    return respond(false,"Quête inconnue",now).dump();
+  }
+  if(op=="legend_choice"){
+    std::string id=cmd.value("id",std::string(""));
+    int option=std::clamp(cmd.value("option",-1),-1,2);
+    static const char* ids[]={"couronne","saison","gardien","constellation"};
+    bool known=false; for(auto x:ids) known=known||id==x;
+    if(!known||option<0) return respond(false,"Choix inconnu",now).dump();
+    if(legend_choice33(id)>=0) return respond(false,"Choix permanent déjà gravé dans l'écorce",now).dump();
+    g.choices33[id]=option;
+    legend_journal33("🌳 Choix permanent gravé : "+id+" → option "+std::to_string(option+1)+".");
+    legend_title33("Graveur de choix");
+    return respond(true,"🌳 Choix permanent gravé dans l'écorce : bonus réel actif dès maintenant",now).dump();
+  }
+  if(op=="legend_rift_claim"){
+    int64_t week=now/(7*86400);
+    std::string key=fmt::format("rift:{}",week);
+    if(legend_claimed33(key)) return respond(false,"Faille déjà récompensée cette semaine",now).dump();
+    if(g.rift_progress33<5) return respond(false,fmt::format("Faille hebdomadaire : {}/5 étapes, prochaine {}",
+      g.rift_progress33,legend_branch_name33(legend_rift_steps33(now)[g.rift_progress33])),now).dump();
+    g.claimed33.push_back(key); g.rift_wins33++;
+    if(legend_choice33("gardien")==2) g.sap33+=25;
+    std::string r=reward(2500,500,10,20,6);
+    legend_title33("Traverseur de faille");
+    legend_journal33("🌌 Récompense de faille récupérée.");
+    return respond(true,"🌌 Faille hebdomadaire traversée ! "+r,now).dump();
+  }
+  if(op=="legend_guardian_care"){
+    std::string action=cmd.value("action",std::string("play"));
+    int bond=0,sap=0; std::string what;
+    if(action=="feed"){ if(g.food<40) return respond(false,"Il faut 40 nourriture pour nourrir Sylvaris",now).dump();
+      g.food-=40; bond=8; sap=4; what="mange les fruits de l'arbre"; }
+    else if(action=="play"){ if(g.gold<60) return respond(false,"Il faut 60 or pour jouer avec Sylvaris",now).dump();
+      g.gold-=60; bond=6; sap=3; what="joue entre les branches"; }
+    else if(action=="train"){ if(g.food<70) return respond(false,"Il faut 70 nourriture pour entraîner Sylvaris",now).dump();
+      g.food-=70; bond=12; sap=6; g.boss_damage33+=250; what="s'entraîne contre l'ombre du boss"; }
+    else return respond(false,"Soin inconnu : feed, play ou train",now).dump();
+    if(legend_choice33("gardien")==1) bond+=4;
+    int stage_before=legend_guardian_stage33();
+    g.guardian_bond33=std::min(1000,g.guardian_bond33+bond); g.sap33+=sap;
+    g.month_sap33[legend_month_key33(date.year,date.month)]+=sap;
+    int stage_after=legend_guardian_stage33();
+    if(stage_after>stage_before){
+      legend_journal33("🌿 Sylvaris évolue : nouveau stade de gardien !");
+      legend_title33("Ami du gardien");
+    }
+    return respond(true,fmt::format("🌿 Sylvaris {} : lien {}, +{} sève{}",
+      what,g.guardian_bond33,sap,stage_after>stage_before?" • ÉVOLUTION DU GARDIEN !":""),now).dump();
+  }
+  if(op=="legend_boss_attack"){
+    int64_t day=now/86400;
+    if(g.boss_day33!=day){ g.boss_day33=day; g.boss_attempts33=0; }
+    if(g.boss_attempts33>=3) return respond(false,"Cœur d'Ombre : 3 attaques au timing par jour, reviens demain",now).dump();
+    if(g.food<30) return respond(false,"Il faut 30 nourriture pour attaquer le boss annuel",now).dump();
+    int quality=std::clamp(cmd.value("quality",0),0,100);
+    g.food-=30; g.boss_attempts33++;
+    int dmg=formation_power12()/2+quality*35+g.sap33*2+(legend_choice33("gardien")==0?1500:0);
+    int seals_before=std::min(12,g.sap33/125);
+    g.boss_damage33+=dmg; g.sap33+=quality>=80?8:4;
+    g.month_sap33[legend_month_key33(date.year,date.month)]+=quality>=80?8:4;
+    int seals_after=std::min(12,g.sap33/125);
+    std::string extra;
+    if(seals_after>seals_before){ extra=fmt::format(" • sceau {}/12 brisé !",seals_after);
+      legend_journal33(fmt::format("👹 Sceau {}/12 du Cœur d'Ombre brisé.",seals_after)); }
+    if(g.boss_damage33>=1000000&&g.boss_wins33==0){
+      g.boss_wins33=1; legend_title33("Vainqueur du Cœur d'Ombre 2027");
+      legend_journal33("👑 Cœur d'Ombre 2027 vaincu : la Légende est complète.");
+      extra+=" • 👑 BOSS ANNUEL VAINCU !";
+      g.gems+=100; g.universal_fragments+=100;
+    }
+    return respond(true,fmt::format("👹 Timing {}% : {} dégâts au Cœur d'Ombre (total {}/1000000){}",
+      quality,dmg,g.boss_damage33,extra),now).dump();
+  }
+  return "";
+}
+
 int era_required_level(int era){ return 1+era*3; }
 int64_t era_unlock_cost(int era){ return era<=0?0:600LL*era*era; }
 // ---- Tours gardiennes : 1 par élément, bonus si un gardien est assigné ----
@@ -2752,6 +3136,14 @@ json save_json() {
     {"arena_losses",g.arena32_losses},{"arena_draws",g.arena32_draws},
     {"arena_streak",g.arena32_streak},{"arena_best_streak",g.arena32_best_streak},
     {"td_best_wave",g.td32_best_wave},{"arena_claimed",g.arena32_claimed}};
+  j["v33"]={{"branch",g.branch33},{"week_branch",g.week_branch33},{"month_sap",g.month_sap33},
+    {"choices",g.choices33},{"daily_op",g.daily_op33},{"sap",g.sap33},
+    {"total_actions",g.total_actions33},{"guardian_bond",g.guardian_bond33},
+    {"streak",g.streak33},{"last_day",g.last_day33},{"rift_week",g.rift_week33},
+    {"rift_progress",g.rift_progress33},{"rift_wins",g.rift_wins33},
+    {"boss_damage",g.boss_damage33},{"boss_attempts",g.boss_attempts33},
+    {"boss_wins",g.boss_wins33},{"boss_day",g.boss_day33},
+    {"claimed",g.claimed33},{"journal",g.journal33},{"titles",g.titles33}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -3203,6 +3595,34 @@ bool load_json(const json& j) {
       for(auto& kv:ng.wins32) kv.second=std::clamp(kv.second,0,1000000);
       for(auto& kv:ng.best32) kv.second=std::clamp(kv.second,0,100000000);
     }catch(...){ /* champs 32.0 corrompus : valeurs par défaut, partie gardée */ }
+    try{ auto v=j.value("v33",json::object()); // 33.0 additif : absent = défauts
+      ng.branch33=v.value("branch",std::map<std::string,int>{});
+      ng.week_branch33=v.value("week_branch",std::map<std::string,int>{});
+      ng.month_sap33=v.value("month_sap",std::map<std::string,int>{});
+      ng.choices33=v.value("choices",std::map<std::string,int>{});
+      ng.daily_op33=v.value("daily_op",std::map<std::string,int>{});
+      ng.sap33=std::clamp(v.value("sap",0),0,100000000);
+      ng.total_actions33=std::clamp(v.value("total_actions",0),0,100000000);
+      ng.guardian_bond33=std::clamp(v.value("guardian_bond",0),0,1000);
+      ng.streak33=std::clamp(v.value("streak",0),0,100000);
+      ng.last_day33=v.value("last_day",int64_t(-1));
+      ng.rift_week33=v.value("rift_week",int64_t(-1));
+      ng.rift_progress33=std::clamp(v.value("rift_progress",0),0,5);
+      ng.rift_wins33=std::clamp(v.value("rift_wins",0),0,100000);
+      ng.boss_damage33=std::clamp(v.value("boss_damage",0),0,100000000);
+      ng.boss_attempts33=std::clamp(v.value("boss_attempts",0),0,3);
+      ng.boss_wins33=std::clamp(v.value("boss_wins",0),0,100000);
+      ng.boss_day33=v.value("boss_day",int64_t(-1));
+      ng.claimed33=v.value("claimed",std::vector<std::string>{});
+      ng.journal33=v.value("journal",std::vector<std::string>{});
+      ng.titles33=v.value("titles",std::vector<std::string>{});
+      if(ng.journal33.size()>80) ng.journal33.erase(ng.journal33.begin(),ng.journal33.end()-80);
+      for(auto& kv:ng.branch33) kv.second=std::clamp(kv.second,0,1000000);
+      for(auto& kv:ng.week_branch33) kv.second=std::clamp(kv.second,0,1000000);
+      for(auto& kv:ng.month_sap33) kv.second=std::clamp(kv.second,0,1000000);
+      for(auto& kv:ng.choices33) kv.second=std::clamp(kv.second,0,2);
+      for(auto& kv:ng.daily_op33) kv.second=std::clamp(kv.second,0,1000000);
+    }catch(...){ /* champs 33.0 corrompus : valeurs par défaut, partie gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -4098,7 +4518,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -4129,7 +4549,7 @@ json snapshot(int64_t now, bool full=false) {
   return s;
 }
 
-json respond(bool ok, const std::string& msg, int64_t now, bool full=false) {
+json respond(bool ok, const std::string& msg, int64_t now, bool full) {
   return {{"ok", ok}, {"msg", msg}, {"state", snapshot(now,full)}};
 }
 
@@ -4414,7 +4834,7 @@ bool import_save(const std::string& save_json_text) {
   try { return load_json(json::parse(save_json_text)); } catch (...) { return false; }
 }
 
-std::string handle_command(const std::string& command_json) {
+std::string handle_command_inner33(const std::string& command_json) {
   json cmd;
   try { cmd = json::parse(command_json); } catch (...) { cmd = json::object(); }
   std::string op = cmd.value("op", std::string("state"));
@@ -6402,6 +6822,10 @@ std::string handle_command(const std::string& command_json) {
           ?fmt::format(" • 🏆 PROMOTION ligue {} !",league_name_after):std::string("")),now).dump();
     }
 
+    if(op.rfind("legend_",0)==0){
+      std::string r33=legend33_command(op,cmd,now);
+      if(!r33.empty()) return r33;
+    }
     // ---- Leaf of Legend 31.0 : intégration exhaustive (feature31) ----
     if(op=="feature31"){
       std::string id=cmd.value("id",std::string(""));
@@ -7253,4 +7677,24 @@ std::string handle_command(const std::string& command_json) {
   }
 }
 
+std::string handle_command(const std::string& command_json) {
+  json cmd; try{ cmd=json::parse(command_json); }catch(...){ cmd=json::object(); }
+  std::string op=cmd.value("op",std::string("state"));
+  int64_t now=cmd.value("now",int64_t(0));
+  std::string out=handle_command_inner33(command_json);
+  try{
+    json r=json::parse(out);
+    if(r.value("ok",false)&&g_started&&op!="state"&&op!="tick"&&op!="load"&&
+       op!="new_game"&&op!="import_save"&&op!="reset"&&op.rfind("legend_",0)!=0){
+      std::string note=legend_record33(op,cmd,now);
+      if(!note.empty()||true){
+        bool full=r.contains("state")&&r["state"].contains("catalog");
+        r["state"]=snapshot(now,full);
+        if(!note.empty()) r["msg"]=r.value("msg",std::string(""))+note;
+        out=r.dump();
+      }
+    }
+  }catch(...){ /* la réponse d'origine reste valable */ }
+  return out;
+}
 }  // namespace leaf::dragons

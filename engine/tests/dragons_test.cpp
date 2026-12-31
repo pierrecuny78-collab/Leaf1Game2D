@@ -1773,3 +1773,80 @@ TEST_CASE("32.0 jeux jouables visibles et progression arene persistante") {
   exported["v32"]={{"plays","pas-un-objet"},{"arena_trophies","beaucoup"}};
   REQUIRE(import_save(exported.dump()));
 }
+
+TEST_CASE("33.0 La Legende Vivante alimentee par les vraies actions") {
+  reset_game();
+  int64_t t=1798804800; // 1er janvier 2027 12:00 UTC
+  cmd("new_game",t);
+  auto s=cmd("state",t)["state"];
+  REQUIRE(s["legend33"]["year"]==2027);
+  REQUIRE(s["legend33"]["month"]==1);
+  REQUIRE(s["legend33"]["branches"].size()==8);
+  REQUIRE(s["legend33"]["months"].size()==12);
+  REQUIRE(s["legend33"]["quests"].size()==6);
+  REQUIRE(s["legend33"]["rift"]["steps"].size()==5);
+  REQUIRE(s["legend33"]["choices"].size()==4);
+  REQUIRE(s["legend33"]["constellation"].size()==40);
+  REQUIRE(s["legend33"]["sap"]==0);
+  // Échec = aucune sève ; réussite réelle = branche + sève + journal/titre.
+  REQUIRE(cmd("play32_result",t+1,{{"id","inconnu32"},{"score",10},{"win",1}})["ok"]==false);
+  REQUIRE(cmd("state",t+2)["state"]["legend33"]["sap"]==0);
+  REQUIRE(cmd("play32_result",t+3,{{"id","capture32"},{"score",900},{"win",1}})["ok"]==true);
+  REQUIRE(cmd("arena32_result",t+4,{{"battle_id","legend-33-a"},{"player_crowns",3},{"enemy_crowns",0},{"outcome",1}})["ok"]==true);
+  REQUIRE(cmd("guild16_donate",t+5)["ok"]==true);
+  int dragon_id=cmd("state",t+6)["state"]["dragons"][0]["id"];
+  REQUIRE(cmd("feed",t+7,{{"dragon_id",dragon_id}})["ok"]==true);
+  s=cmd("state",t+8)["state"];
+  REQUIRE(s["legend33"]["sap"].get<int>()>=15);
+  REQUIRE(s["legend33"]["total_actions"]==4);
+  bool capture_branch=false, raid_branch=false;
+  for(auto& b:s["legend33"]["branches"]){
+    if(b["id"]=="capture") capture_branch=b["actions"]==1;
+    if(b["id"]=="raid") raid_branch=b["actions"]==1;
+  }
+  REQUIRE(capture_branch); REQUIRE(raid_branch);
+  REQUIRE(s["legend33"]["titles"].size()>=1);
+  REQUIRE(s["legend33"]["journal"].size()>=1);
+  // Choix permanent : une fois gravé, impossible de le changer.
+  REQUIRE(cmd("legend_choice",t+10,{{"id","couronne"},{"option",0}})["ok"]==true);
+  REQUIRE(cmd("legend_choice",t+11,{{"id","couronne"},{"option",1}})["ok"]==false);
+  REQUIRE(cmd("legend_choice",t+12,{{"id","inconnu"},{"option",0}})["ok"]==false);
+  // Gardien : soins réels, lien et sève.
+  int bond0=cmd("state",t+13)["state"]["legend33"]["guardian"]["bond"];
+  REQUIRE(cmd("legend_guardian_care",t+14,{{"action","play"}})["ok"]==true);
+  REQUIRE(cmd("state",t+15)["state"]["legend33"]["guardian"]["bond"].get<int>()>bond0);
+  // Boss annuel au timing : dégâts, limite quotidienne.
+  REQUIRE(cmd("legend_boss_attack",t+16,{{"quality",100}})["ok"]==true);
+  REQUIRE(cmd("state",t+17)["state"]["legend33"]["boss"]["damage"].get<int>()>0);
+  REQUIRE(cmd("legend_boss_attack",t+18,{{"quality",90}})["ok"]==true);
+  REQUIRE(cmd("legend_boss_attack",t+19,{{"quality",80}})["ok"]==true);
+  REQUIRE(cmd("legend_boss_attack",t+20,{{"quality",80}})["ok"]==false);
+  // Fruit de janvier : assez de vraies actions Jeux 32 gagnées.
+  for(int i=0;i<8;++i)
+    REQUIRE(cmd("play32_result",t+30+i,{{"id","quiz32"},{"score",800},{"win",1}})["ok"]==true);
+  s=cmd("state",t+50)["state"];
+  REQUIRE(s["legend33"]["months"][0]["ready"]==true);
+  int64_t gold0=s["gold"].get<int64_t>();
+  REQUIRE(cmd("legend_claim_fruit",t+51,{{"month",1}})["ok"]==true);
+  REQUIRE(cmd("legend_claim_fruit",t+52,{{"month",1}})["ok"]==false);
+  REQUIRE(cmd("legend_claim_fruit",t+53,{{"month",12}})["ok"]==false);
+  REQUIRE(cmd("state",t+54)["state"]["gold"].get<int64_t>()>gold0);
+  // Constellation : étoile Jeux niveau 1 après 5 actions.
+  REQUIRE(cmd("legend_star_claim",t+55,{{"branch","jeux"},{"tier",1}})["ok"]==true);
+  REQUIRE(cmd("legend_star_claim",t+56,{{"branch","jeux"},{"tier",1}})["ok"]==false);
+  // Sauvegarde v33 additive, ancienne sans v33 et corrompue tolérées.
+  auto exported=json::parse(export_save());
+  REQUIRE(exported["schema"]==17);
+  REQUIRE(exported.contains("v33"));
+  REQUIRE(import_save(exported.dump()));
+  s=cmd("state",t+60)["state"];
+  REQUIRE(s["legend33"]["months"][0]["claimed"]==true);
+  REQUIRE(s["legend33"]["choices"][0]["selected"]==0);
+  exported.erase("v33");
+  REQUIRE(import_save(exported.dump()));
+  s=cmd("state",t+61)["state"];
+  REQUIRE(s["legend33"]["branches"].size()==8);
+  REQUIRE(s["dragons"].size()>=3);
+  exported["v33"]={{"branch","pas-un-objet"},{"sap","beaucoup"}};
+  REQUIRE(import_save(exported.dump()));
+}
