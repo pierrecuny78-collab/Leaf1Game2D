@@ -90,6 +90,10 @@ public final class Raid25 {
         public JSONObject target;
         public String botId = "lina", targetName = "Royaume ennemi", scope = "world";
         public int biome, seed, deck;
+        /** 29.0 disposition des murs du défenseur (0 anneau, 1 couloirs,
+         *  2 îlots, 3 spirale) : lue par Raid3DView pour dessiner les
+         *  compartiments au sol propres à ce royaume ennemi. */
+        public int layout;
         public final List<CardDef> allCards = new ArrayList<>();
         public final List<CardDef> hand = new ArrayList<>();
         public final List<CardDef> queue = new ArrayList<>();
@@ -153,7 +157,7 @@ public final class Raid25 {
         }
 
         private void buildBase() {
-            int layout = Math.floorMod(target.optInt("layout", 0), 4);
+            layout = Math.floorMod(target.optInt("layout", 0), 4);
             addBuilding(0, "Citadelle du Roi Dragon", 0, -5.5f, 3.2f, 5200, 0, 0);
             float[][] towers = {{-10,-11},{10,-11},{-13,-1},{13,-1},{0,-13.5f},{-7,4},{7,4}};
             int towerCount = Math.max(4, Math.min(7, target.optInt("towers", 5)));

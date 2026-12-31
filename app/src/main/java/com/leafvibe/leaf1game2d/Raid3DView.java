@@ -8,15 +8,18 @@ import android.opengl.Matrix;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
-import java.util.ArrayList;
-import java.util.List;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * 25.0 — vraie scène 3D du raid (OpenGL ES 2.0) : base ennemie, murs,
- * tours, unités animées, projectiles et effets. Aucun rebuild de monde
- * au geste : caméra par matrices, maillage dynamique borné et réutilisé.
+ * 30.0 — repli du raid si Filament échoue (RaidFilamentView = rendu
+ * principal pets GLB 3D) ; sinon inchangé depuis 29.0.
+ * 29.0 — sol 3D du raid (OpenGL ES 2.0) : royaume ennemi plein écran sans
+ * fond générique ni volume géométrique. Bâtiments/murs/héros/pets sont les
+ * sprites détourés de MainActivity.drawRaidSprites28 projetés au sol ; ici
+ * tablier du biome, plateforme compartimentée du défenseur, allées, socles,
+ * ombres de contact, décombres plats et impacts. Caméra orbite/zoom/pan
+ * par matrices, maillage dynamique borné et réutilisé, aucun rebuild au geste.
  */
 public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Renderer {
     private Raid25.Battle battle;
@@ -54,6 +57,14 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
         panZ = Math.max(-13f, Math.min(8f, panZ - dy * 0.025f));
     }
     public void recenter() { yaw = 0; pitch = 0.86f; distance = 43f; panX = 0; panZ = -2f; }
+    /** 30.0 reprend la caméra du rendu Filament quand il bascule en repli. */
+    public void setCamera(float yaw, float pitch, float distance, float panX, float panZ) {
+        this.yaw = Math.max(-0.85f, Math.min(0.85f, yaw));
+        this.pitch = Math.max(0.48f, Math.min(1.18f, pitch));
+        this.distance = Math.max(28f, Math.min(58f, distance));
+        this.panX = Math.max(-12f, Math.min(12f, panX));
+        this.panZ = Math.max(-13f, Math.min(8f, panZ));
+    }
 
     /** Rayon écran -> sol y=0, pour déployer exactement où Pierre touche. */
     public float[] groundPoint(float sx, float sy) {
@@ -136,102 +147,114 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
         GLES20.glDisable(GLES20.GL_BLEND);
     }
 
+    /**
+     * 29.0 — royaume ennemi réel plein écran, SANS aucun volume géométrique :
+     * bâtiments, murs, héros et pets sont les sprites détourés dessinés par
+     * MainActivity.drawRaidSprites28 (raid25/buildings + pets_hd), projetés
+     * au sol via project(). Ici uniquement le sol propre au défenseur :
+     * tablier du biome jusqu'aux bords (pas de fond générique), plateforme
+     * compartimentée selon battle.layout, allées, socles et ombres de
+     * contact sous chaque sprite (profondeur lisible), zone de déploiement,
+     * décombres plats, anneaux d'impact. Caméra orbite/zoom/pan inchangée.
+     */
     private void buildScene(float t) {
-        int biome = battle.biome;
+        int biome = Math.floorMod(battle.biome, 4);
         int groundA = new int[]{0xFF2E5E3A,0xFF6B3A1E,0xFF14586B,0xFF3A4A7A}[biome];
         int groundB = new int[]{0xFF35704A,0xFF7A4526,0xFF1A6B82,0xFF46598F}[biome];
-        // 28.0 sol de base lisible (grandes zones, pas de damier), zone cyan de déploiement.
-        for (int x = -11; x < 11; x += 2) for (int z = -9; z < 9; z += 2)
+        int apron   = new int[]{0xFF1C3A26,0xFF452412,0xFF0C3A4A,0xFF26325A}[biome];
+        int apronB  = new int[]{0xFF22452E,0xFF502B16,0xFF10465A,0xFF2E3D6B}[biome];
+        int accent  = new int[]{0xFF8B5CF6,0xFFFF7043,0xFF22D3EE,0xFFFFD54F}[biome];
+        int plaza   = new int[]{0xFF3E2A63,0xFF7A3B1E,0xFF175E75,0xFF4A3A7A}[biome];
+        int path    = new int[]{0xFFC9B18A,0xFFD9A05B,0xFF9AD6E8,0xFFC9B8E8}[biome];
+        int seed = battle.seed;
+        // Tablier du biome jusqu'aux bords de l'écran (aucun vide générique).
+        for (int x = -36; x < 36; x += 6) for (int z = -30; z < 24; z += 6)
+            mesh.quad(x, -0.06f, z, x + 6, -0.06f, z, x + 6, -0.06f, z + 6, x, -0.06f, z + 6,
+                    ((x + z) / 6 & 1) == 0 ? apron : apronB);
+        // Détails de sol du biome, déterministes par graine du défenseur :
+        // mares/lave/éclats plats, jamais de formes dressées.
+        for (int i = 0; i < 30; i++) {
+            float hx = hash(seed * 31 + i * 17), hz = hash(seed * 57 + i * 29);
+            float x = -34 + hx * 68, z = -28 + hz * 50;
+            if (x > -23 && x < 23 && z > -19 && z < 17) continue; // hors plateforme
+            float r = 0.8f + hash(seed + i * 7) * 1.7f;
+            mesh.disc(x, -0.03f, z, r, r * 0.62f, withAlpha(accent, 0x30), 10);
+        }
+        // Plateforme de la base ennemie (damier doux du biome).
+        for (int x = -11; x < 11; x += 2) for (int z = -9; z < 4; z += 2)
             mesh.quad(x * 2f, 0, z * 2f, x * 2f + 4, 0, z * 2f, x * 2f + 4, 0, z * 2f + 4, x * 2f, 0, z * 2f + 4,
                     ((x + z) & 2) == 0 ? groundA : groundB);
-        mesh.quad(-21, 0.04f, 8.2f, 21, 0.04f, 8.2f, 21, 0.04f, 16, -21, 0.04f, 16, 0x5522D3EE);
-        for (int i = -10; i <= 10; i++) mesh.box(i * 2f, 0.10f, 8.2f, 0.16f, 0.12f, 0.35f, 0xFF22D3EE);
-        // 28.0 : bâtiments et pets sont des sprites détourés dessinés par
-        // MainActivity.drawRaidSprites28, projetés au sol. Ici, plus aucune
-        // forme géométrique pour eux : seulement sol, déploiement, impacts.
+        // Compartiments au sol : cour du donjon, quartiers ressources/habitats.
+        mesh.disc(0, 0.03f, -5.5f, 9.5f, 6.8f, withAlpha(plaza, 0xB8), 26);
+        mesh.ring(0, 0.05f, -5.5f, 9.5f, withAlpha(accent, 0x66), 0f);
+        mesh.disc(-6.5f, 0.03f, -6.5f, 4.4f, 3.4f, withAlpha(0xFFFFD54F, 0x2E), 18);
+        mesh.disc(6.5f, 0.03f, -6.5f, 4.4f, 3.4f, withAlpha(0xFF22D3EE, 0x2E), 18);
+        mesh.disc(-10.5f, 0.03f, 5.5f, 5.2f, 3.6f, withAlpha(0xFF22C55E, 0x2E), 18);
+        mesh.disc(10.5f, 0.03f, 5.5f, 5.2f, 3.6f, withAlpha(0xFF22C55E, 0x2E), 18);
+        mesh.disc(0, 0.03f, -13.5f, 8.5f, 3.6f, withAlpha(accent, 0x2A), 20);
+        // Allées : de la zone de déploiement vers la citadelle et les habitats.
+        mesh.ribbon(0, 16, 0, -5.5f, 2.4f, 0.04f, withAlpha(path, 0x8C));
+        mesh.ribbon(0, 5.5f, -10.5f, 5.5f, 1.6f, 0.04f, withAlpha(path, 0x66));
+        mesh.ribbon(0, 5.5f, 10.5f, 5.5f, 1.6f, 0.04f, withAlpha(path, 0x66));
+        mesh.ribbon(-13, -1, 13, -1, 1.4f, 0.035f, withAlpha(path, 0x4D));
+        // Ligne de compartiment reliant les murs dans l'ordre du layout
+        // (anneau/couloirs/îlots/spirale) : ruban plat sous les sprites murs.
+        Raid25.Building prevWall = null;
+        for (Raid25.Building b : battle.buildings) {
+            if (b.kind != 7) continue;
+            if (prevWall != null && b.alive && prevWall.alive)
+                mesh.ribbon(prevWall.x, prevWall.z, b.x, b.z, 0.85f, 0.045f, withAlpha(accent, 0x59));
+            prevWall = b;
+        }
+        // Socles, portées de tours, ombres de contact, décombres plats.
+        for (Raid25.Building b : battle.buildings) {
+            if (!b.alive) {
+                mesh.disc(b.x, 0.05f, b.z, b.radius * 1.45f, b.radius * 0.95f, 0xB81A1026, 16);
+                mesh.disc(b.x, 0.07f, b.z, b.radius * 0.8f, b.radius * 0.52f, 0x8C2A1A33, 12);
+                mesh.ring(b.x, 0.08f, b.z, b.radius * 1.15f, 0x59FF7043, t * 0.6f);
+                continue;
+            }
+            mesh.disc(b.x + 0.35f, 0.055f, b.z + 0.30f, b.radius * 1.38f, b.radius * 0.82f, 0x66000000, 18);
+            mesh.disc(b.x, 0.065f, b.z, b.radius * 1.22f, b.radius * 0.78f,
+                    withAlpha(b.kind == 0 ? 0xFFFFD54F : accent, b.kind == 7 ? 0x40 : 0x30), 18);
+            if (b.kind == 1 && b.range > 0)
+                mesh.ring(b.x, 0.05f, b.z, b.range, 0x14FF7043, 0f); // portée, très discrète
+        }
+        // Ombres de contact + anneau d'allégeance sous héros/pets (sprites).
+        for (Raid25.Unit u : battle.units) {
+            if (!u.alive) continue;
+            float s = u.hero ? 1.5f : u.siege ? 1.35f : 1f;
+            float sh = u.flying ? 0.62f : 1f;
+            mesh.disc(u.x + (u.flying ? 0.8f : 0.22f), 0.06f, u.z + 0.2f,
+                    0.95f * s * sh, 0.58f * s * sh, u.flying ? 0x40000000 : 0x66000000, 14);
+            mesh.ring(u.x, 0.075f, u.z, 0.85f * s,
+                    u.friendly ? 0x9922D3EE : 0x99EF4444, 0f);
+            if (u.hero && u.friendly && u.ultimate >= 100f)
+                mesh.ring(u.x, 0.09f, u.z, 1.8f + (float) Math.sin(t * 6) * 0.18f, 0xCCFFD54F, t);
+        }
+        // Zone de déploiement cyan au sud, bordée de pastilles plates.
+        mesh.quad(-21, 0.04f, 8.2f, 21, 0.04f, 8.2f, 21, 0.04f, 16, -21, 0.04f, 16, 0x4022D3EE);
+        for (int i = -10; i <= 10; i++)
+            mesh.disc(i * 2f, 0.08f, 8.2f, 0.34f, 0.22f, 0xCC22D3EE, 10);
+        // Projectiles : ombre au sol seulement (le point lumineux est dessiné
+        // par l'overlay sprites) ; impacts en anneaux plats.
         for (Raid25.Projectile p : battle.projectiles)
-            mesh.crystal(p.x, p.y, p.z, 0.28f, 0.85f, p.color, t * 8f);
+            mesh.disc(p.x + 0.3f, 0.07f, p.z + 0.25f, 0.42f, 0.28f, 0x4D000000, 10);
         for (Raid25.Effect e : battle.effects) {
             float a = Math.max(0f, Math.min(1f, e.ttl / Math.max(0.01f, e.maxTtl)));
-            int col = (e.color & 0x00FFFFFF) | ((int)(a * 150) << 24);
-            mesh.ring(e.x, 0.18f, e.z, e.radius * (1.25f - a * 0.25f), col, t);
+            int col = (e.color & 0x00FFFFFF) | ((int) (a * 150) << 24);
+            mesh.ring(e.x, 0.10f, e.z, e.radius * (1.25f - a * 0.25f), col, t);
+            mesh.disc(e.x, 0.09f, e.z, e.radius * 0.55f, e.radius * 0.38f,
+                    (e.color & 0x00FFFFFF) | ((int) (a * 70) << 24), 14);
         }
     }
 
-    private void drawBuilding(Raid25.Building b, float t) {
-        float hpRatio = b.maxHp <= 0 ? 0 : b.hp / b.maxHp;
-        if (!b.alive) {
-            mesh.box(b.x, 0.35f, b.z, b.radius * 1.5f, 0.7f, b.radius * 1.2f, 0xFF1A1026);
-            mesh.crystal(b.x + b.radius * 0.4f, 0.8f, b.z, 0.35f, 1.4f, 0xFF57406E, t);
-            return;
-        }
-        int base = b.kind == 0 ? 0xFF2A1450 : b.kind == 1 ? 0xFF35165E : b.kind == 7 ? 0xFF1D1233 : 0xFF251544;
-        int accent = new int[]{0xFFFFD54F,0xFFFF7043,0xFFFFD54F,0xFF22C55E,0xFFAB47BC,0xFF22D3EE,0xFF7C3AED,0xFF8B5CF6,0xFFEC4899}[b.kind];
-        float h = b.kind == 0 ? 5.6f : b.kind == 1 ? 5.0f : b.kind == 7 ? 2.0f : 3.0f;
-        mesh.box(b.x, h / 2, b.z, b.radius * 1.55f, h, b.radius * 1.55f, base);
-        mesh.box(b.x, h + 0.22f, b.z, b.radius * 1.78f, 0.44f, b.radius * 1.78f, 0xFF0B0618);
-        mesh.prism(b.x, h + 0.45f, b.z, b.radius * 1.45f, b.kind == 0 ? 2.0f : 1.15f, b.radius * 1.45f, accent);
-        if (b.kind == 0) {
-            mesh.crystal(b.x, h + 3.1f + (float)Math.sin(t * 2) * 0.18f, b.z, 0.85f, 2.6f, 0xFFFFD54F, t);
-            mesh.wing(b.x - 2.8f, h + 1.2f, b.z, -1, 3.2f, 0xFF7C3AED, t);
-            mesh.wing(b.x + 2.8f, h + 1.2f, b.z, 1, 3.2f, 0xFF7C3AED, t);
-        } else if (b.kind == 1) {
-            mesh.crystal(b.x, h + 1.65f, b.z, 0.62f, 1.9f, accent, -t * 1.6f);
-            mesh.ring(b.x, h + 1.2f, b.z, 1.25f, 0xAAFFD54F, t);
-        } else if (b.kind == 2 || b.kind == 8) {
-            mesh.crystal(b.x, h + 1.25f, b.z, 0.75f, 1.7f, accent, t * 1.3f);
-            mesh.box(b.x, 0.55f, b.z + b.radius * 0.85f, b.radius, 1.1f, 0.45f, 0xFFFFD54F);
-        } else if (b.kind == 3) {
-            mesh.ring(b.x, 0.45f, b.z, b.radius * 1.15f, 0xFF8B5A2B, 0);
-            mesh.crystal(b.x - 1, 2.1f, b.z, 0.45f, 2.5f, 0xFF22C55E, t);
-            mesh.crystal(b.x + 1, 2.0f, b.z + 0.4f, 0.4f, 2.2f, 0xFF22D3EE, -t);
-        } else if (b.kind == 6) {
-            mesh.ring(b.x, 2.7f, b.z, 1.9f, 0xCC7C3AED, t);
-            mesh.crystal(b.x, 2.7f, b.z, 0.7f, 2.4f, 0xFF22D3EE, -t * 2);
-        } else if (b.kind != 7) {
-            mesh.crystal(b.x, h + 1.25f, b.z, 0.55f, 1.8f, accent, t);
-        }
-        // Barre de vie 3D au-dessus du bâtiment.
-        float y = h + 2.45f, w = Math.max(1.6f, b.radius * 1.7f);
-        mesh.box(b.x, y, b.z, w, 0.18f, 0.12f, 0xFF05030D);
-        mesh.box(b.x - w / 2 + w * hpRatio / 2, y + 0.02f, b.z, Math.max(0.05f, w * hpRatio), 0.20f, 0.14f,
-                hpRatio > 0.45f ? 0xFF22C55E : 0xFFFF7043);
+    private static int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | (alpha << 24);
     }
-
-    private void drawUnit(Raid25.Unit u, float t) {
-        int body = u.friendly ? (u.hero ? 0xFF0E7490 : 0xFF155E75) : (u.hero ? 0xFF7F1D1D : 0xFF581C87);
-        int accent = u.friendly ? 0xFFFFD54F : 0xFFFF7043;
-        float bob = u.flying ? 2.35f + (float)Math.sin(u.phase) * 0.28f : 0.95f + Math.abs((float)Math.sin(u.phase)) * 0.16f;
-        float s = u.hero ? 1.45f : u.siege ? 1.35f : 1f;
-        mesh.ellipsoid(u.x, bob, u.z, 0.72f * s, 0.58f * s, 0.95f * s, body);
-        mesh.ellipsoid(u.x, bob + 0.48f * s, u.z - 0.72f * s, 0.48f * s, 0.44f * s, 0.48f * s, body);
-        mesh.cone(u.x - 0.34f * s, bob + 1.05f * s, u.z - 0.72f * s, 0.16f * s, 0.75f * s, accent);
-        mesh.cone(u.x + 0.34f * s, bob + 1.05f * s, u.z - 0.72f * s, 0.16f * s, 0.75f * s, accent);
-        float flap = (float)Math.sin(u.phase * 1.7f) * 0.55f;
-        mesh.wing(u.x - 0.65f * s, bob + 0.45f + flap, u.z, -1, 1.55f * s, u.friendly ? 0xFF164E63 : 0xFF4C1D95, t);
-        mesh.wing(u.x + 0.65f * s, bob + 0.45f + flap, u.z, 1, 1.55f * s, u.friendly ? 0xFF164E63 : 0xFF4C1D95, t);
-        for (int i = 0; i < 4; i++) {
-            float lx = u.x + (i % 2 == 0 ? -0.42f : 0.42f) * s;
-            float lz = u.z + (i < 2 ? -0.45f : 0.45f) * s;
-            float lift = u.flying ? 0.25f : Math.max(0, (float)Math.sin(u.phase + i * Math.PI)) * 0.28f;
-            mesh.box(lx, 0.42f * s + lift, lz, 0.24f * s, 0.85f * s, 0.24f * s, body);
-        }
-        // Queue segmentée + cristal dorsal.
-        for (int i = 0; i < 4; i++)
-            mesh.ellipsoid(u.x + (float)Math.sin(u.phase + i) * 0.18f, bob + i * 0.16f,
-                    u.z + (0.95f + i * 0.38f) * s, (0.34f - i * 0.05f) * s, 0.28f * s, 0.34f * s, body);
-        mesh.crystal(u.x, bob + 0.95f * s, u.z + 0.1f, 0.30f * s, 0.95f * s, accent, t * 2 + u.phase);
-        if (u.siege) {
-            mesh.box(u.x, bob + 0.75f, u.z - 0.4f, 0.55f, 0.55f, 2.0f, 0xFF292524);
-            mesh.crystal(u.x, bob + 0.75f, u.z - 1.55f, 0.38f, 0.9f, 0xFFFF7043, t * 4);
-        }
-        float ratio = u.maxHp <= 0 ? 0 : Math.max(0, u.hp / u.maxHp);
-        float y = bob + 1.75f * s, w = 1.55f * s;
-        mesh.box(u.x, y, u.z, w, 0.15f, 0.10f, 0xFF05030D);
-        mesh.box(u.x - w / 2 + w * ratio / 2, y + 0.02f, u.z, Math.max(0.04f, w * ratio), 0.17f, 0.12f,
-                u.friendly ? 0xFF22D3EE : 0xFFFF7043);
-        if (u.hero && u.friendly && u.ultimate >= 100f)
-            mesh.ring(u.x, 0.22f, u.z, 1.8f + (float)Math.sin(t * 6) * 0.18f, 0xCCFFD54F, t);
+    private static float hash(int n) {
+        int x = n * 1103515245 + 12345; x ^= x >>> 13; x *= 1274126177;
+        return ((x >>> 8) & 0xffff) / 65535f;
     }
 
     private static final class Mesh {
@@ -257,52 +280,22 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
             v(ax,ay,az,color); v(bx,by,bz,color); v(cx,cy,cz,color);
             v(ax,ay,az,color); v(cx,cy,cz,color); v(dx,dy,dz,color);
         }
-        void box(float cx,float cy,float cz,float w,float h,float d,int color) {
-            float x0=cx-w/2,x1=cx+w/2,y0=cy-h/2,y1=cy+h/2,z0=cz-d/2,z1=cz+d/2;
-            int dark=shade(color,0.62f), mid=shade(color,0.82f), light=shade(color,1.12f);
-            quad(x0,y1,z0,x1,y1,z0,x1,y1,z1,x0,y1,z1,light);
-            quad(x0,y0,z1,x1,y0,z1,x1,y1,z1,x0,y1,z1,mid);
-            quad(x1,y0,z0,x0,y0,z0,x0,y1,z0,x1,y1,z0,dark);
-            quad(x0,y0,z0,x0,y0,z1,x0,y1,z1,x0,y1,z0,dark);
-            quad(x1,y0,z1,x1,y0,z0,x1,y1,z0,x1,y1,z1,mid);
+        void disc(float cx, float cy, float cz, float rx, float rz, int color, int seg) {
+            for (int i = 0; i < seg; i++) {
+                double a0 = i * Math.PI * 2 / seg, a1 = (i + 1) * Math.PI * 2 / seg;
+                tri(new float[]{cx, cy, cz},
+                    new float[]{cx + (float) Math.cos(a0) * rx, cy, cz + (float) Math.sin(a0) * rz},
+                    new float[]{cx + (float) Math.cos(a1) * rx, cy, cz + (float) Math.sin(a1) * rz}, color);
+            }
         }
-        void prism(float cx,float cy,float cz,float w,float h,float d,int color) {
-            float x0=cx-w/2,x1=cx+w/2,z0=cz-d/2,z1=cz+d/2;
-            float[] a={x0,cy,z0},b={x1,cy,z0},c={x1,cy,z1},e={x0,cy,z1},top={cx,cy+h,cz};
-            tri(a,b,top,shade(color,0.8f)); tri(b,c,top,color); tri(c,e,top,shade(color,1.1f)); tri(e,a,top,shade(color,0.65f));
-        }
-        void cone(float cx,float cy,float cz,float r,float h,int color) {
-            float[] top={cx,cy+h/2,cz};
-            for(int i=0;i<8;i++){double a=i*Math.PI/4,a2=(i+1)*Math.PI/4;
-                tri(new float[]{cx+(float)Math.cos(a)*r,cy-h/2,cz+(float)Math.sin(a)*r},
-                    new float[]{cx+(float)Math.cos(a2)*r,cy-h/2,cz+(float)Math.sin(a2)*r},top,i%2==0?color:shade(color,0.72f));}
-        }
-        void crystal(float cx,float cy,float cz,float r,float h,int color,float rot) {
-            float[] top={cx,cy+h/2,cz}, bot={cx,cy-h/2,cz};
-            for(int i=0;i<6;i++){double a=rot+i*Math.PI/3,a2=rot+(i+1)*Math.PI/3;
-                float[] p={cx+(float)Math.cos(a)*r,cy,cz+(float)Math.sin(a)*r};
-                float[] q={cx+(float)Math.cos(a2)*r,cy,cz+(float)Math.sin(a2)*r};
-                tri(p,q,top,i%2==0?color:shade(color,1.18f));
-                tri(q,p,bot,i%2==0?shade(color,0.62f):shade(color,0.82f));}
-        }
-        void ellipsoid(float cx,float cy,float cz,float rx,float ry,float rz,int color) {
-            int lat=7, lon=10;
-            for(int i=0;i<lat;i++){double p0=Math.PI*i/lat,p1=Math.PI*(i+1)/lat;
-                for(int j=0;j<lon;j++){double a0=j*Math.PI*2/lon,a1=(j+1)*Math.PI*2/lon;
-                    float[] a=sph(cx,cy,cz,rx,ry,rz,p0,a0),b=sph(cx,cy,cz,rx,ry,rz,p0,a1);
-                    float[] c=sph(cx,cy,cz,rx,ry,rz,p1,a1),d=sph(cx,cy,cz,rx,ry,rz,p1,a0);
-                    int col=(i+j)%2==0?color:shade(color,0.78f);
-                    tri(a,b,c,col); tri(a,c,d,col);}}
-        }
-        private float[] sph(float cx,float cy,float cz,float rx,float ry,float rz,double p,double a){
-            return new float[]{cx+(float)(Math.sin(p)*Math.cos(a))*rx,cy+(float)Math.cos(p)*ry,cz+(float)(Math.sin(p)*Math.sin(a))*rz};
-        }
-        void wing(float cx,float cy,float cz,int side,float size,int color,float t) {
-            float flap=(float)Math.sin(t*7f)*0.22f;
-            float[] root={cx,cy,cz}, tip={cx+side*size,cy+0.55f+flap,cz+0.35f};
-            float[] mid={cx+side*size*0.55f,cy+0.15f,cz+0.95f}, low={cx+side*size*0.72f,cy-0.35f+flap,cz+1.25f};
-            tri(root,tip,mid,color); tri(root,mid,low,shade(color,0.72f));
-            tri(root,mid,tip,shade(color,1.15f)); tri(root,low,mid,color);
+        /** Ruban plat au sol entre deux points (allées, lignes de compartiment). */
+        void ribbon(float x0, float z0, float x1, float z1, float w, float y, int color) {
+            float dx = x1 - x0, dz = z1 - z0;
+            float len = (float) Math.hypot(dx, dz);
+            if (len < 0.01f) return;
+            float px = -dz / len * w / 2, pz = dx / len * w / 2;
+            quad(x0 - px, y, z0 - pz, x0 + px, y, z0 + pz,
+                 x1 + px, y, z1 + pz, x1 - px, y, z1 - pz, color);
         }
         void ring(float cx,float cy,float cz,float r,int color,float rot) {
             for(int i=0;i<28;i++){double a=rot+i*Math.PI*2/28,a2=rot+(i+1)*Math.PI*2/28;
@@ -311,12 +304,6 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
                      cx+(float)Math.cos(a)*r,cy,cz+(float)Math.sin(a)*r,
                      cx+(float)Math.cos(a2)*r,cy,cz+(float)Math.sin(a2)*r,
                      cx+(float)Math.cos(a2)*r0,cy,cz+(float)Math.sin(a2)*r0,color);}
-        }
-        private int shade(int color,float f){
-            return Color.argb(Color.alpha(color),
-                Math.max(0,Math.min(255,(int)(Color.red(color)*f))),
-                Math.max(0,Math.min(255,(int)(Color.green(color)*f))),
-                Math.max(0,Math.min(255,(int)(Color.blue(color)*f))));
         }
         void draw(int posLoc,int colorLoc){
             buffer.clear(); buffer.put(data,0,count*7); buffer.position(0);

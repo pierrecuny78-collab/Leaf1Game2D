@@ -409,7 +409,7 @@ int titles_power_bonus(const std::vector<const TitleInfo*>& titles){ int n=0; fo
 // ---------------------------------------------------------------- state
 struct Dragon {
   int id; std::string species, name;
-  int level = 1, xp = 0, stage = 0;  // 0 bébé 1 jeune 2 adulte
+  int level = 1, xp = 0, stage = 0;  // 29.0: 0 bébé ... 8 transcendant (œuf = stade visuel 0/10)
   bool fav = false;
   int habitat = -1;                   // element index housed in, -1 = réserve
   int stars=0, rank=0, grade=0, form=0; // form 0 none 1 X 2 Y 3 Z
@@ -595,6 +595,14 @@ struct Game {
   std::map<std::string,int> raid25_card_levels;
   std::vector<std::string> raid25_replays, raid25_journal;
   std::string raid25_last_target, raid25_last_result;
+  // Leaf of Legend 30.0 (schéma 17, champs additifs "v30") : modes/fonctionnalités.
+  int64_t dd30_day=-1; int dd30_attempts=0; int64_t dd30_wins_total=0;
+  int tower30_floor=0, tower30_best=0, tower30_checkpoint=0; int64_t tower30_wins=0;
+  int64_t pass30_season=-1; int pass30_points=0; std::vector<int> pass30_claimed;
+  std::vector<std::string> achievements30_claimed, element_coll30_claimed;
+  std::map<std::string,int> fish30_collection; int fish30_best_cm=0; int64_t fish30_casts=0;
+  int quiz30_streak=0, quiz30_best_streak=0;
+  int64_t companion30_care_day=-1; int companion30_cares_today=0; int64_t companion30_cares_total=0;
 };
 
 Game g;
@@ -720,6 +728,7 @@ int skill_level12(const std::string& id){ auto it=g.skill_levels.find(id); retur
 int64_t skill_cost12(const SkillInfo& sk,int level){
   return int64_t(std::min(50000000.0,sk.base_cost*std::pow(1.55,level)*(1.0+level*0.12)));
 }
+int synergy_pct30(); // 30.0 : synergies d'équipe nommées, appliquées à la puissance
 int formation_power12(){
   int power=kingdom_power(); std::vector<int> elements; std::vector<std::string> roles;
   for(int i=0;i<6;++i){ Dragon* d=find_dragon(g.formation_dragons[i]); if(!d) continue;
@@ -729,7 +738,7 @@ int formation_power12(){
   }
   power+=int(elements.size())*45+int(roles.size())*60;
   for(auto& sk:kSkills12)power+=skill_level12(sk.id)*28;
-  return power;
+  return power*(100+synergy_pct30())/100; // 30.0 : bonus de synergie réel
 }
 json strategy12_json(int64_t now){
   json buildings=json::array();
@@ -1113,6 +1122,257 @@ constexpr std::array<ModeInfo,23> kModes14={{
  {"factions","⚖️ Factions héros","Alliances, bonus de faction et rivalités.",260},
  {"lane","🐾 Lane battle pets","Pets en ligne, timing et contre-éléments.",300}}};
 int mode_level(const std::string& id){auto it=g.mode_levels.find(id);return it==g.mode_levels.end()?0:it->second;}
+
+// ---- Leaf of Legend 30.0 : donjon quotidien, tour infinie, passe de saison,
+// succès, collection par élément, pêche interactive, familier, synergies ----
+// Quiz élargi 30.0 : 24 questions (avant : 6), série de bonnes réponses bonifiée.
+struct Quiz30{const char* q;const char* c[3];int answer;};
+constexpr std::array<Quiz30,24> kQuiz30={{
+ {"Quelle est la capitale de la France ?",{"Paris","Lyon","Nice"},0},
+ {"Quel élément éteint le feu ?",{"Eau","Terre","Vent"},0},
+ {"Combien de pattes a une araignée ?",{"6","8","10"},1},
+ {"Quel animal pond des œufs et vole ?",{"La poule","Le chat","Le poisson"},0},
+ {"Quelle planète est la plus proche du Soleil ?",{"Vénus","Mercure","Mars"},1},
+ {"Combien font 7 x 8 ?",{"54","56","64"},1},
+ {"Quel est le plus grand océan ?",{"Atlantique","Indien","Pacifique"},2},
+ {"Combien de côtés a un hexagone ?",{"5","6","8"},1},
+ {"Quel gaz les plantes absorbent-elles ?",{"Oxygène","Azote","CO2"},2},
+ {"Quelle est la capitale du Japon ?",{"Séoul","Tokyo","Pékin"},1},
+ {"Combien font 15 + 27 ?",{"42","32","52"},0},
+ {"Quel animal est le plus rapide sur terre ?",{"Lion","Guéparé","Cheval"},1},
+ {"Quelle saison suit l'été ?",{"Hiver","Printemps","Automne"},2},
+ {"Combien de minutes dans 2 heures ?",{"90","120","180"},1},
+ {"Quel métal est liquide à température ambiante ?",{"Fer","Mercure","Cuivre"},1},
+ {"Quelle est la capitale de l'Italie ?",{"Madrid","Rome","Athènes"},1},
+ {"Combien font 9 x 9 ?",{"72","81","99"},1},
+ {"Quel organe pompe le sang ?",{"Foie","Poumon","Cœur"},2},
+ {"Quelle couleur obtient-on avec bleu + jaune ?",{"Vert","Violet","Orange"},0},
+ {"Combien de continents sur Terre ?",{"5","7","9"},1},
+ {"Quel est le plus long fleuve du monde ?",{"Amazone","Nil","Mississippi"},1},
+ {"Combien font 100 - 37 ?",{"63","67","73"},0},
+ {"Quel animal dort la tête en bas ?",{"Chauve-souris","Hibou","Koala"},0},
+ {"Quelle planète est surnommée la planète rouge ?",{"Vénus","Jupiter","Mars"},2}}};
+int quiz30_index(int64_t now){ return int((now/3600+g.mode_plays)%24); }
+
+// Synergies d'équipe : paires élémentaires nommées + diversité, bonus réel %.
+struct Synergy30{int pct=0; std::vector<std::string> lines;};
+Synergy30 synergy30_calc(){
+  Synergy30 out; std::vector<int> elements; std::vector<std::string> roles;
+  std::array<int,10> per_element{};
+  for(int i=0;i<6;++i){ Dragon* d=find_dragon(g.formation_dragons[i]); if(!d) continue;
+    const Species* sp=find_species(d->species); if(!sp) continue;
+    per_element[sp->element]++;
+    if(std::find(elements.begin(),elements.end(),sp->element)==elements.end())elements.push_back(sp->element);
+    if(std::find(roles.begin(),roles.end(),sp->role)==roles.end())roles.push_back(sp->role);
+  }
+  auto has=[&](int e){ return per_element[e]>0; };
+  struct Pair{int a,b,pct;const char* name;};
+  static const Pair pairs[]={{6,7,6,"Duo Soleil×Lune (Lumière+Ombre)"},{0,1,4,"Vapeur vive (Feu+Eau)"},
+    {2,3,4,"Racines profondes (Nature+Terre)"},{4,8,4,"Circuit vivant (Foudre+Métal)"},
+    {5,9,4,"Rêve de givre (Glace+Esprit)"},{0,2,3,"Braise forestière (Feu+Nature)"}};
+  for(auto& pr:pairs) if(has(pr.a)&&has(pr.b)){ out.pct+=pr.pct;
+    out.lines.push_back(fmt::format("{} +{}%",pr.name,pr.pct)); }
+  for(int e=0;e<10;++e) if(per_element[e]>=3){ out.pct+=5;
+    out.lines.push_back(fmt::format("Meute {} (3+ pets du même élément) +5%",kElements[e].name)); break; }
+  if(int(elements.size())>=5){ out.pct+=5; out.lines.push_back("Arc-en-ciel élémentaire (5+ éléments) +5%"); }
+  if(int(roles.size())>=4){ out.pct+=5; out.lines.push_back("Équipe complète (4+ rôles) +5%"); }
+  out.pct=std::min(25,out.pct);
+  if(out.lines.empty()) out.lines.push_back("Aucune synergie active : mélange éléments et rôles dans ta formation");
+  return out;
+}
+int synergy_pct30(){ return synergy30_calc().pct; }
+
+// Passe de saison : cycle 28 jours, 30 paliers, points gagnés en jouant les modes.
+int64_t pass30_season_of(int64_t now){ return now/(28*86400); }
+void pass30_roll(int64_t now){
+  int64_t season=pass30_season_of(now);
+  if(g.pass30_season!=season){ g.pass30_season=season; g.pass30_points=0; g.pass30_claimed.clear(); }
+}
+void pass30_add(int points,int64_t now){ if(points<=0)return; pass30_roll(now);
+  g.pass30_points=std::min(3000,g.pass30_points+points); }
+std::string pass30_reward_label(int tier){
+  if(tier>=30) return "25 gemmes + 20 orbes";
+  if(tier%10==0) return fmt::format("{} gemmes",10+tier/2);
+  switch(tier%5){ case 0: return fmt::format("{} fragments universels",8+tier);
+    case 1: return fmt::format("{} or",300+tier*60);
+    case 2: return fmt::format("{} nourriture",150+tier*30);
+    case 3: return fmt::format("{} orbes",3+tier/5);
+    default: return fmt::format("{} gemmes",3+tier/6); }
+}
+std::string pass30_grant(int tier){
+  if(tier>=30){ g.gems+=25; g.orbs+=20; }
+  else if(tier%10==0) g.gems+=10+tier/2;
+  else switch(tier%5){ case 0: g.universal_fragments+=8+tier; break;
+    case 1: g.gold+=300+tier*60; break;
+    case 2: g.food+=150+tier*30; break;
+    case 3: g.orbs+=3+tier/5; break;
+    default: g.gems+=3+tier/6; break; }
+  return pass30_reward_label(tier);
+}
+
+// Succès : catalogue sur les compteurs réels existants + nouveaux modes 30.0.
+struct Achievement30{const char* id;const char* name;const char* desc;int goal;int gold;int gems;};
+constexpr std::array<Achievement30,20> kAchievements30={{
+ {"hatch10","Premier nid","Faire éclore 10 œufs",10,500,2},
+ {"hatch100","Nurserie légendaire","Faire éclore 100 œufs",100,5000,15},
+ {"battle25","Combattant","Gagner 25 combats",25,600,2},
+ {"battle200","Champion du royaume","Gagner 200 combats",200,6000,20},
+ {"capture20","Dresseur sauvage","Capturer 20 pets sauvages",20,800,3},
+ {"dungeon10","Explorateur de donjons","Terminer 10 donjons",10,800,3},
+ {"trade10","Marchand Leaf","Réussir 10 échanges",10,700,3},
+ {"modes50","Joueur de modes","Jouer 50 parties de modes",50,900,4},
+ {"modes300","Maître des modes","Jouer 300 parties de modes",300,7000,20},
+ {"discover100","Naturaliste","Découvrir 100 espèces",100,1000,5},
+ {"discover500","Grand naturaliste","Découvrir 500 espèces",500,8000,25},
+ {"dragons30","Grande famille","Posséder 30 pets",30,900,4},
+ {"level20","Royaume prospère","Atteindre le niveau 20",20,1200,5},
+ {"level40","Royaume légendaire","Atteindre le niveau 40",40,9000,30},
+ {"breed20","Éleveur","Réussir 20 reproductions",20,800,3},
+ {"arena20","Gladiateur","Gagner 20 combats d'arène",20,1000,5},
+ {"tower25","Grimpeur de tour","Atteindre l'étage 25 de la Tour infinie",25,2500,10},
+ {"tower50","Sommet sans fin","Atteindre l'étage 50 de la Tour infinie",50,9000,30},
+ {"fish12","Collectionneur de poissons","Découvrir les 12 poissons",12,1500,6},
+ {"quiz10","Série parfaite","10 bonnes réponses de quiz d'affilée",10,1000,5}}};
+int64_t achievement30_value(const std::string& id){
+  if(id=="hatch10"||id=="hatch100") return g.hatched;
+  if(id=="battle25"||id=="battle200") return g.battles_won;
+  if(id=="capture20") return g.captures+g.wild_captures;
+  if(id=="dungeon10") return g.dungeons_won+g.dd30_wins_total;
+  if(id=="trade10") return g.trades_done;
+  if(id=="modes50"||id=="modes300") return g.mode_plays;
+  if(id=="discover100"||id=="discover500") return int64_t(g.discovered.size());
+  if(id=="dragons30") return int64_t(g.dragons.size());
+  if(id=="level20"||id=="level40") return g.player_level;
+  if(id=="breed20") return g.bred;
+  if(id=="arena20") return g.arena_wins;
+  if(id=="tower25"||id=="tower50") return g.tower30_best;
+  if(id=="fish12") return int64_t(g.fish30_collection.size());
+  if(id=="quiz10") return g.quiz30_best_streak;
+  return 0;
+}
+
+// Collection par élément : espèces découvertes par élément, paliers récompensés.
+constexpr std::array<int,7> kElementCollTiers={{5,15,30,60,100,150,200}};
+int element_discovered30(int element){
+  std::unordered_set<std::string> seen(g.discovered.begin(),g.discovered.end());
+  int n=0; for(auto& sp:catalog()) if(sp.element==element&&seen.count(sp.id)) ++n; return n;
+}
+int element_total30(int element){ int n=0; for(auto& sp:catalog()) if(sp.element==element) ++n; return n; }
+
+// Pêche interactive 30.0 : 12 poissons, rareté selon le timing du joueur.
+struct Fish30{const char* id;const char* name;int rarity;int base_cm;int gold;};
+constexpr std::array<Fish30,12> kFish30={{
+ {"goujon","Goujon Leaf",0,12,30},{"perche","Perche dorée",0,22,45},{"carpe","Carpe miroir",0,35,60},
+ {"brochet","Brochet vif",1,48,110},{"truite","Truite arc-en-ciel",1,40,130},{"silure","Silure ancien",1,80,160},
+ {"koi","Koï de cristal",2,55,300},{"anguille","Anguille électrique",2,70,340},{"lune","Poisson-lune",2,45,380},
+ {"dragon_eau","Dragon d'eau miniature",3,90,800},{"phoenix_eau","Phénix des marées",3,75,950},
+ {"leviathan","Bébé Léviathan",4,160,2500}}};
+
+// Donjon quotidien + tour infinie : chances annoncées, mêmes règles que mode_play.
+int dd30_element(int64_t now){ return int((now/86400)%10); }
+int dd30_attempts_today(int64_t now){ return g.dd30_day==now/86400?g.dd30_attempts:0; }
+int dd30_req_power(int64_t now){ return 250+dd30_attempts_today(now)*180+g.player_level*15; }
+int dd30_win_pct(int64_t now){ return std::clamp(55+(idle_power14()-dd30_req_power(now))/16,5,97); }
+int tower30_next_floor(){ return g.tower30_floor+1; }
+bool tower30_is_boss(int floor){ return floor%10==0; }
+int tower30_req_power(int floor){ int req=200+floor*45; return tower30_is_boss(floor)?req*3/2:req; }
+const char* tower30_modifier(int floor){
+  static const char* mods[]={"Vent favorable (+5% victoire)","Brume épaisse (-5% victoire)",
+    "Cristaux d'or (or x2)","Source de vie (nourriture bonus)","Écho des anciens (XP bonus)"};
+  return mods[(floor-1)%5];
+}
+int tower30_win_pct(int floor){
+  int pct=std::clamp(55+(idle_power14()-tower30_req_power(floor))/16,5,97);
+  if((floor-1)%5==0) pct+=5; if((floor-1)%5==1) pct-=5;
+  return std::clamp(pct,5,97);
+}
+Dragon* companion30(){ for(auto& d:g.dragons) if(d.companion) return &d; return nullptr; }
+int companion30_bond_level(){ Dragon* d=companion30(); return d?std::min(10,d->bond/20):0; }
+
+json modes30_json(int64_t now){
+  // Donjon quotidien + calendrier 7 jours (événement + élément du jour).
+  static const char* ev_names[]={"Festival des Combats","Chasse aux dragons sauvages","Semaine des Donjons",
+    "Fête des Éclosions","Grande Exploration","Printemps des Dragons","Récolte du Royaume"};
+  json calendar=json::array();
+  for(int i=0;i<7;++i){ int64_t day=now/86400+i;
+    calendar.push_back({{"in_days",i},{"event",ev_names[day%7]},
+      {"dungeon_element",kElements[day%10].name},{"today",i==0}}); }
+  int dd_attempts=dd30_attempts_today(now);
+  json daily_dungeon={{"element",dd30_element(now)},{"element_name",kElements[dd30_element(now)].name},
+    {"attempts_left",std::max(0,3-dd_attempts)},{"attempts_total",3},
+    {"win_chance_pct",dd30_win_pct(now)},{"req_power",dd30_req_power(now)},
+    {"cost_food",25+dd_attempts*15},{"wins_total",g.dd30_wins_total},{"calendar",calendar}};
+  int next_floor=tower30_next_floor();
+  json tower={{"floor",g.tower30_floor},{"next_floor",next_floor},{"best",g.tower30_best},
+    {"checkpoint",g.tower30_checkpoint},{"boss_next",tower30_is_boss(next_floor)},
+    {"modifier",tower30_modifier(next_floor)},{"win_chance_pct",tower30_win_pct(next_floor)},
+    {"req_power",tower30_req_power(next_floor)},{"cost_food",12+next_floor},{"wins",g.tower30_wins}};
+  // Passe de saison (affichage sans mutation si la saison a tourné).
+  bool same_season=g.pass30_season==pass30_season_of(now);
+  int pass_points=same_season?g.pass30_points:0;
+  int tier_reached=std::min(30,pass_points/100);
+  int next_claimable=0;
+  if(same_season) for(int t=1;t<=tier_reached;++t)
+    if(std::find(g.pass30_claimed.begin(),g.pass30_claimed.end(),t)==g.pass30_claimed.end()){ next_claimable=t; break; }
+  int64_t season_ends=(pass30_season_of(now)+1)*28*86400;
+  json pass={{"points",pass_points},{"tier_reached",tier_reached},{"tiers_total",30},
+    {"points_next_tier",tier_reached>=30?3000:(tier_reached+1)*100},
+    {"next_claimable",next_claimable},
+    {"next_reward",next_claimable?pass30_reward_label(next_claimable):(tier_reached<30?pass30_reward_label(tier_reached+1):"Passe terminé !")},
+    {"claimed_count",same_season?int(g.pass30_claimed.size()):0},
+    {"ends_in_days",int(std::max<int64_t>(0,(season_ends-now+86399)/86400))}};
+  json achievements=json::array(); int ach_claimed=0, ach_available=0;
+  for(auto& a:kAchievements30){
+    bool claimed=std::find(g.achievements30_claimed.begin(),g.achievements30_claimed.end(),a.id)!=g.achievements30_claimed.end();
+    int64_t value=achievement30_value(a.id);
+    bool available=!claimed&&value>=a.goal;
+    if(claimed)ach_claimed++; if(available)ach_available++;
+    achievements.push_back({{"id",a.id},{"name",a.name},{"desc",a.desc},
+      {"progress",std::min<int64_t>(value,a.goal)},{"goal",a.goal},
+      {"claimed",claimed},{"available",available},{"gold",a.gold},{"gems",a.gems}});
+  }
+  json element_coll=json::array();
+  std::array<int,10> discovered_by_element{}; std::array<int,10> total_by_element{};
+  { std::unordered_set<std::string> seen(g.discovered.begin(),g.discovered.end());
+    for(auto& sp:catalog()){ total_by_element[sp.element]++;
+      if(seen.count(sp.id)) discovered_by_element[sp.element]++; } }
+  for(int e=0;e<10;++e){
+    int discovered=discovered_by_element[e], total=total_by_element[e];
+    int next_tier=0, claimable=0;
+    for(int tier:kElementCollTiers){
+      std::string key=fmt::format("{}:{}",e,tier);
+      bool claimed=std::find(g.element_coll30_claimed.begin(),g.element_coll30_claimed.end(),key)!=g.element_coll30_claimed.end();
+      if(!claimed&&discovered>=tier&&!claimable) claimable=tier;
+      if(!claimed&&!next_tier) next_tier=tier;
+    }
+    element_coll.push_back({{"element",e},{"name",kElements[e].name},
+      {"discovered",discovered},{"total",total},{"next_tier",next_tier},{"claimable_tier",claimable}});
+  }
+  json fish_list=json::array();
+  for(auto& f:kFish30) fish_list.push_back({{"id",f.id},{"name",f.name},{"rarity",f.rarity},
+    {"count",g.fish30_collection.count(f.id)?g.fish30_collection.at(f.id):0}});
+  static const char* weathers[]={"Clair","Pluie","Tempête","Brume","Aurore","Neige"};
+  std::string weather=weathers[(now/3600)%6];
+  json fishing={{"distinct",int(g.fish30_collection.size())},{"total",12},
+    {"best_cm",g.fish30_best_cm},{"casts",g.fish30_casts},{"fish",fish_list},
+    {"weather",weather},{"weather_bonus",weather=="Pluie"?8:weather=="Aurore"?5:0},{"cost_food",5}};
+  Dragon* comp=companion30();
+  int cares_today=g.companion30_care_day==now/86400?g.companion30_cares_today:0;
+  json companion={{"name",comp?comp->name:"Aucun familier désigné"},
+    {"bond",comp?comp->bond:0},{"bond_level",companion30_bond_level()},
+    {"xp_bonus_pct",companion30_bond_level()},{"cares_left",std::max(0,6-cares_today)},
+    {"cares_total",g.companion30_cares_total}};
+  Synergy30 syn=synergy30_calc();
+  json synergy={{"pct",syn.pct},{"lines",syn.lines}};
+  return {{"daily_dungeon",daily_dungeon},{"tower",tower},{"season_pass",pass},
+    {"achievements",achievements},{"achievements_claimed",ach_claimed},
+    {"achievements_available",ach_available},{"achievements_total",int(kAchievements30.size())},
+    {"element_collection",element_coll},{"fishing",fishing},
+    {"companion",companion},{"synergy",synergy},
+    {"quiz_streak",g.quiz30_streak},{"quiz_best_streak",g.quiz30_best_streak},
+    {"note","30.0 : donjon quotidien, tour infinie, passe de saison, succès, collection par élément, pêche au timing, familier et synergies — adversaires simulés hors ligne."}};
+}
+
 json modes14_json(int64_t now){
   json modes=json::array();
   for(auto& m:kModes14){int lvl=mode_level(m.id);
@@ -1121,16 +1381,11 @@ json modes14_json(int64_t now){
       {"req_power",m.req_power+lvl*35},
       {"win_chance_pct",std::clamp(55+(idle_power14()-(m.req_power+lvl*35))/16,5,97)},
       {"cost_food",15+lvl*4}});}
-  static const char* questions[]={
-    "Quelle est la capitale de la France ?","Quel élément éteint le feu ?",
-    "Combien de pattes a une araignée ?","Quel animal pond des œufs et vole ?",
-    "Quelle planète est la plus proche du Soleil ?","Combien font 7 x 8 ?"};
-  static const char* choices[][3]={{"Paris","Lyon","Nice"},{"Eau","Terre","Vent"},
-    {"6","8","10"},{"La poule","Le chat","Le poisson"},{"Vénus","Mercure","Mars"},{"54","56","64"}};
-  int qi=int((now/3600+g.mode_plays)%6);
+  int qi=quiz30_index(now); // 30.0 : 24 questions en rotation
   return {{"modes",modes},{"plays",g.mode_plays},
-    {"quiz_question",questions[qi]},
-    {"quiz_choices",json::array({choices[qi][0],choices[qi][1],choices[qi][2]})},
+    {"quiz_question",kQuiz30[qi].q},
+    {"quiz_choices",json::array({kQuiz30[qi].c[0],kQuiz30[qi].c[1],kQuiz30[qi].c[2]})},
+    {"quiz_streak",g.quiz30_streak},{"quiz_best_streak",g.quiz30_best_streak},
     {"fish_caught",g.mode_extra.count("poissons")?g.mode_extra.at("poissons"):0},
     {"fish_record_cm",g.mode_extra.count("poisson_record")?g.mode_extra.at("poisson_record"):0},
     {"recipes",g.mode_extra.count("recettes")?g.mode_extra.at("recettes"):0},
@@ -1268,18 +1523,23 @@ const Species* evolution_target(const Species& sp,int branch,int target_element,
 }
 // ---- LeafDragons 10.0 : arbre visible pour chacune des 2 000 créatures ----
 json species_evolution_tree_json(const Species& sp){
-  static const char* stage_names[]={"Bébé","Jeune","Adulte","Ancien majestueux","Transcendant"};
-  static const int stage_scale[]={38,58,82,112,148};
-  static const char* stage_style[]={"petit et rond, grands yeux","élancé, premiers ornements","silhouette complète","grand, crête et aura marquées","immense, halo et motifs lumineux"};
+  // 29.0 : 10 stades visuels, du plus petit au plus grand. Les formes
+  // futures restent un mystère (silhouette ?) jusqu'à leur révélation.
+  static const char* stage_names[]={"Œuf","Bébé","Enfant","Jeune","Adolescent","Adulte","Alpha","Ancien","Légendaire","Transcendant"};
+  static const int stage_scale[]={24,38,50,64,82,104,128,156,190,232};
+  static const int stage_level[]={0,1,4,8,14,22,32,44,58,75};
+  static const char* stage_skill[]={"Éclosion","Attaque douce","Première compétence","Compétence élémentaire","Compétence de zone","Ultime","Aura de chef","Compétence ancestrale","Ultime légendaire","Compétence transcendante"};
+  static const char* stage_style[]={"œuf décoré, mystère","petit et rond, grands yeux","curieux, premiers ornements","élancé, ailes/griffes visibles","silhouette affirmée","silhouette complète et forte","grand, armure et crête marquées","majestueux, motifs anciens","immense, halo discret","colossal, forme finale révélée"};
   json stages=json::array();
-  for(int i=0;i<5;++i){
-    int rarity=std::clamp(sp.rarity+(i>=3?1:0)+(i==4?1:0),0,4);
-    stages.push_back({{"stage",i},{"name",stage_names[i]},{"scale_pct",stage_scale[i]},
-      {"height_cm",std::max(12,sp.height_cm*stage_scale[i]/82)},
+  for(int i=0;i<10;++i){
+    int rarity=std::clamp(sp.rarity+(i>=6?1:0)+(i>=9?1:0),0,6);
+    stages.push_back({{"stage",i},{"pet_stage",std::max(0,i-1)},{"name",stage_names[i]},{"scale_pct",stage_scale[i]},
+      {"height_cm",std::max(8,sp.height_cm*stage_scale[i]/104)},
+      {"required_level",stage_level[i]},{"skill",stage_skill[i]},
+      {"mystery_until_revealed",i>0},{"silhouette","?"},{"reveal","Nourriture + niveau, jamais de fragments"},
       {"style",std::string(stage_style[i])+" • "+body_plan_name(sp.body_plan)},
       {"class",sp.role},{"rarity",rarity},{"rarity_name",rarity_name(rarity)},
-      {"chance_pct",i==0?100:i==1?92:i==2?84:i==3?46:18},
-      {"body_plan",sp.body_plan},{"visual_seed",sp.visual_seed+i*7919}});
+      {"chance_pct",100},{"body_plan",sp.body_plan},{"visual_seed",sp.visual_seed+i*7919}});
   }
   struct B{const char* name;int base;int rd;int ed;const char* title;};
   static const B defs[]={{"Sûre",88,0,0,"Éveillé"},{"Élémentaire",62,1,1,"Hybride"},
@@ -1300,7 +1560,7 @@ json species_evolution_tree_json(const Species& sp){
       {"outcomes",{{"succès",chance},{"partiel",partial},{"instable",unstable},{"reste",stay}}},
       {"pity","Bonus après chaque échec, garantie après 5 échecs, créature jamais perdue"}});
   }
-  return {{"species",sp.id},{"stages",stages},{"branches",branches},
+  return {{"species",sp.id},{"stages",stages},{"stage_count",10},{"branches",branches},
           {"guarantee_at",5},{"class",sp.role},{"style",sp.archetype_silhouette}};
 }
 json evolution_tree_json(const Dragon& d,const Species* sp,int64_t now,const std::string& mode="aucun"){
@@ -1509,6 +1769,9 @@ json market_offers(int64_t now){
 int xp_for_level(int level) { return 40 + level * 35; }
 void gain_player_xp(int xp) {
   xp = effective_player_xp(xp);  // bonus XP de l'île thématique courante (5.0)
+  { int bond=0; for(auto& d:g.dragons) if(d.companion) bond=std::max(bond,d.bond);
+    int pct=std::min(10,bond/20); // 30.0 : lien du familier, +1% XP par niveau de lien (max +10%)
+    if(pct>0) xp=int((int64_t(xp)*(100+pct)+99)/100); }
   xp = int((int64_t(xp)*deck_multiplier_x100("xp")+99)/100); // deck pets 8.0
   g.player_xp += xp;
   while (g.player_xp >= xp_for_level(g.player_level)) {
@@ -2029,7 +2292,7 @@ json kingdom16_json(int64_t now){
   if(!evo&&!g.dragons.empty()) evo=find_species(g.dragons[0].species);
   json evo_tree=json::array();
   static const char* branches[]={"Force","Aile","Armure","Magie","Vitesse","Secret"};
-  if(evo) for(int stage=0;stage<5;++stage){json row=json::array();
+  if(evo) for(int stage=0;stage<10;++stage){json row=json::array();
     for(int br=0;br<6;++br) row.push_back({{"stage",stage},{"branch",branches[br]},
       {"name",fmt::format("{} {} {}",evo->name,branches[br],stage+1)},
       {"power",(evo->atk+evo->def+evo->spd)*(stage+1)+br*37},{"unlocked",stage<=g.evo16_stage}});
@@ -2054,8 +2317,8 @@ json kingdom16_json(int64_t now){
       {"level",g.guild_level},{"xp",g.guild_xp}}},
     {"visits",visits},{"visit_count",g.visit16_count},
     {"evolution",{{"species",evo?evo->id:""},{"name",evo?evo->name:""},
-      {"stage",g.evo16_stage},{"tree",evo_tree},{"combinations",30},
-      {"note","Un pet à la fois : 5 stades x 6 branches, toutes les combinaisons visibles."}}},
+      {"stage",g.evo16_stage},{"tree",evo_tree},{"combinations",60},{"stage_count",10},
+      {"note","Un pet à la fois : œuf + 9 formes = 10 stades, taille croissante, futurs stades en silhouette mystère."}}},
     {"loading_seen",g.loading16_seen},{"menu_battles",g.menu16_battles},
     {"note","Royaume manipulable : améliorer, entrer, déplacer, stocker, supprimer, placer. Dresseurs concrets hors ligne, pas de vrais humains."}};
 }
@@ -2263,6 +2526,15 @@ json save_json() {
     {"sim_day",g.raid25_sim_day},{"card_levels",g.raid25_card_levels},
     {"replays",g.raid25_replays},{"journal",g.raid25_journal},
     {"last_target",g.raid25_last_target},{"last_result",g.raid25_last_result}};
+  j["v30"]={{"dd_day",g.dd30_day},{"dd_attempts",g.dd30_attempts},{"dd_wins",g.dd30_wins_total},
+    {"tower_floor",g.tower30_floor},{"tower_best",g.tower30_best},
+    {"tower_checkpoint",g.tower30_checkpoint},{"tower_wins",g.tower30_wins},
+    {"pass_season",g.pass30_season},{"pass_points",g.pass30_points},{"pass_claimed",g.pass30_claimed},
+    {"achievements_claimed",g.achievements30_claimed},{"element_coll_claimed",g.element_coll30_claimed},
+    {"fish_collection",g.fish30_collection},{"fish_best_cm",g.fish30_best_cm},{"fish_casts",g.fish30_casts},
+    {"quiz_streak",g.quiz30_streak},{"quiz_best_streak",g.quiz30_best_streak},
+    {"companion_care_day",g.companion30_care_day},{"companion_cares_today",g.companion30_cares_today},
+    {"companion_cares_total",g.companion30_cares_total}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -2285,9 +2557,9 @@ bool load_json(const json& j) {
       d.species = dj.value("species", std::string("feu_0"));
       if (!find_species(d.species)) continue;
       d.name = dj.value("name", std::string("Dragon"));
-      d.level = std::clamp(dj.value("level", 1), 1, 50);
+      d.level = std::clamp(dj.value("level", 1), 1, 100);
       d.xp = dj.value("xp", 0);
-      d.stage = std::clamp(dj.value("stage", 0), 0, 2);
+      d.stage = std::clamp(dj.value("stage", 0), 0, 8);
       d.fav = dj.value("fav", false);
       d.habitat = dj.value("habitat", -1);
       d.stars=std::clamp(dj.value("stars",0),0,5); d.rank=std::clamp(dj.value("rank",0),0,10);
@@ -2387,7 +2659,7 @@ bool load_json(const json& j) {
       ng.visit16_count=std::max(0,v.value("visit_count",0));
       ng.evo16_species=v.value("evo_species",std::string(""));
       if(!ng.evo16_species.empty()&&!find_species(ng.evo16_species))ng.evo16_species="";
-      ng.evo16_stage=std::clamp(v.value("evo_stage",0),0,4);
+      ng.evo16_stage=std::clamp(v.value("evo_stage",0),0,9);
       ng.loading16_seen=std::max(0,v.value("loading_seen",0));
       ng.menu16_battles=std::max(0,v.value("menu_battles",0));
     }catch(...){ /* champs 16.0 corrompus : valeurs par défaut, partie gardée */ }
@@ -2652,6 +2924,28 @@ bool load_json(const json& j) {
       ng.emblem15=std::clamp(v.value("emblem",0),0,11);
       ng.relics15=std::max(0,v.value("relics",0));
     }catch(...){ /* champs 15.0 corrompus : valeurs par défaut, partie gardée */ }
+    try{ auto v=j.value("v30",json::object()); // 30.0 additif : absent = valeurs par défaut
+      ng.dd30_day=v.value("dd_day",int64_t(-1));
+      ng.dd30_attempts=std::clamp(v.value("dd_attempts",0),0,3);
+      ng.dd30_wins_total=std::max<int64_t>(0,v.value("dd_wins",int64_t(0)));
+      ng.tower30_floor=std::clamp(v.value("tower_floor",0),0,100000);
+      ng.tower30_best=std::clamp(v.value("tower_best",0),0,100000);
+      ng.tower30_checkpoint=std::clamp(v.value("tower_checkpoint",0),0,100000);
+      ng.tower30_wins=std::max<int64_t>(0,v.value("tower_wins",int64_t(0)));
+      ng.pass30_season=v.value("pass_season",int64_t(-1));
+      ng.pass30_points=std::clamp(v.value("pass_points",0),0,3000);
+      ng.pass30_claimed=v.value("pass_claimed",std::vector<int>{});
+      ng.achievements30_claimed=v.value("achievements_claimed",std::vector<std::string>{});
+      ng.element_coll30_claimed=v.value("element_coll_claimed",std::vector<std::string>{});
+      ng.fish30_collection=v.value("fish_collection",std::map<std::string,int>{});
+      ng.fish30_best_cm=std::clamp(v.value("fish_best_cm",0),0,10000);
+      ng.fish30_casts=std::max<int64_t>(0,v.value("fish_casts",int64_t(0)));
+      ng.quiz30_streak=std::clamp(v.value("quiz_streak",0),0,100000);
+      ng.quiz30_best_streak=std::clamp(v.value("quiz_best_streak",0),0,100000);
+      ng.companion30_care_day=v.value("companion_care_day",int64_t(-1));
+      ng.companion30_cares_today=std::clamp(v.value("companion_cares_today",0),0,6);
+      ng.companion30_cares_total=std::max<int64_t>(0,v.value("companion_cares_total",int64_t(0)));
+    }catch(...){ /* champs 30.0 corrompus : valeurs par défaut, partie gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -3103,7 +3397,7 @@ json snapshot(int64_t now, bool full=false) {
                             {"grandparents",[&]{ json arr=json::array(); for(int pid:{d.parent_a,d.parent_b}){ const Dragon* pd=find_dragon(pid); if(!pd) continue; for(int gid:{pd->parent_a,pd->parent_b}){ const Dragon* gd=find_dragon(gid); if(gd) arr.push_back({{"id",gd->id},{"name",gd->name},{"species",gd->species},{"generation",gd->generation}}); } } return arr; }()},
                             {"children",[&]{ json arr=json::array(); for(auto& c:g.dragons) if(c.parent_a==d.id||c.parent_b==d.id) arr.push_back({{"id",c.id},{"name",c.name},{"species",c.species},{"generation",c.generation}}); return arr; }()},
                             {"feed_cost", 10 + d.level * 8},
-                            {"evolve_cost", d.stage >= 2 ? 0 : (d.stage == 0 ? 500 : 1500) - building_level("temple") * 60}});
+                            {"evolve_cost", d.stage >= 8 ? 0 : std::max(80,(d.stage+1)*160 - building_level("temple") * 20)},{"evolve_food_cost",d.stage>=8?0:5*(d.stage+1)*(d.stage+1)},{"evolve_required_level",d.stage>=8?0:std::array<int,8>{4,8,14,22,32,44,58,75}[std::clamp(d.stage,0,7)]},{"stage_max",8},{"stage_visual",d.stage+1},{"stage_count",10}});
   }
   s["eggs"] = json::array();
   for (auto& e : g.eggs) {
@@ -3547,7 +3841,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -3832,7 +4126,7 @@ void finish_battle_if_done(int64_t now) {
     for (auto& f : g_battle.player)
       if (auto* d = find_dragon(f.dragon_id)) {
         d->xp += 25;
-        while (d->xp >= xp_for_level(d->level) && d->level < 50) {
+        while (d->xp >= xp_for_level(d->level) && d->level < 100) {
           d->xp -= xp_for_level(d->level); ++d->level;
         }
       }
@@ -3966,7 +4260,7 @@ std::string handle_command(const std::string& command_json) {
       g.food -= cost;
       d->xp += 30;
       bool leveled = false;
-      while (d->xp >= xp_for_level(d->level) && d->level < 50) {
+      while (d->xp >= xp_for_level(d->level) && d->level < 100) {
         d->xp -= xp_for_level(d->level); ++d->level; leveled = true;
       }
       quest_bump("feed");
@@ -3977,16 +4271,21 @@ std::string handle_command(const std::string& command_json) {
     if (op == "evolve") {
       Dragon* d = find_dragon(cmd.value("dragon_id", -1));
       if (!d) return respond(false, "Dragon introuvable", now).dump();
-      if (d->stage >= 2) return respond(false, "Déjà adulte", now).dump();
-      int need_level = d->stage == 0 ? 4 : 10;
+      if (d->stage >= 8) return respond(false, "Forme transcendante finale déjà révélée", now).dump();
+      static const int need_levels[]={4,8,14,22,32,44,58,75};
+      static const char* stage_names[]={"bébé","enfant","jeune","adolescent","adulte","alpha","ancien","légendaire","transcendant"};
+      static const char* stage_skills[]={"Attaque douce","Première compétence","Compétence élémentaire","Compétence de zone","Ultime","Aura de chef","Compétence ancestrale","Ultime légendaire","Compétence transcendante"};
+      int need_level = need_levels[d->stage];
       if (d->level < need_level)
-        return respond(false, fmt::format("Il faut le niveau {} pour évoluer", need_level), now).dump();
-      int cost = (d->stage == 0 ? 500 : 1500) - building_level("temple") * 60;
-      if (g.gold < cost) return respond(false, fmt::format("Il faut {} or", cost), now).dump();
-      g.gold -= cost; ++d->stage;
-      gain_player_xp(25);
+        return respond(false, fmt::format("Nourris {} jusqu'au niveau {} pour révéler sa prochaine forme mystère", d->name, need_level), now).dump();
+      int cost = std::max(80,(d->stage+1)*160 - building_level("temple") * 20);
+      int food_cost = 5*(d->stage+1)*(d->stage+1);
+      if (g.gold < cost || g.food < food_cost)
+        return respond(false, fmt::format("Évolution : il faut {} or + {} nourriture (jamais de fragments)", cost, food_cost), now).dump();
+      g.gold -= cost; g.food -= food_cost; ++d->stage;
+      gain_player_xp(25+d->stage*5);
       logger()->info("{} évolue (stade {})", d->name, d->stage);
-      return respond(true, fmt::format("{} évolue ! Stade {}", d->name, d->stage == 1 ? "jeune" : "adulte"), now).dump();
+      return respond(true, fmt::format("Mystère révélé ! {} devient {} (stade {}/10), plus grand et plus fort • {} débloquée", d->name, stage_names[d->stage], d->stage+2, stage_skills[d->stage]), now).dump();
     }
     if (op == "rename") {
       Dragon* d = find_dragon(cmd.value("dragon_id", -1));
@@ -4638,20 +4937,21 @@ std::string handle_command(const std::string& command_json) {
     }
     if(op=="summon_species"){
       const Species* sp=find_species(cmd.value("species",std::string(""))); if(!sp) return respond(false,"Espèce inconnue",now).dump();
+      if(!sp->exclusive && sp->rarity<3) return respond(false,"Les fragments débloquent seulement les races secrètes ou peu connues ; les pets connus s'obtiennent par œufs, capture et reproduction.",now).dump();
       int have=g.species_fragments.count(sp->id)?g.species_fragments[sp->id]:0;
       int use_species=std::min(have,sp->fragment_cost); int missing=sp->fragment_cost-use_species;
       if(missing>g.universal_fragments) return respond(false,fmt::format("Il faut {} fragments de {} (tu en as {} + {} universels)",sp->fragment_cost,sp->name,have,g.universal_fragments),now).dump();
       g.species_fragments[sp->id]-=use_species; g.universal_fragments-=missing;
       Egg e;e.id=g.next_id++;e.species=sp->id;e.shiny=rng_chance(3);e.form=sp->exclusive?1+rng_int(3):0;e.total=egg_seconds(sp);e.ready_at=now+e.total;g.eggs.push_back(e); discover_species(sp->id);
-      return respond(true,fmt::format("Invocation par fragments : œuf {} à la nurserie !",sp->name),now).dump();
+      return respond(true,fmt::format("Race secrète débloquée par fragments : œuf {} à la nurserie !",sp->name),now).dump();
     }
     if(op=="fusion"){
       Dragon* d=find_dragon(cmd.value("dragon_id",-1)); if(!d) return respond(false,"Dragon introuvable",now).dump(); if(d->stars>=5) return respond(false,"Déjà 5 étoiles",now).dump();
-      int need=8+d->stars*8; int have=g.species_fragments.count(d->species)?g.species_fragments[d->species]:0;
+      int food_need=250+d->stars*250; int gold_need=400+d->stars*400;
       Dragon* dup=nullptr; for(auto& x:g.dragons) if(x.id!=d->id&&x.species==d->species&&!x.fav&&!x.companion&&!x.locked&&x.deck_slot<0) dup=&x;
       if(dup){ int dup_id=dup->id; clear_tower_assignment(dup_id); g.dragons.erase(std::remove_if(g.dragons.begin(),g.dragons.end(),[&](const Dragon& x){return x.id==dup_id;}),g.dragons.end()); }
-      else if(have+g.universal_fragments>=need){ int use=std::min(have,need); g.species_fragments[d->species]-=use; g.universal_fragments-=need-use; }
-      else return respond(false,fmt::format("Fusion : il faut un doublon ou {} fragments",need),now).dump();
+      else if(g.food>=food_need&&g.gold>=gold_need){ g.food-=food_need; g.gold-=gold_need; }
+      else return respond(false,fmt::format("Amélioration : il faut un doublon ou {} nourriture + {} or (jamais de fragments)",food_need,gold_need),now).dump();
       d->stars++; gain_player_xp(30);
       return respond(true,fmt::format("Fusion réussie : {} passe {} étoile(s) !",d->name,d->stars),now).dump();
     }
@@ -4664,8 +4964,8 @@ std::string handle_command(const std::string& command_json) {
     if(op=="form_awaken"){
       Dragon* d=find_dragon(cmd.value("dragon_id",-1)); int form=std::clamp(cmd.value("form",1),1,3); if(!d) return respond(false,"Dragon introuvable",now).dump();
       if(d->stage<2||d->level<15) return respond(false,"Forme X/Y/Z : dragon adulte niveau 15 minimum",now).dump();
-      if(g.universal_fragments<30||g.gems<10) return respond(false,"Il faut 30 fragments universels et 10 gemmes",now).dump();
-      g.universal_fragments-=30; g.gems-=10; d->form=form;
+      if(g.food<900||g.gems<10) return respond(false,"Il faut 900 nourriture et 10 gemmes (jamais de fragments)",now).dump();
+      g.food-=900; g.gems-=10; d->form=form;
       return respond(true,fmt::format("{} éveille sa forme {} !",d->name,form==1?"X":form==2?"Y":"Z"),now).dump();
     }
     if(op=="customize"){
@@ -5584,7 +5884,7 @@ std::string handle_command(const std::string& command_json) {
       }
       if(!victory){gain_player_xp(5);
         return respond(false,fmt::format("{} : essai repoussé ({}% annoncé){} — aucun dragon perdu, réessaie plus fort",f->name,win,extra),now).dump();}
-      g.mode_levels[id]=lvl+1;g.mode_wins[id]++;
+      g.mode_levels[id]=lvl+1;g.mode_wins[id]++;pass30_add(10,now); // 30.0 passe de saison
       int64_t gold=(140+lvl*45)*(100+island_bonus_pct())/100;
       int64_t food=30+lvl*8;g.gold+=gold;g.food+=food;
       if(lvl%5==4)g.gems+=2;
@@ -5593,13 +5893,166 @@ std::string handle_command(const std::string& command_json) {
     }
     if(op=="quiz_answer"){
       int choice=std::clamp(cmd.value("choice",0),0,2);
-      static const int answers[]={0,0,1,0,1,1};
-      int qi=int((now/3600+g.mode_plays)%6);
+      int qi=quiz30_index(now); // 30.0 : 24 questions
       g.mode_plays++;
-      if(choice!=answers[qi])return respond(false,"Mauvaise réponse au quiz du monde : la question change, réessaie !",now).dump();
+      if(choice!=kQuiz30[qi].answer){ g.quiz30_streak=0;
+        return respond(false,"Mauvaise réponse au quiz du monde : série perdue, la question change, réessaie !",now).dump(); }
+      g.quiz30_streak++; g.quiz30_best_streak=std::max(g.quiz30_best_streak,g.quiz30_streak);
       g.mode_levels["quiz"]++;g.mode_wins["quiz"]++;
-      int64_t gold=180+mode_level("quiz")*30;g.gold+=gold;gain_player_xp(22);
-      return respond(true,fmt::format("🌍 Bonne réponse ! +{} or • quiz niveau {}",gold,mode_level("quiz")),now).dump();
+      int64_t gold=180+mode_level("quiz")*30+std::min(200,g.quiz30_streak*20); // bonus de série
+      g.gold+=gold;gain_player_xp(22);pass30_add(5,now);
+      return respond(true,fmt::format("🌍 Bonne réponse ! +{} or • série {} • quiz niveau {}",gold,g.quiz30_streak,mode_level("quiz")),now).dump();
+    }
+
+
+    // ---- Leaf of Legend 30.0 : nouveaux modes/fonctionnalités ----
+    if(op=="daily_dungeon30"){
+      int64_t day=now/86400;
+      if(g.dd30_day!=day){ g.dd30_day=day; g.dd30_attempts=0; }
+      if(g.dd30_attempts>=3)
+        return respond(false,"Donjon quotidien terminé pour aujourd'hui (3/3) : nouvel élément demain, voir le calendrier",now).dump();
+      int attempt=g.dd30_attempts;
+      int64_t cost=25+attempt*15;
+      if(g.food<cost) return respond(false,fmt::format("Il faut {} nourriture pour le donjon quotidien",cost),now).dump();
+      int element=dd30_element(now), win=dd30_win_pct(now);
+      g.food-=cost; g.dd30_attempts++; g.mode_plays++;
+      if(rng_int(100)>=win){ int64_t consolation=40+attempt*20; g.gold+=consolation; gain_player_xp(6);
+        return respond(false,fmt::format("🗝️ Donjon {} : essai {}/3 repoussé ({}% annoncé) • +{} or de consolation, aucun dragon perdu",
+          kElements[element].name,g.dd30_attempts,win,consolation),now).dump(); }
+      g.dd30_wins_total++; g.dungeons_won++;
+      int64_t gold=(350+attempt*220+g.player_level*15)*(100+island_bonus_pct())/100;
+      int frags=3+attempt*2; g.element_fragments[element]+=frags;
+      g.universal_fragments+=2+attempt;
+      int gems=attempt==2?3:0; g.gems+=gems; g.gold+=gold;
+      gain_player_xp(30+attempt*10); event_bump("dungeon",now); pass30_add(15,now);
+      return respond(true,fmt::format("🗝️ Donjon quotidien {} réussi ({}/3, {}% annoncé) : +{} or, +{} fragments {}, +{} fragments universels{}",
+        kElements[element].name,g.dd30_attempts,win,gold,frags,kElements[element].name,2+attempt,
+        gems?fmt::format(", +{} gemmes (3e victoire du jour !)",gems):std::string("")),now).dump();
+    }
+    if(op=="endless_tower30"){
+      int floor=tower30_next_floor();
+      int64_t cost=12+floor;
+      if(g.food<cost) return respond(false,fmt::format("Il faut {} nourriture pour monter à l'étage {}",cost,floor),now).dump();
+      int win=tower30_win_pct(floor); bool boss=tower30_is_boss(floor);
+      g.food-=cost; g.mode_plays++;
+      if(rng_int(100)>=win){
+        int back=g.tower30_checkpoint; g.tower30_floor=back; gain_player_xp(8);
+        return respond(false,fmt::format("♜ Tour infinie : étage {} repoussé ({}% annoncé, {}) — retour au palier {}, record {} conservé, aucun dragon perdu",
+          floor,win,tower30_modifier(floor),back,g.tower30_best),now).dump(); }
+      g.tower30_floor=floor; g.tower30_best=std::max(g.tower30_best,floor); g.tower30_wins++;
+      g.tower30_checkpoint=floor/10*10;
+      g.mode_levels["tour_conquete"]=std::max(mode_level("tour_conquete"),floor);
+      int64_t gold=(120+floor*35)*(100+island_bonus_pct())/100;
+      if((floor-1)%5==2) gold*=2; // cristaux d'or
+      int64_t food=(floor-1)%5==3?60+floor*2:15+floor;
+      int gems=floor%5==0?2:0;
+      g.gold+=gold; g.food+=food; g.gems+=gems;
+      std::string extra;
+      if(boss){ g.orbs+=5; g.universal_fragments+=10; extra=" • BOSS vaincu : +5 orbes, +10 fragments universels, nouveau palier de reprise !"; }
+      gain_player_xp((floor-1)%5==4?40+floor:18+floor); pass30_add(10,now);
+      return respond(true,fmt::format("♜ Tour infinie : étage {} franchi ({}% annoncé, {}) : +{} or, +{} nourriture{}{} • record {}",
+        floor,win,tower30_modifier(floor),gold,food,gems?fmt::format(", +{} gemmes",gems):std::string(""),extra,g.tower30_best),now).dump();
+    }
+    if(op=="season_pass_claim30"){
+      pass30_roll(now);
+      int tier=cmd.value("tier",0);
+      if(tier<1||tier>30) return respond(false,"Palier de passe inconnu (1 à 30)",now).dump();
+      if(std::find(g.pass30_claimed.begin(),g.pass30_claimed.end(),tier)!=g.pass30_claimed.end())
+        return respond(false,fmt::format("Palier {} déjà récupéré cette saison",tier),now).dump();
+      if(g.pass30_points<tier*100)
+        return respond(false,fmt::format("Passe de saison : {} points, il en faut {} pour le palier {} (joue les modes pour en gagner)",
+          g.pass30_points,tier*100,tier),now).dump();
+      g.pass30_claimed.push_back(tier);
+      std::string reward=pass30_grant(tier); gain_player_xp(15);
+      return respond(true,fmt::format("🎟️ Passe de saison palier {} : {} !",tier,reward),now).dump();
+    }
+    if(op=="achievement_claim30"){
+      std::string id=cmd.value("id",std::string(""));
+      for(auto& a:kAchievements30) if(id==a.id){
+        if(std::find(g.achievements30_claimed.begin(),g.achievements30_claimed.end(),id)!=g.achievements30_claimed.end())
+          return respond(false,fmt::format("Succès « {} » déjà récupéré",a.name),now).dump();
+        int64_t value=achievement30_value(id);
+        if(value<a.goal)
+          return respond(false,fmt::format("Succès « {} » : {}/{} — {}",a.name,value,a.goal,a.desc),now).dump();
+        g.achievements30_claimed.push_back(id);
+        g.gold+=a.gold; g.gems+=a.gems; pass30_add(20,now); gain_player_xp(20);
+        return respond(true,fmt::format("🏆 Succès « {} » : +{} or, +{} gemmes !",a.name,a.gold,a.gems),now).dump();
+      }
+      return respond(false,"Succès inconnu",now).dump();
+    }
+    if(op=="element_collection_claim30"){
+      int element=std::clamp(cmd.value("element",-1),0,9);
+      int tier=cmd.value("tier",0);
+      bool valid_tier=false; for(int t:kElementCollTiers) valid_tier=valid_tier||t==tier;
+      if(cmd.value("element",-1)<0||cmd.value("element",-1)>9||!valid_tier)
+        return respond(false,"Collection par élément : élément ou palier inconnu",now).dump();
+      std::string key=fmt::format("{}:{}",element,tier);
+      if(std::find(g.element_coll30_claimed.begin(),g.element_coll30_claimed.end(),key)!=g.element_coll30_claimed.end())
+        return respond(false,fmt::format("Collection {} palier {} déjà récupérée",kElements[element].name,tier),now).dump();
+      int discovered=element_discovered30(element);
+      if(discovered<tier)
+        return respond(false,fmt::format("Collection {} : {}/{} espèces découvertes pour ce palier",
+          kElements[element].name,discovered,tier),now).dump();
+      g.element_coll30_claimed.push_back(key);
+      int frags=5+tier/5; g.element_fragments[element]+=frags;
+      int orbs=tier>=60?5:tier>=30?3:1; g.orbs+=orbs;
+      int gems=tier>=100?5:0; g.gems+=gems;
+      pass30_add(15,now); gain_player_xp(20);
+      return respond(true,fmt::format("📚 Collection {} : {} espèces ! +{} fragments {}, +{} orbes{}",
+        kElements[element].name,tier,frags,kElements[element].name,orbs,
+        gems?fmt::format(", +{} gemmes",gems):std::string("")),now).dump();
+    }
+    if(op=="fishing_cast30"){
+      int quality=std::clamp(cmd.value("quality",0),0,100); // timing du joueur (jauge Java)
+      if(g.food<5) return respond(false,"Il faut 5 nourriture comme appât",now).dump();
+      static const char* weathers[]={"Clair","Pluie","Tempête","Brume","Aurore","Neige"};
+      std::string weather=weathers[(now/3600)%6];
+      int weather_bonus=weather=="Pluie"?8:weather=="Aurore"?5:0;
+      g.food-=5; g.fish30_casts++; g.mode_plays++;
+      int roll=quality+weather_bonus+rng_int(31)-10;
+      int rarity=roll>=95?4:roll>=82?3:roll>=65?2:roll>=45?1:0;
+      std::vector<const Fish30*> pool;
+      for(auto& f:kFish30) if(f.rarity==rarity) pool.push_back(&f);
+      const Fish30* fish=pool[rng_int(int(pool.size()))];
+      int cm=fish->base_cm+quality/2+rng_int(20);
+      bool is_new=g.fish30_collection.count(fish->id)==0;
+      g.fish30_collection[fish->id]++;
+      g.fish30_best_cm=std::max(g.fish30_best_cm,cm);
+      g.mode_extra["poissons"]++;
+      g.mode_extra["poisson_record"]=std::max(g.mode_extra["poisson_record"],cm);
+      g.mode_levels["peche"]=std::max(mode_level("peche"),int(g.fish30_collection.size()));
+      int64_t gold=fish->gold+cm; g.gold+=gold;
+      int gems=is_new&&rarity>=2?2:0; g.gems+=gems;
+      gain_player_xp(8+rarity*6); pass30_add(4,now);
+      static const char* rarity_labels[]={"commun","peu commun","rare","épique","LÉGENDAIRE"};
+      return respond(true,fmt::format("🎣 {} {} de {} cm (timing {}%{}) : +{} or{}{} • collection {}/12, record {} cm",
+        fish->name,rarity_labels[rarity],cm,quality,
+        weather_bonus?fmt::format(", météo {} +{}",weather,weather_bonus):std::string(""),
+        gold,is_new?" • NOUVELLE espèce !":"",gems?fmt::format(", +{} gemmes",gems):std::string(""),
+        int(g.fish30_collection.size()),g.fish30_best_cm),now).dump();
+    }
+    if(op=="companion_care30"){
+      Dragon* d=companion30();
+      if(!d) return respond(false,"Aucun familier désigné : choisis un compagnon dans tes pets",now).dump();
+      int64_t day=now/86400;
+      if(g.companion30_care_day!=day){ g.companion30_care_day=day; g.companion30_cares_today=0; }
+      if(g.companion30_cares_today>=6)
+        return respond(false,fmt::format("{} a eu ses 6 soins du jour : reviens demain",d->name),now).dump();
+      std::string action=cmd.value("action",std::string("play"));
+      int bond_gain=0; std::string what;
+      if(action=="feed"){ if(g.food<20) return respond(false,"Il faut 20 nourriture pour nourrir ton familier",now).dump();
+        g.food-=20; bond_gain=6; what="mange avec appétit"; }
+      else if(action=="train"){ if(g.food<35) return respond(false,"Il faut 35 nourriture pour l'entraînement du familier",now).dump();
+        g.food-=35; bond_gain=10; d->xp+=25; what="s'entraîne (+25 XP pet)"; }
+      else if(action=="play"){ if(g.gold<30) return respond(false,"Il faut 30 or pour jouer avec ton familier",now).dump();
+        g.gold-=30; bond_gain=4; what="joue partout dans le royaume"; }
+      else return respond(false,"Soin inconnu : feed, play ou train",now).dump();
+      d->bond=std::min(200,d->bond+bond_gain);
+      g.companion30_cares_today++; g.companion30_cares_total++;
+      gain_player_xp(6); pass30_add(3,now);
+      return respond(true,fmt::format("🐾 {} {} : lien {}/200 (niveau {}, +{}% XP joueur) • soins restants aujourd'hui : {}",
+        d->name,what,d->bond,companion30_bond_level(),companion30_bond_level(),
+        6-g.companion30_cares_today),now).dump();
     }
 
     if(op=="openworld_buy_island"){
@@ -5872,7 +6325,7 @@ std::string handle_command(const std::string& command_json) {
       if(roll<=chance){
         const Species* target=find_species(b.value("target_species",std::string("")));
         if(target){ d->species=target->id; discover_species(target->id); }
-        if(d->stage<2) d->stage++;
+        if(d->stage<8) d->stage++;
         if(rng_chance(b.value("shiny_chance",0))) d->shiny=true;
         if(rng_chance(b.value("form_chance",0))) d->form=1+rng_int(3);
         std::string title=b.value("branch_title",std::string("Éveillé"));
@@ -5882,16 +6335,16 @@ std::string handle_command(const std::string& command_json) {
         result=fmt::format("Évolution réussie ({}/100 ≤ {}%) : {} devient {} • titre {} {}{}",roll,chance,d->name,target?target->name:sp->name,title,d->shiny?"• Shiny ":"",d->form>0?fmt::format("• Forme {}",d->form==1?"X":d->form==2?"Y":"Z"):"");
       } else {
         int partial=b["outcomes"].value("partiel",0), unstable=b["outcomes"].value("instable",0);
-        d->evolution_pity++; g.universal_fragments+=4; add_item("minerai");
+        d->evolution_pity++; g.food+=120; add_item("minerai");
         if(roll<=chance+partial){
-          if(d->stage<2) d->stage++; else d->aura=(d->aura+1)%7;
+          if(d->stage<8) d->stage++; else d->aura=(d->aura+1)%7;
           if(std::find(d->earned_titles.begin(),d->earned_titles.end(),title_slug("Éveillé"))==d->earned_titles.end()) d->earned_titles.push_back(title_slug("Éveillé"));
-          result=fmt::format("Évolution partielle ({}/100, chance {}%) : progression gardée, +4 fragments, pitié {}/5",roll,chance,d->evolution_pity);
+          result=fmt::format("Évolution partielle ({}/100, chance {}%) : progression gardée, +120 nourriture, pitié {}/5",roll,chance,d->evolution_pity);
         } else if(roll<=chance+partial+unstable){
           d->aura=(d->aura+1)%7;
           result=fmt::format("Évolution instable temporaire ({}/100) : aura renforcée, dragon et titres intacts, pitié {}/5",roll,d->evolution_pity);
         } else {
-          result=fmt::format("Échec sans perte ({}/100, chance {}%) : {} reste lui-même, +4 fragments, pitié {}/5{}",roll,chance,d->name,d->evolution_pity,d->evolution_pity>=5?" • prochaine tentative garantie":"");
+          result=fmt::format("Échec sans perte ({}/100, chance {}%) : {} reste lui-même, +120 nourriture, pitié {}/5{}",roll,chance,d->name,d->evolution_pity,d->evolution_pity>=5?" • prochaine tentative garantie":"");
         }
       }
       d->evolution_history.push_back(result);
@@ -6160,7 +6613,7 @@ std::string handle_command(const std::string& command_json) {
     if(op=="evolution16_select"){
       std::string id=cmd.value("species",std::string(""));
       if(!find_species(id)) return respond(false,"Pet introuvable dans l'arbre",now).dump();
-      g.evo16_species=id;g.evo16_stage=std::clamp(cmd.value("stage",0),0,4);
+      g.evo16_species=id;g.evo16_stage=std::clamp(cmd.value("stage",0),0,9);
       return respond(true,"🌳 Arbre d'évolutions : 5 stades x 6 branches pour ce pet",now).dump();
     }
     if(op=="loading16_seen"){g.loading16_seen++;

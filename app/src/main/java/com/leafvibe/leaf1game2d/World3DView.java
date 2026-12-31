@@ -1,12 +1,16 @@
 package com.leafvibe.leaf1game2d;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.opengl.GLES20;
+import android.opengl.GLUtils;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
 import android.os.SystemClock;
 import android.util.Log;
 
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -17,7 +21,12 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * LeafDragons 13.0 — vraie 3D OpenGL ES 2.0 fluide.
+ * Leaf of Legend 29.0 — royaume 3D OpenGL ES 2.0 sans aucun cube/forme :
+ * le sol (terrain/eau/allées/ombres de contact) vient de World3DGeometry,
+ * bâtiments/tours/habitats/murs/héros/pets sont les sprites détourés
+ * raid25/buildings + pets_hd + cards en billboards texturés triés par
+ * profondeur, aux emplacements exacts. Caméra orbite/zoom/pan inchangée.
+ * (Historique 13.0 : vraie 3D OpenGL ES 2.0 fluide.)
  * Correctif saccades 12.0 : le monde entier n'est plus reconstruit à chaque
  * frame pendant déplacement/zoom. Mesh statique (terrain/bâtiments/districts)
  * en VBO avec chunks cullables par distance, mesh dynamique local (joueur +
@@ -231,6 +240,25 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         private final float[] lastMvp = new float[16], lastInverse = new float[16];
         private volatile boolean hasMvp = false;
         private FloatBuffer uploadBuf;
+        // 29.0 billboards sprites détourés.
+        private int spriteProgram, spPos, spUv, spMvp, spTex, spTint;
+        private final int[][] spriteTex = {new int[12], new int[32], new int[16]};
+        private final List<World3DGeometry.Sprite> sprites = new ArrayList<>();
+        private float[] spriteVerts = new float[128 * 30];
+        private FloatBuffer spriteBuf;
+        private float eyeXf, eyeYf, eyeZf;
+        private static final String[] BUILDING_FILES = {
+            "building_01_void_castle", "building_02_void_gate", "building_03_arcane_tower",
+            "building_04_magma_cannon", "building_05_ice_castle", "building_06_treasure_vault",
+            "building_07_crystal_mine", "building_08_arena_altar", "building_09_portal_shrine",
+            "building_10_dragon_nest", "building_11_alchemy_lab", "building_12_forge_workshop"};
+        private static final String[] CARD_FILES = {
+            "card_01_demon_knight", "card_02_phoenix_warrior", "card_03_crystal_golems",
+            "card_04_lightning_wolves", "card_05_void_dragon", "card_06_gear_knight",
+            "card_07_magma_cannon_beast", "card_08_winged_castle", "card_09_meteor",
+            "card_10_crystal_cluster", "card_11_leaf_spirit", "card_12_lightning_storm",
+            "card_13_ice_aegis", "card_14_carnivorous_plant", "card_15_black_hole",
+            "card_16_golden_phoenix"};
 
         float[] mvpSnapshot() { return hasMvp ? lastMvp.clone() : null; }
         float[] inverseSnapshot() { return hasMvp ? lastInverse.clone() : null; }
@@ -251,6 +279,15 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                 uFog = GLES20.glGetUniformLocation(program, "uFogColor");
                 uAmbient = GLES20.glGetUniformLocation(program, "uAmbient");
                 uOffset = GLES20.glGetUniformLocation(program, "uOffset");
+                spriteProgram = buildSpriteProgram();
+                if (spriteProgram != 0) {
+                    spPos = GLES20.glGetAttribLocation(spriteProgram, "aPos");
+                    spUv = GLES20.glGetAttribLocation(spriteProgram, "aUv");
+                    spMvp = GLES20.glGetUniformLocation(spriteProgram, "uMvp");
+                    spTex = GLES20.glGetUniformLocation(spriteProgram, "uTex");
+                    spTint = GLES20.glGetUniformLocation(spriteProgram, "uTint");
+                }
+                for (int[] group : spriteTex) java.util.Arrays.fill(group, -1);
                 vboStatic = vboDynamic = vboMarker = 0;
                 capStatic = capDynamic = capMarker = 0;
                 builtStatic = builtDynamic = -1; builtQuality = -1;
@@ -309,7 +346,7 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                 stepAvatar(dt);
                 stepCamera(dt);
                 if (night) GLES20.glClearColor(0.04f, 0.07f, 0.18f, 1f);
-                else GLES20.glClearColor(0.10f, 0.05f, 0.32f, 1f);
+                else GLES20.glClearColor(0.45f, 0.78f, 0.98f, 1f); // ciel bleu jour joyeux
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
                 if (program == 0) { ready = false; return; }
                 int q = effectiveQuality;
@@ -342,6 +379,7 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                 float eyeY = 2f + (float) Math.sin(pitch) * distance;
                 float eyeZ = centerZ + (float) (Math.cos(yaw) * Math.cos(pitch)) * distance;
                 Matrix.setLookAtM(view, 0, eyeX, eyeY, eyeZ, centerX, 1.2f, centerZ, 0, 1, 0);
+                eyeXf = eyeX; eyeYf = eyeY; eyeZf = eyeZ;
                 Matrix.multiplyMM(mvp, 0, proj, 0, view, 0);
                 System.arraycopy(mvp, 0, lastMvp, 0, 16);
                 if (Matrix.invertM(inv, 0, mvp, 0)) System.arraycopy(inv, 0, lastInverse, 0, 16);
@@ -356,8 +394,8 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                     GLES20.glUniform1f(uAmbient, 0.34f);
                 } else {
                     GLES20.glUniform3f(uLight, -0.45f, 0.85f, 0.35f);
-                    GLES20.glUniform3f(uFog, 0.22f, 0.12f, 0.48f);
-                    GLES20.glUniform1f(uAmbient, 0.52f);
+                    GLES20.glUniform3f(uFog, 0.62f, 0.85f, 0.98f);
+                    GLES20.glUniform1f(uAmbient, 0.58f);
                 }
                 int tris = 0, draws = 0;
                 // Statique : chunks cullés par distance au centre caméra.
@@ -394,6 +432,16 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count);
                     tris += count / 3; draws++;
                 }
+                // 29.0 sprites détourés par-dessus le sol, triés en profondeur.
+                if (spriteProgram != 0) {
+                    GLES20.glDisableVertexAttribArray(aPos);
+                    GLES20.glDisableVertexAttribArray(aNormal);
+                    GLES20.glDisableVertexAttribArray(aColor);
+                    GLES20.glDisableVertexAttribArray(aPart);
+                    GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
+                    int[] sr = drawSprites((now - start) / 1000f);
+                    tris += sr[0]; draws += sr[1];
+                }
                 drawnTriangles = tris; drawCalls = draws;
                 GLES20.glDisableVertexAttribArray(aPos);
                 GLES20.glDisableVertexAttribArray(aNormal);
@@ -417,6 +465,150 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
             GLES20.glVertexAttribPointer(aColor, 4, GLES20.GL_FLOAT, false, stride, 24);
             GLES20.glEnableVertexAttribArray(aPart);
             GLES20.glVertexAttribPointer(aPart, 1, GLES20.GL_FLOAT, false, stride, 40);
+        }
+
+        private int buildSpriteProgram() {
+            String vs = "attribute vec3 aPos; attribute vec2 aUv; uniform mat4 uMvp;"
+                    + "varying vec2 vUv; void main(){vUv=aUv; gl_Position=uMvp*vec4(aPos,1.0);}";
+            String fs = "precision mediump float; varying vec2 vUv;"
+                    + "uniform sampler2D uTex; uniform vec4 uTint;"
+                    + "void main(){vec4 c=texture2D(uTex,vUv); if(c.a<0.04)discard;"
+                    + "gl_FragColor=vec4(c.rgb*uTint.rgb,c.a*uTint.a);}";
+            int v = compile(GLES20.GL_VERTEX_SHADER, vs);
+            int f = compile(GLES20.GL_FRAGMENT_SHADER, fs);
+            if (v == 0 || f == 0) return 0;
+            int prog = GLES20.glCreateProgram();
+            if (prog == 0) return 0;
+            GLES20.glAttachShader(prog, v); GLES20.glAttachShader(prog, f);
+            GLES20.glLinkProgram(prog);
+            int[] status = new int[1];
+            GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, status, 0);
+            GLES20.glDeleteShader(v); GLES20.glDeleteShader(f);
+            if (status[0] == 0) { GLES20.glDeleteProgram(prog); return 0; }
+            return prog;
+        }
+
+        /** Texture d'un sprite détouré, décodée à la demande (1024 -> 256)
+         *  sur le fil GL ; 0 = échec définitif pour cet art. */
+        private int spriteTexture(int group, int art) {
+            if (group < 0 || group > 2) return 0;
+            int[] ids = spriteTex[group];
+            art = Math.floorMod(art, ids.length);
+            if (ids[art] >= 0) return ids[art];
+            String path = group == 0 ? "raid25/buildings/" + BUILDING_FILES[art] + ".webp"
+                    : group == 1 ? "raid25/pets_hd/pet" + (art < 10 ? "0" : "") + art + ".webp"
+                    : "raid25/cards/" + CARD_FILES[art] + ".webp";
+            Bitmap bmp = null;
+            try (InputStream in = getContext().getAssets().open(path)) {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inSampleSize = 4; // 1024 -> 256, alpha détouré conservé
+                o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                bmp = BitmapFactory.decodeStream(in, null, o);
+            } catch (Throwable ignored) { }
+            if (bmp == null) { ids[art] = 0; return 0; }
+            int[] tex = new int[1];
+            GLES20.glGenTextures(1, tex, 0);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[0]);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER,
+                    GLES20.GL_LINEAR_MIPMAP_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER,
+                    GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S,
+                    GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T,
+                    GLES20.GL_CLAMP_TO_EDGE);
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0);
+            GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
+            bmp.recycle();
+            ids[art] = tex[0];
+            return tex[0];
+        }
+
+        /** Billboards cylindriques (debout, face caméra) triés loin -> près,
+         *  test de profondeur contre le sol, écriture profondeur coupée. */
+        private int[] drawSprites(float time) {
+            World3DGeometry.fillSprites(sprites, entities, pets, avatarX, avatarZ,
+                    theme, effectiveQuality, districts, islandRing);
+            int n = sprites.size();
+            if (n == 0) return new int[]{0, 0};
+            // Tri insertion par distance œil décroissante (n ~ 90, zéro alloc).
+            for (int i = 1; i < n; i++) {
+                World3DGeometry.Sprite cur = sprites.get(i);
+                float d = dist2(cur);
+                int j = i - 1;
+                while (j >= 0 && dist2(sprites.get(j)) < d) {
+                    sprites.set(j + 1, sprites.get(j)); j--;
+                }
+                sprites.set(j + 1, cur);
+            }
+            if (spriteVerts.length < n * 30) spriteVerts = new float[n * 30];
+            // Axe droite caméra horizontal (billboard debout).
+            float rx = view[0], rz = view[8];
+            float rl = (float) Math.hypot(rx, rz);
+            if (rl < 1e-5f) { rx = 1; rz = 0; rl = 1; }
+            rx /= rl; rz /= rl;
+            int vi = 0;
+            int[] texOf = new int[n];
+            for (int i = 0; i < n; i++) {
+                World3DGeometry.Sprite sp = sprites.get(i);
+                texOf[i] = spriteTexture(sp.group, sp.art);
+                float bobY = calm ? 0f : (float) Math.sin(time * 2.2f + sp.phase) * sp.bob;
+                float baseY = sp.y + 0.05f + bobY;
+                float hw = sp.w / 2f;
+                float lx = sp.x - rx * hw, lz = sp.z - rz * hw;
+                float rgtx = sp.x + rx * hw, rgtz = sp.z + rz * hw;
+                float u0 = sp.flip ? 1f : 0f, u1 = sp.flip ? 0f : 1f;
+                // Deux triangles ; v=0 en haut (lignes Bitmap haut -> bas).
+                vi = putVert(vi, lx, baseY, lz, u0, 1f);
+                vi = putVert(vi, rgtx, baseY, rgtz, u1, 1f);
+                vi = putVert(vi, rgtx, baseY + sp.h, rgtz, u1, 0f);
+                vi = putVert(vi, lx, baseY, lz, u0, 1f);
+                vi = putVert(vi, rgtx, baseY + sp.h, rgtz, u1, 0f);
+                vi = putVert(vi, lx, baseY + sp.h, lz, u0, 0f);
+            }
+            if (spriteBuf == null || spriteBuf.capacity() < vi) {
+                spriteBuf = ByteBuffer.allocateDirect(Math.max(vi, 8192) * 4)
+                        .order(ByteOrder.nativeOrder()).asFloatBuffer();
+            }
+            spriteBuf.clear(); spriteBuf.put(spriteVerts, 0, vi); spriteBuf.position(0);
+            GLES20.glUseProgram(spriteProgram);
+            GLES20.glUniformMatrix4fv(spMvp, 1, false, mvp, 0);
+            if (night) GLES20.glUniform4f(spTint, 0.55f, 0.62f, 0.88f, 1f);
+            else GLES20.glUniform4f(spTint, 1f, 1f, 1f, 1f);
+            GLES20.glUniform1i(spTex, 0);
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0); // sommets client
+            GLES20.glDepthMask(false);
+            GLES20.glEnableVertexAttribArray(spPos);
+            GLES20.glEnableVertexAttribArray(spUv);
+            int draws = 0, runStart = 0;
+            for (int i = 1; i <= n; i++) {
+                if (i < n && texOf[i] == texOf[runStart]) continue;
+                if (texOf[runStart] != 0) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texOf[runStart]);
+                    spriteBuf.position(runStart * 30);
+                    GLES20.glVertexAttribPointer(spPos, 3, GLES20.GL_FLOAT, false, 20, spriteBuf);
+                    spriteBuf.position(runStart * 30 + 3);
+                    GLES20.glVertexAttribPointer(spUv, 2, GLES20.GL_FLOAT, false, 20, spriteBuf);
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, (i - runStart) * 6);
+                    draws++;
+                }
+                runStart = i;
+            }
+            GLES20.glDisableVertexAttribArray(spPos);
+            GLES20.glDisableVertexAttribArray(spUv);
+            GLES20.glDepthMask(true);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0);
+            return new int[]{n * 2, draws};
+        }
+        private float dist2(World3DGeometry.Sprite sp) {
+            float dx = sp.x - eyeXf, dy = sp.y - eyeYf, dz = sp.z - eyeZf;
+            return dx * dx + dy * dy + dz * dz;
+        }
+        private int putVert(int vi, float x, float y, float z, float u, float v) {
+            spriteVerts[vi++] = x; spriteVerts[vi++] = y; spriteVerts[vi++] = z;
+            spriteVerts[vi++] = u; spriteVerts[vi++] = v;
+            return vi;
         }
         private int buildProgram() {
             int vs = compile(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER);

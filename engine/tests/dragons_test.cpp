@@ -928,9 +928,9 @@ TEST_CASE("10.0 vingt-cinq iles finies, placement libre, arbres 2000, oeufs, tra
   for(auto& sp:full["catalog"]){
     visual.insert(sp["visual_seed"].get<int>());
     auto tree=sp["evolution_tree"];
-    REQUIRE(tree["stages"].size()==5);
+    REQUIRE(tree["stages"].size()==10);
     REQUIRE(tree["branches"].size()==6);
-    REQUIRE(tree["stages"][0]["scale_pct"].get<int>()<tree["stages"][4]["scale_pct"].get<int>());
+    REQUIRE(tree["stages"][0]["scale_pct"].get<int>()<tree["stages"][9]["scale_pct"].get<int>());
     for(auto& br:tree["branches"]){
       int sum=br["outcomes"]["succès"].get<int>()+br["outcomes"]["partiel"].get<int>()
              +br["outcomes"]["instable"].get<int>()+br["outcomes"]["reste"].get<int>();
@@ -1394,7 +1394,7 @@ TEST_CASE("16.0 royaume manipulable magasin placement capture boss migration 16 
   REQUIRE(s["kingdom16"]["catalog"].size() == 12);
   REQUIRE(s["kingdom16"]["shop"].size() == 6);
   REQUIRE(s["kingdom16"]["habitats"].size() == 10);
-  REQUIRE(s["kingdom16"]["evolution"]["tree"].size() == 5);
+  REQUIRE(s["kingdom16"]["evolution"]["tree"].size() == 10);
   REQUIRE(s["kingdom16"]["evolution"]["tree"][0].size() == 6);
   REQUIRE(s["kingdom16"]["guild"]["members"].size() >= 6);
   REQUIRE(s["kingdom16"]["visits"].size() == 8);
@@ -1495,4 +1495,136 @@ TEST_CASE("25.0 raid cartes royaume ennemi butin replay simulation sauvegarde") 
   s=cmd("state",5060)["state"];
   REQUIRE(s["dragons"].size()>=3);
   REQUIRE(s["raid25"]["wins"]==0);
+}
+
+
+TEST_CASE("29.0 evolutions 10 stades nourriture fragments races secretes") {
+  reset_game(); cmd("new_game",7000);
+  { auto rich=json::parse(export_save()); rich["gold"]=9000000; rich["food"]=9000000; rich["gems"]=5000; rich["player_level"]=80;
+    rich["dragons"][0]["level"]=80; rich["dragons"][0]["stage"]=0; import_save(rich.dump()); }
+  auto s=cmd("state",7000)["state"];
+  int id=s["dragons"][0]["id"].get<int>();
+  REQUIRE(s["dragons"][0]["stage_max"]==8);
+  REQUIRE(s["dragons"][0]["stage_count"]==10);
+  REQUIRE(s["kingdom16"]["evolution"]["tree"].size()==10);
+  REQUIRE(s["kingdom16"]["evolution"]["stage_count"]==10);
+  // 8 évolutions nourriture/niveau : bébé -> transcendant, jamais de fragments
+  int frag_before=s["fragments"]["universal"].get<int>();
+  for(int i=0;i<8;++i) REQUIRE(cmd("evolve",7010+i,{{"dragon_id",id}})["ok"]==true);
+  s=cmd("state",7030)["state"];
+  REQUIRE(s["dragons"][0]["stage"]==8);
+  REQUIRE(s["dragons"][0]["stage_visual"]==9);
+  REQUIRE(s["fragments"]["universal"].get<int>()==frag_before);
+  REQUIRE(cmd("evolve",7031,{{"dragon_id",id}})["ok"]==false);
+  // fragments : race connue refusée, race secrète/exclusive acceptée si fragments suffisants
+  std::string known, secret;
+  for(auto& sp:s["catalog"]){ if(!sp["exclusive"].get<bool>() && sp["rarity"].get<int>()<3 && known.empty()) known=sp["id"];
+    if((sp["exclusive"].get<bool>() || sp["rarity"].get<int>()>=3) && secret.empty()) secret=sp["id"]; }
+  REQUIRE(!known.empty()); REQUIRE(!secret.empty());
+  REQUIRE(cmd("summon_species",7040,{{"species",known}})["ok"]==false);
+  { auto rich=json::parse(export_save()); rich["universal_fragments"]=100000; import_save(rich.dump()); }
+  REQUIRE(cmd("summon_species",7041,{{"species",secret}})["ok"]==true);
+  auto exported=json::parse(export_save());
+  REQUIRE(exported["schema"]==17);
+  REQUIRE(import_save(exported.dump()));
+  s=cmd("state",7050)["state"];
+  REQUIRE(s["dragons"][0]["stage"]==8);
+}
+
+TEST_CASE("30.0 donjon quotidien tour infinie passe succes collection peche familier synergies") {
+  // Quiz 24 questions + série (qi déterministe : heure 10, mode_plays 0 -> question 10)
+  reset_game(); cmd("new_game",36000);
+  auto q1=cmd("quiz_answer",36000,{{"choice",0}}); // 15+27=42
+  REQUIRE(q1["ok"]==true);
+  REQUIRE(q1["state"]["modes30"]["quiz_streak"]==1);
+  auto q2=cmd("quiz_answer",36001,{{"choice",1}}); // guéparé
+  REQUIRE(q2["ok"]==true);
+  REQUIRE(q2["state"]["modes30"]["quiz_streak"]==2);
+  auto q3=cmd("quiz_answer",36002,{{"choice",0}}); // automne = choix 2, donc faux
+  REQUIRE(q3["ok"]==false);
+  REQUIRE(cmd("state",36003)["state"]["modes30"]["quiz_streak"]==0);
+
+  // Partie riche + compteurs pour succès/collection
+  reset_game(); cmd("new_game",86400*100);
+  { auto rich=json::parse(export_save());
+    rich["gold"]=9000000; rich["food"]=9000000; rich["gems"]=5000; rich["player_level"]=80;
+    rich["hatched"]=10;
+    rich["discovered"]=json::array({"feu_0","feu_1","feu_2","feu_3","feu_4","nature_0","eau_0"});
+    for(auto& d:rich["dragons"]){ d["level"]=80; d["stage"]=8; }
+    import_save(rich.dump()); }
+  int64_t t=86400*100+3600;
+  auto s=cmd("state",t)["state"];
+  REQUIRE(s["modes30"]["daily_dungeon"]["attempts_left"]==3);
+  REQUIRE(s["modes30"]["daily_dungeon"]["calendar"].size()==7);
+  REQUIRE(s["modes30"]["achievements_total"]==20);
+  REQUIRE(s["modes30"]["element_collection"].size()==10);
+  REQUIRE(s["modes30"]["synergy"]["lines"].size()>=1);
+  REQUIRE(s["modes30"]["fishing"]["total"]==12);
+
+  // Donjon quotidien : 3 essais max, refus au 4e, reset le lendemain
+  for(int i=0;i<3;++i) cmd("daily_dungeon30",t+i);
+  REQUIRE(cmd("state",t+10)["state"]["modes30"]["daily_dungeon"]["attempts_left"]==0);
+  REQUIRE(cmd("daily_dungeon30",t+11)["ok"]==false);
+  REQUIRE(cmd("state",t+86400)["state"]["modes30"]["daily_dungeon"]["attempts_left"]==3);
+
+  // Tour infinie : monter (retries si repoussé), record et palier cohérents
+  for(int i=0;i<60 && cmd("state",t+20+i)["state"]["modes30"]["tower"]["best"].get<int>()<3;++i)
+    cmd("endless_tower30",t+20+i);
+  s=cmd("state",t+100)["state"];
+  REQUIRE(s["modes30"]["tower"]["best"].get<int>()>=3);
+  REQUIRE(s["modes30"]["tower"]["checkpoint"].get<int>()<=s["modes30"]["tower"]["floor"].get<int>());
+
+  // Pêche au timing : collection, record, qualité bornée
+  for(int i=0;i<5;++i) REQUIRE(cmd("fishing_cast30",t+200+i,{{"quality",100}})["ok"]==true);
+  REQUIRE(cmd("fishing_cast30",t+210,{{"quality",500}})["ok"]==true);
+  s=cmd("state",t+211)["state"];
+  REQUIRE(s["modes30"]["fishing"]["casts"]==6);
+  REQUIRE(s["modes30"]["fishing"]["distinct"].get<int>()>=1);
+  REQUIRE(s["modes30"]["fishing"]["best_cm"].get<int>()>0);
+
+  // Familier : soins, lien, plafond 6/jour, action inconnue refusée
+  REQUIRE(cmd("companion_care30",t+300,{{"action","dance"}})["ok"]==false);
+  REQUIRE(cmd("companion_care30",t+301,{{"action","feed"}})["ok"]==true);
+  REQUIRE(cmd("companion_care30",t+302,{{"action","play"}})["ok"]==true);
+  REQUIRE(cmd("companion_care30",t+303,{{"action","train"}})["ok"]==true);
+  s=cmd("state",t+304)["state"];
+  REQUIRE(s["modes30"]["companion"]["bond"].get<int>()>=20);
+  REQUIRE(s["modes30"]["companion"]["cares_left"]==3);
+  for(int i=0;i<3;++i) cmd("companion_care30",t+305+i,{{"action","play"}});
+  REQUIRE(cmd("companion_care30",t+310,{{"action","play"}})["ok"]==false);
+
+  // Succès : réclamer, double refusé, non atteint refusé
+  REQUIRE(cmd("achievement_claim30",t+400,{{"id","hatch10"}})["ok"]==true);
+  REQUIRE(cmd("achievement_claim30",t+401,{{"id","hatch10"}})["ok"]==false);
+  REQUIRE(cmd("achievement_claim30",t+402,{{"id","hatch100"}})["ok"]==false);
+  REQUIRE(cmd("achievement_claim30",t+403,{{"id","inconnu"}})["ok"]==false);
+
+  // Collection par élément : palier 5 feu atteint, double et palier 15 refusés
+  REQUIRE(cmd("element_collection_claim30",t+410,{{"element",0},{"tier",5}})["ok"]==true);
+  REQUIRE(cmd("element_collection_claim30",t+411,{{"element",0},{"tier",5}})["ok"]==false);
+  REQUIRE(cmd("element_collection_claim30",t+412,{{"element",0},{"tier",15}})["ok"]==false);
+
+  // Passe de saison : points accumulés par les modes, palier 1 réclamable une fois
+  s=cmd("state",t+420)["state"];
+  for(int i=0;i<40 && s["modes30"]["season_pass"]["points"].get<int>()<100;++i){
+    cmd("fishing_cast30",t+421+i,{{"quality",80}});
+    s=cmd("state",t+421+i)["state"];
+  }
+  REQUIRE(s["modes30"]["season_pass"]["points"].get<int>()>=100);
+  REQUIRE(cmd("season_pass_claim30",t+500,{{"tier",1}})["ok"]==true);
+  REQUIRE(cmd("season_pass_claim30",t+501,{{"tier",1}})["ok"]==false);
+  REQUIRE(cmd("season_pass_claim30",t+502,{{"tier",30}})["ok"]==false);
+
+  // Sauvegarde schéma 17 additive v30 + ancienne sauvegarde sans v30 tolérée
+  auto exported=json::parse(export_save());
+  REQUIRE(exported["schema"]==17);
+  REQUIRE(exported.contains("v30"));
+  int best_before=exported["v30"]["tower_best"].get<int>();
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state",t+600)["state"]["modes30"]["tower"]["best"]==best_before);
+  exported.erase("v30");
+  REQUIRE(import_save(exported.dump()));
+  s=cmd("state",t+601)["state"];
+  REQUIRE(s["modes30"]["tower"]["best"]==0);
+  REQUIRE(s["dragons"].size()>=3);
 }

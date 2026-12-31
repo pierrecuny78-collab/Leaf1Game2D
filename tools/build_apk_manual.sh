@@ -36,6 +36,7 @@ mkdir -p "$WORK/gltfio" && (cd "$WORK/gltfio" && unzip -q -o "$GLTFIO_AAR")
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/FilamentWorldView.java" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/Raid25.java" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/Raid3DView.java" \
+  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/RaidFilamentView.java" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/Arena27.java"
 mkdir -p "$WORK/filament-classes" && (cd "$WORK/filament-classes" && unzip -q -o "$WORK/filament/classes.jar")
 mkdir -p "$WORK/gltfio-classes" && (cd "$WORK/gltfio-classes" && unzip -q -o "$WORK/gltfio/classes.jar")
@@ -48,7 +49,7 @@ mkdir -p "$WORK/res"
 "$BT/aapt2" link -o "$WORK/base.apk" -I "$SDK/platforms/android-35/android.jar" \
   --manifest "$ROOT/app/src/main/AndroidManifest.xml" \
   --min-sdk-version 23 --target-sdk-version 34 \
-  --version-code 280 --version-name 28.0.0 "$WORK/res.zip"
+  --version-code 300 --version-name 30.0.0 "$WORK/res.zip"
 
 # 3. Native C++ engine (arm64 + armv7, static libc++)
 for ABI in arm64-v8a armeabi-v7a; do
@@ -73,7 +74,7 @@ cp "$WORK/filament/jni/armeabi-v7a/libfilament-jni.so" staging/lib/armeabi-v7a/
 cp "$WORK/gltfio/jni/arm64-v8a/libgltfio-jni.so" staging/lib/arm64-v8a/
 cp "$WORK/gltfio/jni/armeabi-v7a/libgltfio-jni.so" staging/lib/armeabi-v7a/
 mkdir -p staging/assets && cp -r "$ROOT/app/src/main/assets/." staging/assets/
-(cd staging && zip -q -r ../unsigned.apk classes.dex lib assets)
+(cd staging && zip -q -r ../unsigned.apk classes.dex lib assets -x '*.ogg' && find assets -name '*.ogg' -print | zip -q -0 ../unsigned.apk -@)
 "$BT/zipalign" -f 4 unsigned.apk aligned.apk
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android \
   --ks-key-alias androiddebugkey --key-pass pass:android \

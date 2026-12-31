@@ -44,7 +44,16 @@ import java.util.Map;
 import java.util.Locale;
 
 /**
- * Leaf of Legend 19.0 — rendu PBR Filament aligné concepts pets (Google, Apache-2.0), sans Godot.
+ * Leaf of Legend 29.0 — DÉLÈGUE au repli OpenGL sprites : les matériaux
+ * Filament embarqués (leaf_pbr*.filamat) n'ont aucun paramètre sampler,
+ * donc aucun sprite détouré texturé n'est possible sur ce chemin sans
+ * recompiler un matériau (matc absent, assets hors périmètre). Plutôt que
+ * d'afficher le royaume en volumes géométriques, ce constructeur signale
+ * l'échec et MainActivity bascule sur World3DView (sol 3D + billboards
+ * raid25/buildings+pets_hd+cards, même caméra orbite/zoom/pan, placement
+ * conservé). Repasser SPRITE_MODE_29 à false réactive l'ancien rendu PBR
+ * (sol seulement depuis la suppression des volumes dans World3DGeometry).
+ * (Historique 19.0 — rendu PBR Filament aligné concepts pets, sans Godot.)
  * Même contrat que World3DView (caméra, avatar, picking, scène) pour garder
  * gameplay/sauvegarde 16.0. Repli OpenGL/Canvas géré par MainActivity si
  * l'initialisation échoue. Mesh statique reconstruit seulement si la scène
@@ -53,6 +62,8 @@ import java.util.Locale;
  */
 public final class FilamentWorldView extends SurfaceView implements Choreographer.FrameCallback, World3DRenderer {
     public interface FailureListener { void onFilamentFailed(Throwable t); }
+    /** 29.0 true = royaume en sprites détourés via World3DView (voir ci-dessus). */
+    private static final boolean SPRITE_MODE_29 = true;
 
     private final UiHelper uiHelper = new UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK);
     private FailureListener failureListener;
@@ -100,6 +111,13 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
 
     public FilamentWorldView(Context context) {
         super(context);
+        if (SPRITE_MODE_29) {
+            // Aucune initialisation moteur/GLB : échec signalé dès que
+            // MainActivity pose son FailureListener (setFailureListener),
+            // qui crée alors World3DView en repli sprites.
+            failed = true; ready = false;
+            return;
+        }
         uiHelper.setRenderCallback(new UiHelper.RendererCallback() {
             @Override public void onNativeWindowChanged(Surface surface) {
                 try {
@@ -134,7 +152,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
             view.setBloomOptions(bloom);
             View.FogOptions fog = new View.FogOptions();
             fog.enabled = true; fog.distance = 95f; fog.cutOffDistance = 190f;
-            fog.maximumOpacity = 0.55f; fog.color = new float[]{0.20f, 0.10f, 0.45f};
+            fog.maximumOpacity = 0.45f; fog.color = new float[]{0.62f, 0.85f, 0.98f}; // jour joyeux
             view.setFogOptions(fog);
             View.AmbientOcclusionOptions ao = new View.AmbientOcclusionOptions();
             ao.enabled = true; ao.radius = 0.55f; ao.intensity = 0.85f;
@@ -154,7 +172,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
                 view.setMultiSampleAntiAliasingOptions(msaa);
             } catch (Throwable ignored) { /* FXAA/bloom/AO restent actifs */ }
             Renderer.ClearOptions clear = new Renderer.ClearOptions();
-            clear.clearColor = new float[]{0.10f, 0.05f, 0.32f, 1f}; clear.clear = true;
+            clear.clearColor = new float[]{0.45f, 0.78f, 0.98f, 1f}; clear.clear = true; // ciel bleu jour
             renderer.setClearOptions(clear);
 
             matOpaque = loadMaterial("materials/leaf_pbr.filamat.b64");
@@ -172,7 +190,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
             instGlow.setParameter("metallic", 0.10f);
             instGlow.setParameter("emissiveBoost", 0.55f);
 
-            Skybox skybox = new Skybox.Builder().color(0.10f, 0.05f, 0.32f, 1f).build(engine);
+            Skybox skybox = new Skybox.Builder().color(0.45f, 0.78f, 0.98f, 1f).build(engine);
             scene.setSkybox(skybox);
             IndirectLight ibl = new IndirectLight.Builder()
                     .irradiance(3, new float[]{0.55f,0.65f,0.85f, 0.25f,0.35f,0.55f, 0.10f,0.18f,0.32f,
@@ -491,7 +509,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
         engine.getLightManager().setColor(engine.getLightManager().getInstance(sunEntity),
                 night ? 0.55f : 1f, night ? 0.65f : 0.94f, night ? 1f : 0.82f);
         Renderer.ClearOptions clear = new Renderer.ClearOptions();
-        clear.clearColor = night ? new float[]{0.04f, 0.08f, 0.20f, 1f} : new float[]{0.10f, 0.05f, 0.32f, 1f};
+        clear.clearColor = night ? new float[]{0.04f, 0.08f, 0.20f, 1f} : new float[]{0.45f, 0.78f, 0.98f, 1f};
         clear.clear = true;
         renderer.setClearOptions(clear);
     }
@@ -688,7 +706,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
 
     @Override protected void onDetachedFromWindow() {
         active = false;
-        uiHelper.detach();
+        if (!SPRITE_MODE_29) uiHelper.detach(); // jamais attaché en mode sprites
         super.onDetachedFromWindow();
     }
 }
