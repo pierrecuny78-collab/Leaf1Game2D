@@ -1103,7 +1103,12 @@ public class MainActivity extends Activity {
             c.drawRoundRect(new RectF(r.left + 0.7f*u(), r.top + 0.45f*u(), r.right - 0.7f*u(), r.top + Math.min(h*0.38f,2.2f)*u()), 2.2f*u(), 2.2f*u(), paint);
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1f, 0.16f*u()));
             paint.setColor(0x66FFFFFF); c.drawRoundRect(r, 3*u(), 3*u(), paint);
-            paint.setStyle(Paint.Style.FILL);
+            // 19.0 direction artistique émeraude/or alignée sur les concepts pets.
+            paint.setStrokeWidth(Math.max(1f, 0.10f*u())); paint.setColor(0x99F2C14E);
+            c.drawRoundRect(new RectF(r.left+0.35f*u(),r.top+0.35f*u(),r.right-0.35f*u(),r.bottom-0.35f*u()),2.6f*u(),2.6f*u(),paint);
+            paint.setStyle(Paint.Style.FILL); paint.setColor(0xCCF2C14E);
+            c.drawCircle(r.left+1.15f*u(),r.top+1.15f*u(),0.28f*u(),paint);
+            c.drawCircle(r.right-1.15f*u(),r.top+1.15f*u(),0.28f*u(),paint);
         }
         private void button(Canvas c, float x, float y, float w, float h, String label, int color, Runnable action) {
             card(c, x, y, w, h, color);

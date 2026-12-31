@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * LeafDragons 13.0 — géométrie 3D low-poly originale, sans Android.
+ * Leaf of Legend 19.0 — géométrie 3D stylisée originale, direction émeraude/or alignée concepts pets, sans Android.
  * 13.0 fluidité : mesh statique (terrain/bâtiments, chunks cullables) séparé
  * du mesh dynamique (joueur + pets bulle suiveurs, déplacé par uniform),
  * builder primitif sans boxing, budgets triangles/particules par qualité.
@@ -65,11 +65,13 @@ public final class World3DGeometry {
         {0.45f,0.30f,0.18f},{0.95f,0.45f,0.75f},{0.20f,0.85f,0.80f},
         {1.00f,0.62f,0.25f}};
     private static final float[][] WALL = {
-        {0.72f,0.62f,0.48f},{0.92f,0.82f,0.62f},{0.78f,0.86f,0.95f},
-        {0.95f,0.78f,0.88f},{0.82f,0.95f,0.80f},{0.98f,0.90f,0.55f}};
+        {0.78f,0.66f,0.50f},{0.96f,0.86f,0.66f},{0.84f,0.90f,0.96f},
+        {0.97f,0.82f,0.90f},{0.86f,0.96f,0.82f},{1.00f,0.93f,0.62f}};
     private static final float[][] ROOF = {
-        {0.45f,0.30f,0.20f},{0.80f,0.28f,0.20f},{0.20f,0.38f,0.85f},
-        {0.55f,0.25f,0.80f},{0.12f,0.62f,0.45f},{0.98f,0.72f,0.12f}};
+        {0.16f,0.52f,0.34f},{0.84f,0.30f,0.22f},{0.18f,0.42f,0.88f},
+        {0.58f,0.28f,0.84f},{0.08f,0.66f,0.46f},{0.98f,0.74f,0.14f}};
+    private static final float[] GOLD = {0.98f,0.76f,0.28f,1f};
+    private static final float[] EMERALD = {0.08f,0.58f,0.36f,1f};
 
     /** Mesh + plages dessinables par chunk (culling distance dans la vue). */
     public static final class Mesh {
@@ -221,22 +223,31 @@ public final class World3DGeometry {
 
     private static void tree(Builder b,float x,float z,float s,int theme,int seed){
         float y=terrainHeight(x,z,theme);
-        prism(b,x,y,z,0.22f*s,1.5f*s,7,col(0.42f,0.27f,0.16f),0,0.72f);
-        float[] leaf=mix(col(0.12f,0.55f,0.24f),ELEMENT[theme%10],0.18f);
-        cone(b,x,y+1.1f*s,z,1.25f*s,2.5f*s,9,leaf,3f);
-        cone(b,x,y+2.1f*s,z,0.9f*s,2.0f*s,9,mix(leaf,col(1,1,1),0.12f),3f);
-        if(b.quality>1)sphere(b,x-0.55f*s,y+2.0f*s,z+0.25f*s,0.72f*s,0.62f*s,0.72f*s,mix(leaf,col(1,1,1),0.08f),3f,6);
-        if(b.quality>1)sphere(b,x+0.58f*s,y+2.35f*s,z-0.18f*s,0.66f*s,0.58f*s,0.66f*s,mix(leaf,ELEMENT[(theme+3)%10],0.16f),3f,6);
-        for(int i=0;i<(b.quality<2?0:2);i++){double a=seed+i*1.7;sphere(b,x+(float)Math.cos(a)*0.82f*s,y+(1.75f+(i%2)*0.55f)*s,z+(float)Math.sin(a)*0.82f*s,0.11f*s,0.11f*s,0.11f*s,col(1f,0.48f,0.30f),5f,6);}
-        if(hash(seed)>0.55f)particles(b,x,y+2.2f*s,z,col(1f,0.9f,0.4f),4,1.1f*s,seed);
+        shadow(b,x,z,1.25f*s,theme);
+        prism(b,x,y,z,0.26f*s,1.75f*s,8,col(0.40f,0.25f,0.14f),0,0.62f);
+        for(int i=0;i<(b.quality==2?3:0);i++){double a=seed+i*2.1;
+            cone(b,x,y+1.15f*s,z,0.13f*s,1.15f*s,6,col(0.46f,0.30f,0.17f),3f);
+            sphere(b,x+(float)Math.cos(a)*0.72f*s,y+(2.05f+(i%2)*0.45f)*s,z+(float)Math.sin(a)*0.72f*s,
+                    0.78f*s,0.68f*s,0.78f*s,mix(col(0.10f,0.52f,0.24f),ELEMENT[(theme+i)%10],0.16f),3f,6);}
+        float[] leaf=mix(EMERALD,ELEMENT[theme%10],0.16f);
+        sphere(b,x,y+2.85f*s,z,1.18f*s,1.02f*s,1.18f*s,leaf,3f,b.quality==0?7:8);
+        sphere(b,x-0.55f*s,y+2.35f*s,z+0.28f*s,0.78f*s,0.66f*s,0.78f*s,mix(leaf,col(1,1,1),0.14f),3f,7);
+        sphere(b,x+0.58f*s,y+2.50f*s,z-0.20f*s,0.72f*s,0.62f*s,0.72f*s,mix(leaf,GOLD,0.14f),3f,7);
+        for(int i=0;i<(b.quality<1?1:b.quality==1?3:4);i++){double a=seed+i*1.35;
+            sphere(b,x+(float)Math.cos(a)*0.95f*s,y+(2.25f+(i%3)*0.42f)*s,z+(float)Math.sin(a)*0.95f*s,
+                    0.11f*s,0.11f*s,0.11f*s,i%2==0?GOLD:col(1f,0.48f,0.30f),5f,6);}
+        if(hash(seed)>0.45f)particles(b,x,y+2.5f*s,z,col(1f,0.9f,0.45f),5,1.25f*s,seed);
     }
     private static void rock(Builder b,float x,float z,float s,int theme,int seed){
-        float y=terrainHeight(x,z,theme);
-        sphere(b,x,y+0.35f*s,z,1.1f*s,0.75f*s,0.85f*s,
-                mix(col(0.48f,0.52f,0.58f),ELEMENT[theme%10],0.10f),0,8);
-        cone(b,x+0.55f*s,y+0.2f*s,z-0.2f*s,0.42f*s,1.25f*s,6,col(0.62f,0.68f,0.75f),0);
-        if(b.quality>1)sphere(b,x-0.35f*s,y+0.92f*s,z+0.25f*s,0.55f*s,0.18f*s,0.45f*s,col(0.28f,0.62f,0.32f),0,7);
-        if(b.quality>1)cone(b,x-0.65f*s,y+0.25f*s,z-0.35f*s,0.20f*s,0.85f*s,6,cola(ELEMENT[theme%10][0],ELEMENT[theme%10][1],ELEMENT[theme%10][2],0.88f),5f);
+        float y=terrainHeight(x,z,theme); shadow(b,x,z,1.15f*s,theme);
+        sphere(b,x,y+0.42f*s,z,1.12f*s,0.80f*s,0.88f*s,mix(col(0.50f,0.54f,0.60f),ELEMENT[theme%10],0.10f),0,9);
+        cone(b,x+0.58f*s,y+0.18f*s,z-0.20f*s,0.44f*s,1.45f*s,7,col(0.66f,0.70f,0.76f),0);
+        cone(b,x-0.55f*s,y+0.15f*s,z+0.35f*s,0.34f*s,1.02f*s,7,col(0.58f,0.62f,0.68f),0);
+        sphere(b,x-0.30f*s,y+1.02f*s,z+0.25f*s,0.58f*s,0.20f*s,0.46f*s,col(0.24f,0.62f,0.30f),3f,8);
+        for(int i=0;i<(b.quality<1?1:3);i++)
+            cone(b,x+(-0.65f+i*0.55f)*s,y+0.22f*s,z+(-0.38f+i*0.22f)*s,(0.20f-i*0.03f)*s,(0.95f-i*0.16f)*s,6,
+                    cola(ELEMENT[(theme+i)%10][0],ELEMENT[(theme+i)%10][1],ELEMENT[(theme+i)%10][2],0.90f),5f);
+        if(b.quality>0)particles(b,x,y+1.25f*s,z,ELEMENT[theme%10],4,1.0f*s,seed);
     }
 
     private static void building(Builder b,Entity e,int theme,boolean selected){
@@ -275,6 +286,19 @@ public final class World3DGeometry {
         }
         if(b.quality>0)box(b,e.x,y+2.35f*ht,e.z+1.88f*sc,1.25f*sc,0.42f*ht,0.08f,col(0.98f,0.76f,0.28f),5f,rot);
         if(b.quality>0)sphere(b,e.x,y+2.35f*ht,e.z+1.95f*sc,0.20f*sc,0.20f*sc,0.08f,accent,5f,8);
+        // 19.0 alignement concept: colombages, tuiles dorées, cheminée, lanternes, fleurs.
+        if(b.quality>1){
+            for(int i=-1;i<=1;i++)box(b,e.x+i*1.55f*sc,y+1.55f*ht,e.z+1.86f*sc,0.16f*sc,2.15f*ht,0.07f,col(0.36f,0.22f,0.12f),0,rot);
+            box(b,e.x,y+2.55f*ht,e.z+1.86f*sc,4.16f*sc,0.16f*ht,0.07f,col(0.36f,0.22f,0.12f),0,rot);
+            for(int i=0;i<4;i++)box(b,e.x+(-1.65f+i*1.10f)*sc,y+(3.02f+i*0.16f)*ht,e.z+(1.72f-i*0.30f)*sc,0.92f*sc,0.10f,0.58f*sc,i%2==0?GOLD:mix(roof,col(1,1,1),0.16f),5f,rot);
+            box(b,e.x+1.35f*sc,y+3.75f*ht,e.z-0.75f*sc,0.52f*sc,1.05f*ht,0.52f*sc,col(0.62f,0.48f,0.40f),0,rot);
+            particles(b,e.x+1.35f*sc,y+4.45f*ht,e.z-0.75f*sc,col(0.92f,0.95f,1f),6,0.55f*sc,e.seed+91);
+            for(int i=-1;i<=1;i+=2){
+                sphere(b,e.x+i*2.18f*sc,y+2.05f*ht,e.z+1.95f*sc,0.20f*sc,0.26f*sc,0.20f*sc,cola(1f,0.82f,0.35f,0.95f),5f,6);
+                box(b,e.x+i*1.25f*sc,y+1.28f*ht,e.z+1.92f*sc,0.78f*sc,0.20f*ht,0.18f*sc,EMERALD,3f,rot);
+                sphere(b,e.x+i*1.25f*sc,y+1.48f*ht,e.z+1.98f*sc,0.17f*sc,0.17f*sc,0.17f*sc,accent,5f,6);
+            }
+        }
         if(selected)disc(b,e.x,y+0.10f,e.z,3.5f*sc,3.0f*sc,cola(1f,0.85f,0.2f,0.34f),5f,24);
     }
     private static void tower(Builder b,Entity e,int theme,boolean selected){
@@ -311,6 +335,10 @@ public final class World3DGeometry {
             prism(b,e.x+(float)Math.cos(a)*3.15f*sc,y,e.z+(float)Math.sin(a)*2.65f*sc,
                     0.20f*sc,(1.7f+t*0.35f)*sc,7,mix(WALL[t],accent,0.25f),0,0.8f);}
         particles(b,e.x,y+1.5f,e.z,accent,6+t*3,2.7f*sc,e.seed);
+        if(b.quality>1)for(int i=0;i<4;i++){double a=i*1.57+e.seed%5;
+            float px=e.x+(float)Math.cos(a)*3.15f*sc,pz=e.z+(float)Math.sin(a)*2.65f*sc;
+            cone(b,px,y+0.18f,pz,0.30f*sc,0.85f*sc,5,EMERALD,3f);
+            sphere(b,px,y+1.02f*sc,pz,0.16f*sc,0.16f*sc,0.16f*sc,i%2==0?GOLD:accent,5f,6);}
         if(selected)disc(b,e.x,y+0.09f,e.z,4.0f*sc,3.4f*sc,cola(1f,0.85f,0.2f,0.32f),5f,24);
     }
     private static void decor(Builder b,Entity e,int theme,boolean selected){
@@ -517,7 +545,7 @@ public final class World3DGeometry {
                 disc(b, rx, terrainHeight(rx, rz, theme) + 0.08f, rz, 1.25f, 1.0f, col(0.80f,0.74f,0.62f), 0, 10);
             }
             // Parcelles : maisons/tours/habitats mini + bannières + lampes.
-            int parcels = quality == 0 ? 3 : quality == 1 ? 4 : 5;
+            int parcels = quality == 0 ? 2 : 3;
             for (int i = 0; i < parcels; i++) {
                 double pa = i * 2.4 + d;
                 float px = cx + (float) Math.cos(pa) * 4.2f, pz = cz + (float) Math.sin(pa) * 3.4f;
@@ -577,7 +605,7 @@ public final class World3DGeometry {
         return 41.5f + Math.max(0, Math.min(6, ring)) * 4.5f;
     }
     private static void expansionRings(Builder b, int ring, int theme, int quality) {
-        int parcels = quality == 0 ? 4 : quality == 1 ? 6 : 8;
+        int parcels = quality == 0 ? 3 : quality == 1 ? 5 : 5;
         for (int r = 1; r <= Math.min(6, ring); r++) {
             float radius = 33f + r * 4.5f;
             b.mark(0, 0);
@@ -608,7 +636,7 @@ public final class World3DGeometry {
                                    int quality, int weather, int districtsUnlocked, int islandRing) {
         Builder b = newBuilder(quality);
         int q = Math.max(0, Math.min(2, quality));
-        int seg = q == 0 ? 18 : q == 1 ? 26 : 38;
+        int seg = q == 0 ? 16 : q == 1 ? 22 : 28;
         int iRing = Math.max(0, Math.min(6, islandRing));
         float size = 40f + iRing * 4.5f;
         b.mark(0, 0);
@@ -619,13 +647,16 @@ public final class World3DGeometry {
             float h11=terrainHeight(x1,z1,theme), h01=terrainHeight(x0,z1,theme);
             float avg=(h00+h10+h11+h01)/4f;
             if (Math.hypot((x0+x1)/2,(z0+z1)/2) > islandRadius(iRing)) continue;
-            float[] c = avg < -1.02f ? col(0.84f,0.72f,0.46f)
-                    : mix(col(0.22f,0.66f,0.28f), ELEMENT[theme%10], 0.10f+0.16f*hash(i*73+j*131+theme));
-            if (avg > 1.25f) c = mix(c, col(0.62f,0.58f,0.50f), 0.45f);
+            float n=hash(i*73+j*131+theme);
+            float[] c = avg < -1.02f ? mix(col(0.90f,0.76f,0.48f),col(0.98f,0.88f,0.62f),n)
+                    : avg < -0.35f ? mix(col(0.48f,0.72f,0.34f),col(0.86f,0.74f,0.46f),0.45f)
+                    : mix(mix(col(0.16f,0.60f,0.26f),col(0.38f,0.78f,0.32f),n), ELEMENT[theme%10], 0.08f+0.12f*n);
+            if (avg > 1.05f) c = mix(c, col(0.66f,0.62f,0.54f), 0.42f);
+            if (avg > 1.55f) c = mix(c, col(0.92f,0.94f,0.96f), 0.35f);
             b.quad(p(x0,h00,z0),p(x1,h10,z0),p(x1,h11,z1),p(x0,h01,z1),c,0);
         }
-        int waterSeg = q == 0 ? 24 : 36;
-        for (int ring = 0; ring < 6; ring++) {
+        int waterSeg = q == 0 ? 20 : q == 1 ? 28 : 32;
+        for (int ring = 0; ring < 5; ring++) {
             float r0 = 38f + islandRing * 4.5f + ring * 3.4f, r1 = r0 + 3.4f;
             for (int i = 0; i < waterSeg; i++) {
                 double a0=i*Math.PI*2/waterSeg, a1=(i+1)*Math.PI*2/waterSeg;
@@ -636,6 +667,31 @@ public final class World3DGeometry {
                        p((float)Math.cos(a0)*r1,-0.72f,(float)Math.sin(a0)*r1),wc,6f);
             }
         }
+        // 19.0 écume, reflets, place centrale émeraude/or, nuages et îles flottantes.
+        int foam=q==0?24:40;
+        for(int i=0;i<foam;i++){double a=i*Math.PI*2/foam;float r=islandRadius(iRing)-1.2f;
+            disc(b,(float)Math.cos(a)*r,-0.58f,(float)Math.sin(a)*r,1.35f,0.62f,cola(1f,1f,1f,0.62f),6f,8);}
+        for(int i=0;i<(q==0?10:26);i++){double a=hash(i*41+theme)*6.283f;float r=islandRadius(iRing)+4f+hash(i*67)*15f;
+            disc(b,(float)Math.cos(a)*r,-0.60f,(float)Math.sin(a)*r,1.5f,0.42f,cola(0.85f,0.96f,1f,0.58f),6f,8);}
+        float cy=terrainHeight(0,0,theme);
+        disc(b,0,cy+0.10f,0,7.6f,6.4f,col(0.78f,0.70f,0.56f),0,28);
+        disc(b,0,cy+0.14f,0,6.5f,5.45f,EMERALD,0,28);
+        disc(b,0,cy+0.18f,0,5.2f,4.35f,col(0.88f,0.80f,0.62f),0,28);
+        disc(b,0,cy+0.22f,0,2.15f,1.80f,GOLD,5f,24);
+        for(int i=0;i<12;i++){double a=i*Math.PI/6;
+            disc(b,(float)Math.cos(a)*5.85f,cy+0.20f,(float)Math.sin(a)*4.9f,0.42f,0.42f,i%2==0?GOLD:ELEMENT[(theme+i)%10],5f,10);}
+        int clouds=q==0?3:q==1?5:6;
+        for(int i=0;i<clouds;i++){float x=-48+hash(i*37+theme)*96,z=-46+hash(i*53+theme)*92,y=27+hash(i*71)*10;
+            sphere(b,x,y,z,5.5f,1.25f,2.6f,cola(1f,1f,1f,0.82f),3f,8);
+            sphere(b,x+3.4f,y+0.55f,z+0.5f,3.8f,1.05f,2.1f,cola(1f,0.98f,0.94f,0.78f),3f,7);
+            sphere(b,x-3.2f,y+0.35f,z-0.4f,3.2f,0.9f,1.9f,cola(0.92f,0.96f,1f,0.75f),3f,7);}
+        sphere(b,-42,34,-38,3.2f,3.2f,3.2f,cola(1f,0.86f,0.42f,0.95f),5f,14);
+        if(q>0)for(int i=0;i<3;i++){double a=i*1.27+0.5;float x=(float)Math.cos(a)*(52+i*3),z=(float)Math.sin(a)*(46+i*3),y=10+i*2.2f;
+            cone(b,x,y-3.2f,z,4.6f,3.4f,9,col(0.55f,0.48f,0.40f),0);
+            disc(b,x,y+0.25f,z,4.8f,4.0f,EMERALD,0,14); tree(b,x,z,0.85f,theme,900+i*37);
+            cone(b,x+2.2f,y+0.3f,z+1.2f,0.45f,1.8f,7,cola(ELEMENT[(theme+i)%10][0],ELEMENT[(theme+i)%10][1],ELEMENT[(theme+i)%10][2],0.9f),5f);}
+        particles(b,0,cy+1.6f,0,GOLD,q==0?10:28,9f,4242);
+        particles(b,0,cy+2.2f,0,col(0.55f,1f,0.72f),q==0?8:22,12f,777);
         for (int i = 0; i < 22; i++) {
             float t=i/21f, x=-24+48*t, z=(float)Math.sin(t*6.28)*4.5f;
             disc(b,x,terrainHeight(x,z,theme)+0.07f,z,1.15f,0.82f,col(0.78f,0.72f,0.60f),0,10);
@@ -643,11 +699,11 @@ public final class World3DGeometry {
             disc(b,x2,terrainHeight(x2,z2,theme)+0.07f,z2,0.95f,1.1f,col(0.72f,0.68f,0.58f),0,10);
         }
         // 15.1 fleurs, touffes et pierres de chemin bornées par qualité.
-        int flora=q==0?0:q==1?12:8;
+        int flora=q==0?4:q==1?18:22;
         for(int i=0;i<flora;i++){
             float a=hash(i*41+theme)*6.283f,r=7f+hash(i*67+theme)*27f;
             float x=(float)Math.cos(a)*r,z=(float)Math.sin(a)*r*0.92f,y=terrainHeight(x,z,theme);
-            if(i%3==0)sphere(b,x,y+0.22f,z,0.16f,0.16f,0.16f,ELEMENT[(theme+i)%10],5f,6);
+            if(i%3==0){sphere(b,x,y+0.24f,z,0.18f,0.18f,0.18f,i%2==0?GOLD:ELEMENT[(theme+i)%10],5f,7);cone(b,x,y,z,0.07f,0.34f,5,EMERALD,3f);}
             else cone(b,x,y,z,0.28f,0.62f,5,col(0.20f,0.66f,0.28f),3f);
         }
         // Murs/portes du cœur + districts du grand royaume.
@@ -662,7 +718,7 @@ public final class World3DGeometry {
         districts(b, districtsUnlocked, theme, q);
         expansionRings(b, iRing, theme, q);
         // Nature + entités en chunks quadrants (culling distance).
-        int nature = q == 0 ? 12 : q == 1 ? 26 : 44;
+        int nature = q == 0 ? 6 : q == 1 ? 14 : 14;
         for (int quad = 0; quad < 4; quad++) {
             float qx = (quad % 2 == 0) ? -16 : 16, qz = (quad < 2) ? -14 : 14;
             b.mark(qx, qz);

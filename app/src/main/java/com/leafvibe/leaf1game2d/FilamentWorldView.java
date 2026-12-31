@@ -25,6 +25,12 @@ import com.google.android.filament.SwapChain;
 import com.google.android.filament.VertexBuffer;
 import com.google.android.filament.View;
 import com.google.android.filament.Viewport;
+import com.google.android.filament.TransformManager;
+import com.google.android.filament.gltfio.AssetLoader;
+import com.google.android.filament.gltfio.FilamentAsset;
+import com.google.android.filament.gltfio.Gltfio;
+import com.google.android.filament.gltfio.ResourceLoader;
+import com.google.android.filament.gltfio.UbershaderProvider;
 import com.google.android.filament.android.UiHelper;
 
 import java.io.ByteArrayOutputStream;
@@ -35,7 +41,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Leaf of Legend 17.0 — rendu PBR Filament (Google, Apache-2.0), sans Godot.
+ * Leaf of Legend 19.0 — rendu PBR Filament aligné concepts pets (Google, Apache-2.0), sans Godot.
  * Même contrat que World3DView (caméra, avatar, picking, scène) pour garder
  * gameplay/sauvegarde 16.0. Repli OpenGL/Canvas géré par MainActivity si
  * l'initialisation échoue. Mesh statique reconstruit seulement si la scène
@@ -52,6 +58,12 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
     private Material matOpaque, matTransparent;
     private MaterialInstance instOpaque, instTransparent, instGlow;
     private int cameraEntity, sunEntity, fillEntity;
+    private AssetLoader gltfLoader; private ResourceLoader gltfResources;
+    private final List<FilamentAsset> galleryAssets = new ArrayList<>();
+    private final List<float[]> galleryPos = new ArrayList<>();
+    private UbershaderProvider gltfMaterials; private FilamentAsset demoAsset;
+    public volatile boolean glbDemoLoaded = false;
+    public volatile int glbGalleryLoaded = 0;
     private static final class Group {
         final List<Integer> entities = new ArrayList<>();
         final List<VertexBuffer> vbs = new ArrayList<>();
@@ -114,7 +126,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
             view.setPostProcessingEnabled(true);
             view.setAntiAliasing(View.AntiAliasing.FXAA);
             View.BloomOptions bloom = new View.BloomOptions();
-            bloom.enabled = true; bloom.strength = 0.22f; bloom.highlight = 1.0f;
+            bloom.enabled = true; bloom.strength = 0.28f; bloom.highlight = 1.0f;
             view.setBloomOptions(bloom);
             View.FogOptions fog = new View.FogOptions();
             fog.enabled = true; fog.distance = 95f; fog.cutOffDistance = 190f;
@@ -123,8 +135,22 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
             View.AmbientOcclusionOptions ao = new View.AmbientOcclusionOptions();
             ao.enabled = true; ao.radius = 0.55f; ao.intensity = 0.85f;
             view.setAmbientOcclusionOptions(ao);
+            try {
+                com.google.android.filament.ColorGrading grading = new com.google.android.filament.ColorGrading.Builder()
+                        .toneMapping(com.google.android.filament.ColorGrading.ToneMapping.ACES)
+                        .exposure(0.12f).contrast(1.06f).vibrance(1.12f).saturation(1.08f)
+                        .build(engine);
+                view.setColorGrading(grading);
+                View.DynamicResolutionOptions dyn = new View.DynamicResolutionOptions();
+                dyn.enabled = true; dyn.minScale = 0.72f; dyn.maxScale = 1.0f;
+                dyn.quality = View.QualityLevel.MEDIUM;
+                view.setDynamicResolutionOptions(dyn);
+                View.MultiSampleAntiAliasingOptions msaa = new View.MultiSampleAntiAliasingOptions();
+                msaa.enabled = true; msaa.sampleCount = 4;
+                view.setMultiSampleAntiAliasingOptions(msaa);
+            } catch (Throwable ignored) { /* FXAA/bloom/AO restent actifs */ }
             Renderer.ClearOptions clear = new Renderer.ClearOptions();
-            clear.clearColor = new float[]{0.36f, 0.62f, 0.92f, 1f}; clear.clear = true;
+            clear.clearColor = new float[]{0.42f, 0.70f, 0.96f, 1f}; clear.clear = true;
             renderer.setClearOptions(clear);
 
             matOpaque = loadMaterial("materials/leaf_pbr.filamat.b64");
@@ -142,7 +168,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
             instGlow.setParameter("metallic", 0.10f);
             instGlow.setParameter("emissiveBoost", 0.55f);
 
-            Skybox skybox = new Skybox.Builder().color(0.36f, 0.62f, 0.92f, 1f).build(engine);
+            Skybox skybox = new Skybox.Builder().color(0.42f, 0.70f, 0.96f, 1f).build(engine);
             scene.setSkybox(skybox);
             IndirectLight ibl = new IndirectLight.Builder()
                     .irradiance(3, new float[]{0.55f,0.65f,0.85f, 0.25f,0.35f,0.55f, 0.10f,0.18f,0.32f,
@@ -163,12 +189,77 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
                     .direction(0.55f, -0.65f, 0.45f).castShadows(false)
                     .build(engine, fillEntity);
             scene.addEntity(fillEntity);
+            loadGlbDemo();
             ready = true;
         } catch (Throwable t) {
             failed = true;
             post(() -> fail(t));
         }
         uiHelper.attachTo(this);
+    }
+
+
+    /** 19.0 galerie des 16 lignées: GLB procéduraux sculptés/texturés NON-IA,
+     *  remplaçables 1 par 1 par les GLB TRELLIS.2. Échec isolé par modèle. */
+    private byte[] readAsset(String path) throws Exception {
+        try (InputStream in = getContext().getAssets().open(path)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[16384]; int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toByteArray();
+        }
+    }
+    private void loadGlbDemo() {
+        try {
+            Gltfio.init();
+            gltfMaterials = new UbershaderProvider(engine);
+            gltfLoader = new AssetLoader(engine, gltfMaterials, EntityManager.get());
+            gltfResources = new ResourceLoader(engine);
+            String[] names = {"pyrofang","umbrastinger","hydroserpent","terratortoise",
+                    "voltwing","luxlantern","kryscrab","lunafox","pyroape","solfin",
+                    "rubyspider","sylstag","umbrashark","lunadragon","terragolem","leafwyvern"};
+            for (int i = 0; i < names.length; i++) {
+                try {
+                    int stage = (i % 4 == 3) ? 5 : 3;
+                    byte[] bytes = readAsset("models/lineages/" + names[i] + "-stage" + stage + ".glb");
+                    ByteBuffer bb = ByteBuffer.allocateDirect(bytes.length).order(ByteOrder.nativeOrder());
+                    bb.put(bytes); bb.flip();
+                    FilamentAsset asset = gltfLoader.createAsset(bb);
+                    if (asset == null) continue;
+                    gltfResources.loadResources(asset);
+                    for (int e : asset.getEntities()) scene.addEntity(e);
+                    double a = i * Math.PI * 2 / names.length + 0.18;
+                    float radius = (i % 2 == 0) ? 12.5f : 15.5f;
+                    float x = (float) Math.cos(a) * radius, z = (float) Math.sin(a) * radius * 0.88f;
+                    float scale = stage == 5 ? 0.62f : 0.95f;
+                    galleryAssets.add(asset);
+                    galleryPos.add(new float[]{x, z, (float) (-a + Math.PI / 2), scale, i});
+                    if (demoAsset == null) demoAsset = asset;
+                } catch (Throwable ignored) { /* un modèle absent ne casse pas le monde */ }
+            }
+            glbGalleryLoaded = galleryAssets.size();
+            glbDemoLoaded = glbGalleryLoaded > 0;
+            updateGalleryTransforms(0f);
+        } catch (Throwable ignored) {
+            glbDemoLoaded = false; glbGalleryLoaded = 0;
+        }
+    }
+    private void updateGalleryTransforms(float time) {
+        if (engine == null || galleryAssets.isEmpty()) return;
+        TransformManager tm = engine.getTransformManager();
+        for (int i = 0; i < galleryAssets.size(); i++) {
+            FilamentAsset asset = galleryAssets.get(i); float[] pos = galleryPos.get(i);
+            int root = asset.getRoot();
+            if (!tm.hasComponent(root)) continue;
+            float bob = calm ? 0f : (float) Math.sin(time * 1.7f + pos[4] * 1.31f) * 0.16f;
+            float y = World3DGeometry.terrainHeight(pos[0], pos[1], theme) + 0.12f + bob;
+            float[] m = new float[16];
+            Matrix.setIdentityM(m, 0);
+            Matrix.translateM(m, 0, pos[0], y, pos[1]);
+            Matrix.rotateM(m, 0, (float) Math.toDegrees(pos[2]) + (calm ? 0f : (float) Math.sin(time * 0.7f + pos[4]) * 7f), 0f, 1f, 0f);
+            Matrix.scaleM(m, 0, pos[3], pos[3], pos[3]);
+            tm.setTransform(tm.getInstance(root), m);
+        }
     }
 
     public void setFailureListener(FailureListener l) { failureListener = l; if (failed && l != null) post(() -> l.onFilamentFailed(new IllegalStateException("Filament init"))); }
@@ -247,7 +338,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
     public void toggleNight() { night = !night; }
     public boolean night() { return night; }
     public String stats() {
-        return Math.round(fpsEma) + " fps • " + drawnTriangles + " tris • Filament PBR • Q"
+        return Math.round(fpsEma) + " fps • " + drawnTriangles + " tris • Filament PBR + " + glbGalleryLoaded + "/16 lignées GLB" + (glbDemoLoaded ? " OK" : " fallback") + " • Q"
                 + effectiveQuality + (quality == 3 ? " auto" : "");
     }
     private static float clamp(float v, float a, float b) { return Math.max(a, Math.min(b, v)); }
@@ -328,6 +419,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
             stepAvatar(dt); stepCamera(dt);
             effectiveQuality = quality == 3 ? (fpsEma < 28 ? 0 : fpsEma < 45 ? 1 : 2) : quality;
             rebuildIfNeeded(now);
+            updateGalleryTransforms((now - startTime) / 1000f);
             updateCameraAndLights();
             if (renderer.beginFrame(swapChain, frameTimeNanos)) {
                 renderer.render(view);
@@ -358,7 +450,7 @@ public final class FilamentWorldView extends SurfaceView implements Choreographe
         engine.getLightManager().setColor(engine.getLightManager().getInstance(sunEntity),
                 night ? 0.55f : 1f, night ? 0.65f : 0.94f, night ? 1f : 0.82f);
         Renderer.ClearOptions clear = new Renderer.ClearOptions();
-        clear.clearColor = night ? new float[]{0.04f, 0.08f, 0.20f, 1f} : new float[]{0.36f, 0.62f, 0.92f, 1f};
+        clear.clearColor = night ? new float[]{0.04f, 0.08f, 0.20f, 1f} : new float[]{0.42f, 0.70f, 0.96f, 1f};
         clear.clear = true;
         renderer.setClearOptions(clear);
     }

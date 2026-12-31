@@ -1,0 +1,28 @@
+import pathlib,sys,json
+root=pathlib.Path(__file__).resolve().parent.parent
+def read(p): return (root/p).read_text(encoding='utf-8',errors='ignore')
+checks=[]
+def chk(n,c): checks.append((n,bool(c)))
+main=read('app/src/main/java/com/leafvibe/leaf1game2d/MainActivity.java')
+fil=read('app/src/main/java/com/leafvibe/leaf1game2d/FilamentWorldView.java')
+geo=read('app/src/main/java/com/leafvibe/leaf1game2d/World3DGeometry.java')
+gradle=read('app/build.gradle'); script=read('tools/build_apk_manual.sh')
+chk('versionCode 190','versionCode 190' in gradle and '--version-code 190' in script)
+chk('versionName 19.0.0',"versionName '19.0.0'" in gradle and '--version-name 19.0.0' in script)
+chk('Filament+gltfio 1.71.2','filament-android:1.71.2' in gradle and 'gltfio-android:1.71.2' in gradle)
+chk('16 lignées GLB galerie','glbGalleryLoaded' in fil and 'models/lineages/' in fil and 'leafwyvern' in fil)
+models=list((root/'app/src/main/assets/models/lineages').glob('*.glb'))
+chk('80 GLB embarqués (16x5)',len(models)==80)
+chk('ACES+vibrance+MSAA+dynres',all(x in fil for x in ['ToneMapping.ACES','vibrance','MultiSampleAntiAliasingOptions','DynamicResolutionOptions']))
+chk('bloom fog AO FXAA ombres IBL',all(x in fil for x in ['BloomOptions','FogOptions','AmbientOcclusionOptions','AntiAliasing.FXAA','castShadows(true)','IndirectLight']))
+chk('place émeraude/or + nuages + îles flottantes',all(x in geo for x in ['EMERALD','GOLD','nuages','îles flottantes']))
+chk('eau écume reflets', 'écume' in geo and 'reflets' in geo)
+chk('bâtiments colombages lanternes fleurs',all(x in geo for x in ['colombages','lanternes','fleurs']))
+chk('UI émeraude/or','0x99F2C14E' in main)
+chk('schéma sauvegarde 17','ng.schema=17' in read('engine/src/dragons.cpp'))
+chk('package inchangé',"applicationId 'com.leafvibe.leaf1game2d'" in gradle)
+chk('repli OpenGL','filamentFailed' in main)
+fails=[n for n,ok in checks if not ok]
+for n,ok in checks: print(('OK  ' if ok else 'FAIL')+' '+n)
+print(f"verify_layout_19: {len(checks)-len(fails)}/{len(checks)}")
+sys.exit(1 if fails else 0)

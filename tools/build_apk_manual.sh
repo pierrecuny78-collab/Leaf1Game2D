@@ -5,7 +5,7 @@
 # Usage: ANDROID_SDK=... JAVA_HOME=... KEYSTORE=... tools/build_apk_manual.sh [debug|release] [out.apk]
 set -euo pipefail
 VARIANT="${1:-debug}"
-OUT="${2:-LeafDragons-$VARIANT.apk}"
+OUT="$(realpath -m "${2:-LeafDragons-$VARIANT.apk}")"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SDK="${ANDROID_SDK:?set ANDROID_SDK}"
 JAVA_HOME="${JAVA_HOME:?set JAVA_HOME}"
@@ -21,9 +21,11 @@ if [ "$VARIANT" = release ]; then OPT="-O2"; else OPT="-O0 -g"; fi
 # 1. Java -> dex (framework only: Android Canvas + OpenGL ES + org.json, no AndroidX)
 mkdir -p "$WORK/classes" "$WORK/dex"
 FILAMENT_AAR="${FILAMENT_AAR:?set FILAMENT_AAR to filament-android-1.71.2.aar}"
+GLTFIO_AAR="${GLTFIO_AAR:?set GLTFIO_AAR to gltfio-android-1.71.2.aar}"
 mkdir -p "$WORK/filament" && (cd "$WORK/filament" && unzip -q -o "$FILAMENT_AAR")
+mkdir -p "$WORK/gltfio" && (cd "$WORK/gltfio" && unzip -q -o "$GLTFIO_AAR")
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 \
-  -cp "$SDK/platforms/android-35/android.jar:$WORK/filament/classes.jar" \
+  -cp "$SDK/platforms/android-35/android.jar:$WORK/filament/classes.jar:$WORK/gltfio/classes.jar" \
   -d "$WORK/classes" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/MainActivity.java" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/LeafGLView.java" \
@@ -33,8 +35,9 @@ mkdir -p "$WORK/filament" && (cd "$WORK/filament" && unzip -q -o "$FILAMENT_AAR"
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/World3DView.java" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/FilamentWorldView.java"
 mkdir -p "$WORK/filament-classes" && (cd "$WORK/filament-classes" && unzip -q -o "$WORK/filament/classes.jar")
+mkdir -p "$WORK/gltfio-classes" && (cd "$WORK/gltfio-classes" && unzip -q -o "$WORK/gltfio/classes.jar")
 "$BT/d8" --lib "$SDK/platforms/android-35/android.jar" --min-api 23 --output "$WORK/dex" \
-  $(find "$WORK/classes" "$WORK/filament-classes" -name '*.class')
+  $(find "$WORK/classes" "$WORK/filament-classes" "$WORK/gltfio-classes" -name '*.class')
 
 # 2. Resources + binary manifest
 mkdir -p "$WORK/res"
@@ -42,7 +45,7 @@ mkdir -p "$WORK/res"
 "$BT/aapt2" link -o "$WORK/base.apk" -I "$SDK/platforms/android-35/android.jar" \
   --manifest "$ROOT/app/src/main/AndroidManifest.xml" \
   --min-sdk-version 23 --target-sdk-version 34 \
-  --version-code 170 --version-name 17.0.0 "$WORK/res.zip"
+  --version-code 190 --version-name 19.0.0 "$WORK/res.zip"
 
 # 3. Native C++ engine (arm64 + armv7, static libc++)
 for ABI in arm64-v8a armeabi-v7a; do
@@ -64,6 +67,8 @@ cp base.apk unsigned.apk
 mkdir -p staging && cp dex/classes.dex staging/ && cp -r lib staging/
 cp "$WORK/filament/jni/arm64-v8a/libfilament-jni.so" staging/lib/arm64-v8a/
 cp "$WORK/filament/jni/armeabi-v7a/libfilament-jni.so" staging/lib/armeabi-v7a/
+cp "$WORK/gltfio/jni/arm64-v8a/libgltfio-jni.so" staging/lib/arm64-v8a/
+cp "$WORK/gltfio/jni/armeabi-v7a/libgltfio-jni.so" staging/lib/armeabi-v7a/
 mkdir -p staging/assets && cp -r "$ROOT/app/src/main/assets/." staging/assets/
 (cd staging && zip -q -r ../unsigned.apk classes.dex lib assets)
 "$BT/zipalign" -f 4 unsigned.apk aligned.apk

@@ -1,0 +1,1515 @@
+{
+ "schema": 19,
+ "lineages": 16,
+ "stages": 5,
+ "models": 80,
+ "ai_generated_models": 0,
+ "procedural_fallback_models": 80,
+ "trellis2": "ready, free demo retry recorded separately",
+ "entries": [
+  {
+   "id": "pyrofang-s1",
+   "lineage": "Pyrofang",
+   "plan": "fang",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "pyrofang-stage1.glb",
+   "bytes": 394344,
+   "triangles": 3684,
+   "sha256": "540af07f49cf277cb44a3486e88fdb419dab65cd96ecd72bcdc58563a5ea3076",
+   "ai_generated": false,
+   "concept": "concepts/crops/pyrofang-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "pyrofang-s2",
+   "lineage": "Pyrofang",
+   "plan": "fang",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "pyrofang-stage2.glb",
+   "bytes": 397672,
+   "triangles": 3718,
+   "sha256": "f1a1475625eb92d36c42b9d542b30494bb476e1efcbcda81f176ce422b8658b7",
+   "ai_generated": false,
+   "concept": "concepts/crops/pyrofang-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "pyrofang-s3",
+   "lineage": "Pyrofang",
+   "plan": "fang",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "pyrofang-stage3.glb",
+   "bytes": 402236,
+   "triangles": 3776,
+   "sha256": "718645765c4a530c794c88b8130fedc44709187718b109a346cd2aedd6fe581a",
+   "ai_generated": false,
+   "concept": "concepts/crops/pyrofang-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "pyrofang-s4",
+   "lineage": "Pyrofang",
+   "plan": "fang",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "pyrofang-stage4.glb",
+   "bytes": 407028,
+   "triangles": 3810,
+   "sha256": "051eebe519cd3521b22b364fe3fa5221950d4f8c06e8327869c96f93e6eed318",
+   "ai_generated": false,
+   "concept": "concepts/crops/pyrofang-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "pyrofang-s5",
+   "lineage": "Pyrofang",
+   "plan": "fang",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "pyrofang-stage5.glb",
+   "bytes": 411636,
+   "triangles": 3844,
+   "sha256": "8bd386682a68586c2a879316c367d1221c1810327a66b38357d3cd815e79fb8f",
+   "ai_generated": false,
+   "concept": "concepts/crops/pyrofang-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "umbrastinger-s1",
+   "lineage": "Umbrastinger",
+   "plan": "scorpion",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "umbrastinger-stage1.glb",
+   "bytes": 550248,
+   "triangles": 5148,
+   "sha256": "7a42134d2297a9fecc2d7d1bff8496366ec1f729d3418527e97689c3a8af2273",
+   "ai_generated": false,
+   "concept": "concepts/crops/umbrastinger-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "umbrastinger-s2",
+   "lineage": "Umbrastinger",
+   "plan": "scorpion",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "umbrastinger-stage2.glb",
+   "bytes": 552028,
+   "triangles": 5168,
+   "sha256": "ef93e5e66a37be1a1a5e861439458f0dd6de51538ba9e3a5bc7404d0b956fe49",
+   "ai_generated": false,
+   "concept": "concepts/crops/umbrastinger-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "umbrastinger-s3",
+   "lineage": "Umbrastinger",
+   "plan": "scorpion",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "umbrastinger-stage3.glb",
+   "bytes": 556744,
+   "triangles": 5212,
+   "sha256": "fb70cd1be3206da103532a220486e21b6a7b91b0923cdf89dfa5f073730feeb2",
+   "ai_generated": false,
+   "concept": "concepts/crops/umbrastinger-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "umbrastinger-s4",
+   "lineage": "Umbrastinger",
+   "plan": "scorpion",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "umbrastinger-stage4.glb",
+   "bytes": 560808,
+   "triangles": 5232,
+   "sha256": "54aeadff3a9e8b5f7d1e0d7d8034506dd57089e02859b1fc8d368336d3ef340d",
+   "ai_generated": false,
+   "concept": "concepts/crops/umbrastinger-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "umbrastinger-s5",
+   "lineage": "Umbrastinger",
+   "plan": "scorpion",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "umbrastinger-stage5.glb",
+   "bytes": 562160,
+   "triangles": 5252,
+   "sha256": "7fd856119fcf411786d4ed571b492f4f72265908a3c1bf2ea0ef5437634a11b6",
+   "ai_generated": false,
+   "concept": "concepts/crops/umbrastinger-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "hydroserpent-s1",
+   "lineage": "Hydroserpent",
+   "plan": "serpent",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "hydroserpent-stage1.glb",
+   "bytes": 500244,
+   "triangles": 4638,
+   "sha256": "3bb0b599a72a599f2119a28df8e6720c3790a78423a89df675f3b43952867d03",
+   "ai_generated": false,
+   "concept": "concepts/crops/hydroserpent-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "hydroserpent-s2",
+   "lineage": "Hydroserpent",
+   "plan": "serpent",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "hydroserpent-stage2.glb",
+   "bytes": 501592,
+   "triangles": 4651,
+   "sha256": "5aa96a5cda72bb43c00f8b15415a1c71d56c2750905af70e187eee0c3adfb473",
+   "ai_generated": false,
+   "concept": "concepts/crops/hydroserpent-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "hydroserpent-s3",
+   "lineage": "Hydroserpent",
+   "plan": "serpent",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "hydroserpent-stage3.glb",
+   "bytes": 504148,
+   "triangles": 4688,
+   "sha256": "911fea5f30c17b7419a017f21a59e5bc0fb2fd5e877dd6977fa67def3dd79a84",
+   "ai_generated": false,
+   "concept": "concepts/crops/hydroserpent-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "hydroserpent-s4",
+   "lineage": "Hydroserpent",
+   "plan": "serpent",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "hydroserpent-stage4.glb",
+   "bytes": 505752,
+   "triangles": 4701,
+   "sha256": "b220fdb80e2996ef31f8ed90ca8113cc47c7e203c9688bc671d22ff8a6ff33ba",
+   "ai_generated": false,
+   "concept": "concepts/crops/hydroserpent-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "hydroserpent-s5",
+   "lineage": "Hydroserpent",
+   "plan": "serpent",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "hydroserpent-stage5.glb",
+   "bytes": 507968,
+   "triangles": 4714,
+   "sha256": "0bc54ad54fe9ce6f13398e4b3549e3ffb1156c7b7fbc622473d605c8d69c857f",
+   "ai_generated": false,
+   "concept": "concepts/crops/hydroserpent-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "terratortoise-s1",
+   "lineage": "Terratortoise",
+   "plan": "tortoise",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "terratortoise-stage1.glb",
+   "bytes": 402252,
+   "triangles": 3710,
+   "sha256": "c21fb8b94baca69b37498fef22c89ab82d227c2a821d6d497a6ef18836016d9e",
+   "ai_generated": false,
+   "concept": "concepts/crops/terratortoise-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "terratortoise-s2",
+   "lineage": "Terratortoise",
+   "plan": "tortoise",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "terratortoise-stage2.glb",
+   "bytes": 402932,
+   "triangles": 3724,
+   "sha256": "ab398f40af5ef29e7074137523fd43c8690f81fa8f8ab8e2ae4ebf896cc25946",
+   "ai_generated": false,
+   "concept": "concepts/crops/terratortoise-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "terratortoise-s3",
+   "lineage": "Terratortoise",
+   "plan": "tortoise",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "terratortoise-stage3.glb",
+   "bytes": 405588,
+   "triangles": 3762,
+   "sha256": "f024fed4cfab991a78ef2ff0700ff10b46b18243cb2960d39673d9b6113c5391",
+   "ai_generated": false,
+   "concept": "concepts/crops/terratortoise-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "terratortoise-s4",
+   "lineage": "Terratortoise",
+   "plan": "tortoise",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "terratortoise-stage4.glb",
+   "bytes": 409244,
+   "triangles": 3776,
+   "sha256": "4bf96af08c2945668ecb02b27e74aa008f1dbce899762da9ce85caa446dc52b7",
+   "ai_generated": false,
+   "concept": "concepts/crops/terratortoise-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "terratortoise-s5",
+   "lineage": "Terratortoise",
+   "plan": "tortoise",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "terratortoise-stage5.glb",
+   "bytes": 411936,
+   "triangles": 3790,
+   "sha256": "4fc6bb35ef73864fcc38de86298a2268111d64f07d745d1539e9b1cf94f066f6",
+   "ai_generated": false,
+   "concept": "concepts/crops/terratortoise-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "voltwing-s1",
+   "lineage": "Voltwing",
+   "plan": "bird",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "voltwing-stage1.glb",
+   "bytes": 304884,
+   "triangles": 2721,
+   "sha256": "ce1bc1ea3c0e5563335851e8378dd4d088c85116042eb852ea08d874bc2e7758",
+   "ai_generated": false,
+   "concept": "concepts/crops/voltwing-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "voltwing-s2",
+   "lineage": "Voltwing",
+   "plan": "bird",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "voltwing-stage2.glb",
+   "bytes": 305360,
+   "triangles": 2734,
+   "sha256": "281ae128359e6878136143ea587a74fc2ab1466bb24a1694d75519c05bc8f400",
+   "ai_generated": false,
+   "concept": "concepts/crops/voltwing-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "voltwing-s3",
+   "lineage": "Voltwing",
+   "plan": "bird",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "voltwing-stage3.glb",
+   "bytes": 308320,
+   "triangles": 2771,
+   "sha256": "6ba82835eecdb3a2d43bfe0e1dc2b797d7118ad399acdd11ccad6e5d57603aa9",
+   "ai_generated": false,
+   "concept": "concepts/crops/voltwing-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "voltwing-s4",
+   "lineage": "Voltwing",
+   "plan": "bird",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "voltwing-stage4.glb",
+   "bytes": 310672,
+   "triangles": 2784,
+   "sha256": "f4069d931e0773cc6d3773990fddf54bbb80c9a7d1c12ead2bed64f4e6f43d44",
+   "ai_generated": false,
+   "concept": "concepts/crops/voltwing-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "voltwing-s5",
+   "lineage": "Voltwing",
+   "plan": "bird",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "voltwing-stage5.glb",
+   "bytes": 312560,
+   "triangles": 2797,
+   "sha256": "830eaac535febff5e15fe48606ae3e510f1a40a91cbb7e5884979fb46c0f9200",
+   "ai_generated": false,
+   "concept": "concepts/crops/voltwing-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "luxlantern-s1",
+   "lineage": "Luxlantern",
+   "plan": "insect",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "luxlantern-stage1.glb",
+   "bytes": 321980,
+   "triangles": 2920,
+   "sha256": "71fd7d643f3ea4f09cfe95a94cfade385f956918f73e7fba375b45ccc61cd505",
+   "ai_generated": false,
+   "concept": "concepts/crops/luxlantern-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "luxlantern-s2",
+   "lineage": "Luxlantern",
+   "plan": "insect",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "luxlantern-stage2.glb",
+   "bytes": 324148,
+   "triangles": 2940,
+   "sha256": "08b9ad4fd8604e9ba9d4b56f6b88ce835e92f91c82623c82097b15409fb783e0",
+   "ai_generated": false,
+   "concept": "concepts/crops/luxlantern-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "luxlantern-s3",
+   "lineage": "Luxlantern",
+   "plan": "insect",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "luxlantern-stage3.glb",
+   "bytes": 327736,
+   "triangles": 2984,
+   "sha256": "35b4ba284a625102080e8e396db35f3770f433176aa9989e29f92d18abdf7bc9",
+   "ai_generated": false,
+   "concept": "concepts/crops/luxlantern-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "luxlantern-s4",
+   "lineage": "Luxlantern",
+   "plan": "insect",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "luxlantern-stage4.glb",
+   "bytes": 331248,
+   "triangles": 3004,
+   "sha256": "513cd77a51a85dc6c3535c75c54b058245f4b68794ce8222673e3598c8a897c0",
+   "ai_generated": false,
+   "concept": "concepts/crops/luxlantern-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "luxlantern-s5",
+   "lineage": "Luxlantern",
+   "plan": "insect",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "luxlantern-stage5.glb",
+   "bytes": 333764,
+   "triangles": 3024,
+   "sha256": "77ca5e9518c8cf3481f2adb473cb849bd94a9baa1d5c870cf65df390a4fc251a",
+   "ai_generated": false,
+   "concept": "concepts/crops/luxlantern-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "kryscrab-s1",
+   "lineage": "Kryscrab",
+   "plan": "crab",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "kryscrab-stage1.glb",
+   "bytes": 483032,
+   "triangles": 4468,
+   "sha256": "a453a218a25f23a0b766d5cb79491c32b5c2ba337cee41440db79ea780e9b0e8",
+   "ai_generated": false,
+   "concept": "concepts/crops/kryscrab-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "kryscrab-s2",
+   "lineage": "Kryscrab",
+   "plan": "crab",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "kryscrab-stage2.glb",
+   "bytes": 482892,
+   "triangles": 4474,
+   "sha256": "a6739806a66c7f682840eaebbe6a2e4515bf97d774ad19260059ff3c377658cf",
+   "ai_generated": false,
+   "concept": "concepts/crops/kryscrab-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "kryscrab-s3",
+   "lineage": "Kryscrab",
+   "plan": "crab",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "kryscrab-stage3.glb",
+   "bytes": 515864,
+   "triangles": 4800,
+   "sha256": "c4998bdd75c9da817812128a6473af87d503c205c0dacaffaf9f4cbaa8b26637",
+   "ai_generated": false,
+   "concept": "concepts/crops/kryscrab-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "kryscrab-s4",
+   "lineage": "Kryscrab",
+   "plan": "crab",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "kryscrab-stage4.glb",
+   "bytes": 519088,
+   "triangles": 4806,
+   "sha256": "abfc167e19a48fdc344ca01961f31363bd28b8162779ea94e04b6e5e0e7e5cdd",
+   "ai_generated": false,
+   "concept": "concepts/crops/kryscrab-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "kryscrab-s5",
+   "lineage": "Kryscrab",
+   "plan": "crab",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "kryscrab-stage5.glb",
+   "bytes": 551660,
+   "triangles": 5108,
+   "sha256": "c6f8a8b18ed25def20dc1fd1e65bb61084ebf9cf7d6ef536abcb09d8f442d08f",
+   "ai_generated": false,
+   "concept": "concepts/crops/kryscrab-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "lunafox-s1",
+   "lineage": "Lunafox",
+   "plan": "fox",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "lunafox-stage1.glb",
+   "bytes": 297460,
+   "triangles": 2710,
+   "sha256": "25fd3d439932f61d28ee51c8f4510fe6b1c339e13b3ae3c36af8cc285e2cd820",
+   "ai_generated": false,
+   "concept": "concepts/crops/lunafox-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "lunafox-s2",
+   "lineage": "Lunafox",
+   "plan": "fox",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "lunafox-stage2.glb",
+   "bytes": 303476,
+   "triangles": 2764,
+   "sha256": "b7c53f1ff815015d98ae749e28333636132a8f4b343c7bdcf9a61cbe43929082",
+   "ai_generated": false,
+   "concept": "concepts/crops/lunafox-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "lunafox-s3",
+   "lineage": "Lunafox",
+   "plan": "fox",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "lunafox-stage3.glb",
+   "bytes": 309604,
+   "triangles": 2842,
+   "sha256": "c12a7b4f587c3e579f8866cd976cf397f4141a76e83352da55f9ce0204cb0529",
+   "ai_generated": false,
+   "concept": "concepts/crops/lunafox-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "lunafox-s4",
+   "lineage": "Lunafox",
+   "plan": "fox",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "lunafox-stage4.glb",
+   "bytes": 316720,
+   "triangles": 2896,
+   "sha256": "ec29615ddcbcc63deb207bcd8d7a443931e83e12cdb7b94d413ab87d2ca340a8",
+   "ai_generated": false,
+   "concept": "concepts/crops/lunafox-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "lunafox-s5",
+   "lineage": "Lunafox",
+   "plan": "fox",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "lunafox-stage5.glb",
+   "bytes": 322644,
+   "triangles": 2950,
+   "sha256": "088519a2cc67d24700fd49bf22b454f6332e08aba85fe98bd329af7ace68e693",
+   "ai_generated": false,
+   "concept": "concepts/crops/lunafox-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "pyroape-s1",
+   "lineage": "Pyroape",
+   "plan": "ape",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "pyroape-stage1.glb",
+   "bytes": 354640,
+   "triangles": 3276,
+   "sha256": "e97b93f90bac119d92c077564e8d4f42db374fb813a7384b867437a09ee00271",
+   "ai_generated": false,
+   "concept": "concepts/crops/pyroape-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "pyroape-s2",
+   "lineage": "Pyroape",
+   "plan": "ape",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "pyroape-stage2.glb",
+   "bytes": 356068,
+   "triangles": 3290,
+   "sha256": "742442cd73106c36f9825304089ce4d6228840135029041c6f1ce327ed2489a3",
+   "ai_generated": false,
+   "concept": "concepts/crops/pyroape-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "pyroape-s3",
+   "lineage": "Pyroape",
+   "plan": "ape",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "pyroape-stage3.glb",
+   "bytes": 358328,
+   "triangles": 3328,
+   "sha256": "19dc41689d686939c991ac8c4f08b496ff4cd45f65187d85be408514a15c644a",
+   "ai_generated": false,
+   "concept": "concepts/crops/pyroape-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "pyroape-s4",
+   "lineage": "Pyroape",
+   "plan": "ape",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "pyroape-stage4.glb",
+   "bytes": 361368,
+   "triangles": 3342,
+   "sha256": "ffba5055dc40369f660f012a035fc583a7d67d442b80fd8aa1d36066cf01f177",
+   "ai_generated": false,
+   "concept": "concepts/crops/pyroape-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "pyroape-s5",
+   "lineage": "Pyroape",
+   "plan": "ape",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "pyroape-stage5.glb",
+   "bytes": 363052,
+   "triangles": 3356,
+   "sha256": "42614827ed6d131f66af325b3ccf9c34febb2c2a337e98a494bb995b234535d3",
+   "ai_generated": false,
+   "concept": "concepts/crops/pyroape-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "solfin-s1",
+   "lineage": "Solfin",
+   "plan": "fish",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "solfin-stage1.glb",
+   "bytes": 295016,
+   "triangles": 2629,
+   "sha256": "5312305fe283736cb98b29fba97016c76745b9e1a4a8e994b2952d0ba7e76ccd",
+   "ai_generated": false,
+   "concept": "concepts/crops/solfin-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "solfin-s2",
+   "lineage": "Solfin",
+   "plan": "fish",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "solfin-stage2.glb",
+   "bytes": 296824,
+   "triangles": 2649,
+   "sha256": "a6d50f053a222134f71d1374c0dfd4cd9a74c3e1407187c5521f94729f775e5a",
+   "ai_generated": false,
+   "concept": "concepts/crops/solfin-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "solfin-s3",
+   "lineage": "Solfin",
+   "plan": "fish",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "solfin-stage3.glb",
+   "bytes": 300508,
+   "triangles": 2693,
+   "sha256": "c2ec18b38ccb3bd9871a825aa7b00568e8ec65fbecab614941975c8bba16198e",
+   "ai_generated": false,
+   "concept": "concepts/crops/solfin-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "solfin-s4",
+   "lineage": "Solfin",
+   "plan": "fish",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "solfin-stage4.glb",
+   "bytes": 303376,
+   "triangles": 2713,
+   "sha256": "37eefae91faf708fe79739c8fa5b60458c1f8c63bf96ba89f1c705c0b882977c",
+   "ai_generated": false,
+   "concept": "concepts/crops/solfin-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "solfin-s5",
+   "lineage": "Solfin",
+   "plan": "fish",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "solfin-stage5.glb",
+   "bytes": 305264,
+   "triangles": 2733,
+   "sha256": "00c8a7737c8ab6b2236b580d68d1b60cdd6a96ab0aa29aa98d670a9412ca5d85",
+   "ai_generated": false,
+   "concept": "concepts/crops/solfin-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "rubyspider-s1",
+   "lineage": "Rubyspider",
+   "plan": "spider",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "rubyspider-stage1.glb",
+   "bytes": 302144,
+   "triangles": 2794,
+   "sha256": "b8305d06b5e298f861f3448fd61efcc093bce2c3ee0bf0a3ce141a04f9e5352e",
+   "ai_generated": false,
+   "concept": "concepts/crops/rubyspider-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "rubyspider-s2",
+   "lineage": "Rubyspider",
+   "plan": "spider",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "rubyspider-stage2.glb",
+   "bytes": 303744,
+   "triangles": 2816,
+   "sha256": "05193b462124fec1ce279c02cc7e0cef355ee9fcec16172e9bb70b1b02df3faa",
+   "ai_generated": false,
+   "concept": "concepts/crops/rubyspider-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "rubyspider-s3",
+   "lineage": "Rubyspider",
+   "plan": "spider",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "rubyspider-stage3.glb",
+   "bytes": 307736,
+   "triangles": 2862,
+   "sha256": "d12b97c952983ceec4c8ddda13a8d18d6cf81e1d2b12d761469d326dd26be7b1",
+   "ai_generated": false,
+   "concept": "concepts/crops/rubyspider-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "rubyspider-s4",
+   "lineage": "Rubyspider",
+   "plan": "spider",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "rubyspider-stage4.glb",
+   "bytes": 310928,
+   "triangles": 2884,
+   "sha256": "d137e9f70a47546534b5bf52a2391119cd00486ab56aea48f05c9fd3e7651d58",
+   "ai_generated": false,
+   "concept": "concepts/crops/rubyspider-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "rubyspider-s5",
+   "lineage": "Rubyspider",
+   "plan": "spider",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "rubyspider-stage5.glb",
+   "bytes": 313972,
+   "triangles": 2906,
+   "sha256": "e430aec78a9540499daf36a0c1079477cb7b49bd1fba9a05f3758a07cff6b2b8",
+   "ai_generated": false,
+   "concept": "concepts/crops/rubyspider-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "sylstag-s1",
+   "lineage": "Sylstag",
+   "plan": "stag",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "sylstag-stage1.glb",
+   "bytes": 401708,
+   "triangles": 3706,
+   "sha256": "9e09a4f1c9038f72fa13d4f5e4d1047adee828cf38e7db9b00f7b620bc54b849",
+   "ai_generated": false,
+   "concept": "concepts/crops/sylstag-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "sylstag-s2",
+   "lineage": "Sylstag",
+   "plan": "stag",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "sylstag-stage2.glb",
+   "bytes": 403272,
+   "triangles": 3726,
+   "sha256": "edb034ec4f41bea1237a5156a6c6841969c0a034a036b2d50fa55201d19ba2fe",
+   "ai_generated": false,
+   "concept": "concepts/crops/sylstag-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "sylstag-s3",
+   "lineage": "Sylstag",
+   "plan": "stag",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "sylstag-stage3.glb",
+   "bytes": 406972,
+   "triangles": 3770,
+   "sha256": "2f26c245e90c2961bcaf16c091d662d22ffb5ecac30cc46a959e0524ce5a8a6d",
+   "ai_generated": false,
+   "concept": "concepts/crops/sylstag-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "sylstag-s4",
+   "lineage": "Sylstag",
+   "plan": "stag",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "sylstag-stage4.glb",
+   "bytes": 409656,
+   "triangles": 3790,
+   "sha256": "141ba0b649a99d83dba7a768822e112d4b1e0fb6feff5f6697fa72d530dab453",
+   "ai_generated": false,
+   "concept": "concepts/crops/sylstag-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "sylstag-s5",
+   "lineage": "Sylstag",
+   "plan": "stag",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "sylstag-stage5.glb",
+   "bytes": 412684,
+   "triangles": 3810,
+   "sha256": "ce84d13df7bf9246de1a9a54faddccf9d01356ff14ffab32433b4ff82ed6c89d",
+   "ai_generated": false,
+   "concept": "concepts/crops/sylstag-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "umbrashark-s1",
+   "lineage": "Umbrashark",
+   "plan": "shark",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "umbrashark-stage1.glb",
+   "bytes": 376704,
+   "triangles": 3487,
+   "sha256": "596d1bfec1f019fc33e7ce38eda8f66ad01df6d383bebd1bb11c522fd4cbe2bb",
+   "ai_generated": false,
+   "concept": "concepts/crops/umbrashark-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "umbrashark-s2",
+   "lineage": "Umbrashark",
+   "plan": "shark",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "umbrashark-stage2.glb",
+   "bytes": 378776,
+   "triangles": 3507,
+   "sha256": "2caea23d887d13d648de097957826fbdd9e984335ec1202d80d74ebb0936b748",
+   "ai_generated": false,
+   "concept": "concepts/crops/umbrashark-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "umbrashark-s3",
+   "lineage": "Umbrashark",
+   "plan": "shark",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "umbrashark-stage3.glb",
+   "bytes": 381636,
+   "triangles": 3551,
+   "sha256": "83e1ae86a60933ecc206bbf6cfac78c6ea4e830d161e70a783e21df92e52cb86",
+   "ai_generated": false,
+   "concept": "concepts/crops/umbrashark-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "umbrashark-s4",
+   "lineage": "Umbrashark",
+   "plan": "shark",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "umbrashark-stage4.glb",
+   "bytes": 385708,
+   "triangles": 3571,
+   "sha256": "b90aec4259f77bc2b3967554204b80386effde51edf621ced4392faaa862f334",
+   "ai_generated": false,
+   "concept": "concepts/crops/umbrashark-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "umbrashark-s5",
+   "lineage": "Umbrashark",
+   "plan": "shark",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "umbrashark-stage5.glb",
+   "bytes": 388736,
+   "triangles": 3591,
+   "sha256": "954392674bc2e2558f7cfba21386d5d6abebe4db060854b4d2bb206fe4487cfa",
+   "ai_generated": false,
+   "concept": "concepts/crops/umbrashark-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "lunadragon-s1",
+   "lineage": "Lunadragon",
+   "plan": "dragonserpent",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "lunadragon-stage1.glb",
+   "bytes": 552608,
+   "triangles": 5101,
+   "sha256": "c248590db6008c6657f637f512a49dce698baaf9ce49e58831a37efb9501db61",
+   "ai_generated": false,
+   "concept": "concepts/crops/lunadragon-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "lunadragon-s2",
+   "lineage": "Lunadragon",
+   "plan": "dragonserpent",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "lunadragon-stage2.glb",
+   "bytes": 554740,
+   "triangles": 5121,
+   "sha256": "98a8091b941a41a895bebe0244e9849df2df1215de0eaaeea94e553d5d538448",
+   "ai_generated": false,
+   "concept": "concepts/crops/lunadragon-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "lunadragon-s3",
+   "lineage": "Lunadragon",
+   "plan": "dragonserpent",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "lunadragon-stage3.glb",
+   "bytes": 557268,
+   "triangles": 5165,
+   "sha256": "cb426b2383bb9e69ac726f4767e1678dcabe26ef2db94ba891e8ee6ce26ed055",
+   "ai_generated": false,
+   "concept": "concepts/crops/lunadragon-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "lunadragon-s4",
+   "lineage": "Lunadragon",
+   "plan": "dragonserpent",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "lunadragon-stage4.glb",
+   "bytes": 560356,
+   "triangles": 5185,
+   "sha256": "b85702a9304f3e948233ddbd269022f08af0aae65faae70b072ac9f16fcc05f8",
+   "ai_generated": false,
+   "concept": "concepts/crops/lunadragon-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "lunadragon-s5",
+   "lineage": "Lunadragon",
+   "plan": "dragonserpent",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "lunadragon-stage5.glb",
+   "bytes": 563472,
+   "triangles": 5205,
+   "sha256": "f870b3021c96545b751f7566e95a7a61d9fe914cf74f0264a429e3315a71d3cc",
+   "ai_generated": false,
+   "concept": "concepts/crops/lunadragon-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "terragolem-s1",
+   "lineage": "Terragolem",
+   "plan": "golem",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "terragolem-stage1.glb",
+   "bytes": 332292,
+   "triangles": 3066,
+   "sha256": "3cfe7f4b21c0b9ea08e04701e0bdaf1da832f730961aab210ee0eb1f10dd0e03",
+   "ai_generated": false,
+   "concept": "concepts/crops/terragolem-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "terragolem-s2",
+   "lineage": "Terragolem",
+   "plan": "golem",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "terragolem-stage2.glb",
+   "bytes": 333512,
+   "triangles": 3088,
+   "sha256": "ca4cb108005dc771e041b07cf33a8bd9cf0bb0d37c753142460ebda066962574",
+   "ai_generated": false,
+   "concept": "concepts/crops/terragolem-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "terragolem-s3",
+   "lineage": "Terragolem",
+   "plan": "golem",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "terragolem-stage3.glb",
+   "bytes": 336208,
+   "triangles": 3134,
+   "sha256": "3bde6d0944c0f647e60b9397e5aa1ae0924b3f13f22e0b66dd6294210110b639",
+   "ai_generated": false,
+   "concept": "concepts/crops/terragolem-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "terragolem-s4",
+   "lineage": "Terragolem",
+   "plan": "golem",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "terragolem-stage4.glb",
+   "bytes": 340144,
+   "triangles": 3156,
+   "sha256": "0d7d0dc95aaa824b6f0e5412d2e05fb1b96670d3452ea8fbdae4018decd50c4c",
+   "ai_generated": false,
+   "concept": "concepts/crops/terragolem-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "terragolem-s5",
+   "lineage": "Terragolem",
+   "plan": "golem",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "terragolem-stage5.glb",
+   "bytes": 343424,
+   "triangles": 3178,
+   "sha256": "71c25e42869b7c86cb7c29fb311ee52a11cdbd5a10eda4444bbe074061586744",
+   "ai_generated": false,
+   "concept": "concepts/crops/terragolem-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  },
+  {
+   "id": "leafwyvern-s1",
+   "lineage": "Leafwyvern",
+   "plan": "wyvern",
+   "stage": 1,
+   "stage_name": "Bebe",
+   "file": "leafwyvern-stage1.glb",
+   "bytes": 421156,
+   "triangles": 3871,
+   "sha256": "7cfb0c406ac9593b3ea7dc141b86e4690cdd91a949384a0132b61cbd81142e64",
+   "ai_generated": false,
+   "concept": "concepts/crops/leafwyvern-stage1-concept.jpg",
+   "skills": [
+    "Morsure douce",
+    "Appel du dresseur"
+   ]
+  },
+  {
+   "id": "leafwyvern-s2",
+   "lineage": "Leafwyvern",
+   "plan": "wyvern",
+   "stage": 2,
+   "stage_name": "Jeune",
+   "file": "leafwyvern-stage2.glb",
+   "bytes": 423060,
+   "triangles": 3891,
+   "sha256": "c8d0c9ecceb5a454688e8e6bf736fbd0909fd50395584f67e84a0e6848228dac",
+   "ai_generated": false,
+   "concept": "concepts/crops/leafwyvern-stage2-concept.jpg",
+   "skills": [
+    "Charge vive",
+    "Griffe elementaire",
+    "Esquive"
+   ]
+  },
+  {
+   "id": "leafwyvern-s3",
+   "lineage": "Leafwyvern",
+   "plan": "wyvern",
+   "stage": 3,
+   "stage_name": "Adulte",
+   "file": "leafwyvern-stage3.glb",
+   "bytes": 425916,
+   "triangles": 3935,
+   "sha256": "4c6e9ab02c3d2bf014f26dda71b8c2c4cc2af025324d5983d3f26c5889fb2eb6",
+   "ai_generated": false,
+   "concept": "concepts/crops/leafwyvern-stage3-concept.jpg",
+   "skills": [
+    "Souffle elementaire",
+    "Combo de griffes",
+    "Garde du territoire",
+    "Rugissement"
+   ]
+  },
+  {
+   "id": "leafwyvern-s4",
+   "lineage": "Leafwyvern",
+   "plan": "wyvern",
+   "stage": 4,
+   "stage_name": "Alpha",
+   "file": "leafwyvern-stage4.glb",
+   "bytes": 430108,
+   "triangles": 3955,
+   "sha256": "c2c91ae7017b7556d02f58038a95169b6dc89d72f37d38f749d676c50fedaff9",
+   "ai_generated": false,
+   "concept": "concepts/crops/leafwyvern-stage4-concept.jpg",
+   "skills": [
+    "Tempete elementaire",
+    "Frappe alpha",
+    "Armure vivante",
+    "Aura de meute",
+    "Regeneration"
+   ]
+  },
+  {
+   "id": "leafwyvern-s5",
+   "lineage": "Leafwyvern",
+   "plan": "wyvern",
+   "stage": 5,
+   "stage_name": "Legendaire",
+   "file": "leafwyvern-stage5.glb",
+   "bytes": 432608,
+   "triangles": 3975,
+   "sha256": "a27e3edde47d7029c78b8d8345734f48a49ea759781ec73912ec02c056fc6776",
+   "ai_generated": false,
+   "concept": "concepts/crops/leafwyvern-stage5-concept.jpg",
+   "skills": [
+    "Jugement legendaire",
+    "Nova elementaire",
+    "Appendices divins",
+    "Coeur transcendant",
+    "Ultime: Legende Leaf"
+   ]
+  }
+ ]
+}
