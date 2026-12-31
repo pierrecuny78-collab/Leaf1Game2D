@@ -1,5 +1,6 @@
 package com.leafvibe.leaf1game2d;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -34,6 +35,18 @@ import java.util.Random;
  * IA, clan, scout et replay sont simulés hors ligne.
  */
 public final class Arena27 {
+    // 28.0 sprites détourés fournis par MainActivity (background eraser).
+    public Bitmap[] petSprites, buildingSprites, cardSprites;
+    private Bitmap sprite(Bitmap[] arr, int idx) {
+        return arr == null || arr.length == 0 ? null : arr[Math.floorMod(idx, arr.length)];
+    }
+    private void drawSprite(Canvas c, Bitmap b, float cx, float cy, float size, boolean flip) {
+        if (b == null) return;
+        RectF dst = new RectF(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2);
+        p.setShader(null); p.setAlpha(255); p.setStyle(Paint.Style.FILL);
+        if (flip) { c.save(); c.scale(-1, 1, cx, cy); c.drawBitmap(b, null, dst, p); c.restore(); }
+        else c.drawBitmap(b, null, dst, p);
+    }
 
     // ------------------------------------------------------------------ data
     private static final class Card {
@@ -831,6 +844,19 @@ public final class Arena27 {
             crown(c, cx, cy - cell * 0.2f, cell * 0.75f, 0xFFFFD54F);
             return;
         }
+        Bitmap towerSprite = sprite(buildingSprites, t.king ? 0 : 2);
+        if (towerSprite != null) {
+            fill(0x44000000);
+            c.drawOval(new RectF(cx - tw * 0.55f, cy + th * 0.34f, cx + tw * 0.55f, cy + th * 0.58f), p);
+            drawSprite(c, towerSprite, cx, cy - th * 0.18f, Math.max(tw, th) * 1.25f, false);
+            if (t.king) crown(c, cx, cy - th * 0.92f, cell * 0.55f, 0xFFFFD54F);
+            if (t.king && !t.active) text(c, "Zzz", cx + tw * 0.55f, cy - th * 0.75f, cell * 0.55f,
+                    0xFFBBDEFB, Paint.Align.CENTER, true);
+            hpBar(c, cx, cy + th * 0.56f, tw * 1.05f, t.hp / t.maxHp, teamColor, u);
+            text(c, String.valueOf((int) Math.ceil(t.hp)), cx, cy + th * 0.56f - cell * 0.12f,
+                    u * 0.034f, 0xFFFFFFFF, Paint.Align.CENTER, true);
+            return;
+        }
         // shadow + stone body
         fill(0x44000000);
         c.drawOval(new RectF(cx - tw * 0.55f, cy + th * 0.34f, cx + tw * 0.55f, cy + th * 0.58f), p);
@@ -901,6 +927,13 @@ public final class Arena27 {
         c.drawOval(new RectF(cx - r * 0.8f, fy(f, un.y) + r * 0.55f,
                 cx + r * 0.8f, fy(f, un.y) + r * 0.95f), p);
         circleOutline(c, cx, fy(f, un.y) + r * 0.72f, r * 0.85f, teamColor, Math.max(2.5f, cell * 0.14f));
+        Bitmap petSprite = sprite(petSprites, un.card * 4 + (un.team == 0 ? 1 : 17));
+        if (petSprite != null) {
+            drawSprite(c, petSprite, cx, cy, r * 3.1f, un.team != 0);
+            if (un.stun > 0f) text(c, "★ ★", cx, cy - r * 1.8f, u * 0.04f, 0xFF29B6F6, Paint.Align.CENTER, true);
+            hpBar(c, cx, cy - r * 1.75f, r * 2.1f, un.hp / un.maxHp, teamColor, u);
+            return;
+        }
         // wings / ears / horns by variant
         int variant = un.card % 4;
         if (card.flying) {
@@ -1008,6 +1041,13 @@ public final class Arena27 {
                 card.color, 0xFF263238, Shader.TileMode.CLAMP));
         c.drawRoundRect(art, rad * 0.7f, rad * 0.7f, p);
         p.setShader(null);
+        int deckIdx = 0; for (int i = 0; i < DECK.length; i++) if (DECK[i] == card) deckIdx = i;
+        Bitmap cardSprite = sprite(cardSprites, deckIdx * 2);
+        if (cardSprite != null) {
+            c.save(); c.clipRect(art);
+            drawSprite(c, cardSprite, art.centerX(), art.centerY(), Math.max(art.width(), art.height()) * 1.05f, false);
+            c.restore();
+        }
         float cx = art.centerX(), cy = art.centerY();
         float cr = Math.min(art.width(), art.height()) * 0.34f;
         if (card.spell) {

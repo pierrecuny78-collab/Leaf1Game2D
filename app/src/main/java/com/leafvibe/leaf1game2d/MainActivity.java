@@ -93,7 +93,7 @@ public class MainActivity extends Activity {
             SCR_INVENTORY = 22, SCR_EGGS = 23, SCR_TEAM = 24, SCR_MENU = 25, SCR_GUILD = 26,
             SCR_WORLD3D = 27, SCR_STRATEGY = 28, SCR_KINGDOM16 = 29, SCR_PET_DETAIL = 30,
             SCR_RAID25 = 31, SCR_RAID_BATTLE25 = 32, SCR_MODE26 = 33,
-            SCR_ARENA27 = 34, SCR_CLAN27 = 35, SCR_SHEET27 = 36; // 27 arène cartes, clan, fiche défense
+            SCR_ARENA27 = 34, SCR_CLAN27 = 35, SCR_SHEET27 = 36, SCR_KINGDOMS28 = 37; // 28 royaumes visitables
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -172,6 +172,7 @@ public class MainActivity extends Activity {
     private Raid25.Assets raidAssets;
     private Raid25.Audio raidAudio;
     private JSONObject raidSelectedTarget;
+    private JSONObject visit28Target;
     private String raidScope = "world";
     private int mode26 = 0; // 0 village 1 ville 2 arène 3 boss 4 campagne 5 MMO 6 raid 7 ligues/clan
     private int social26Index = 0, boss26Wave = 1, mmo26Chat = 0;
@@ -218,12 +219,23 @@ public class MainActivity extends Activity {
         String[] t={"Village social","Ville vivante","Arène pets 3v3","Boss en vagues","Campagne idle héros","Monde MMO","Raid royaume ennemi","Ligues & guerre de clan"};
         return t[Math.max(0,Math.min(t.length-1,mode26))];
     }
+    private void ensureArenaSprites28() {
+        if (raidAssets == null || arena27.petSprites != null) return;
+        try {
+            arena27.petSprites = new android.graphics.Bitmap[32];
+            for (int i = 0; i < 32; i++) arena27.petSprites[i] = raidAssets.bitmap("pets_hd", i, 384);
+            arena27.buildingSprites = new android.graphics.Bitmap[12];
+            for (int i = 0; i < 12; i++) arena27.buildingSprites[i] = raidAssets.bitmap("buildings", i, 384);
+            arena27.cardSprites = new android.graphics.Bitmap[16];
+            for (int i = 0; i < 16; i++) arena27.cardSprites[i] = raidAssets.bitmap("cards", i, 384);
+        } catch (Throwable ignored) {}
+    }
     private void openMode26(int mode) {
         mode26 = Math.max(0, Math.min(7, mode));
         if (mode26 == 6) { raidScope="world"; goScreen(SCR_RAID25,"Raid royaume ennemi","Scout, deck, déploiement 3D et butin…","🏰"); }
-        else if (mode26 == 2) { arena27.reset(System.currentTimeMillis()); goScreen(SCR_ARENA27,"Arène cartes Leaf","Voies, ponts, tours, élixir et couronnes…","🃏"); }
-        else if (mode26 == 7) { arena27.openClan(); goScreen(SCR_CLAN27,"Guerre de clan","Carte, étoiles, scout et replay…","🏆"); }
-        else goScreen(SCR_MODE26, mode26Title(), "Royaume anime joyeux 27.0 — assets et actions réels…", "✦");
+        else if (mode26 == 2) { ensureArenaSprites28(); arena27.reset(System.currentTimeMillis()); goScreen(SCR_ARENA27,"Arène cartes Leaf","Voies, ponts, tours, élixir et couronnes…","🃏"); }
+        else if (mode26 == 7) { ensureArenaSprites28(); arena27.openClan(); goScreen(SCR_CLAN27,"Guerre de clan","Carte, étoiles, scout et replay…","🏆"); }
+        else goScreen(SCR_MODE26, mode26Title(), "Mode de jeu Leaf…", "✦");
     }
     private void goScreen(int target, String title, String subtitle, String icon) {
         saveScroll(); showTransition(title, subtitle, icon, () -> { screen = target; scroll = scrollFor(target); if (target == SCR_EXPLORE) syncAvatarFromState(); });
@@ -757,6 +769,7 @@ public class MainActivity extends Activity {
             case SCR_RAID25: return "Raid royaume ennemi"; case SCR_RAID_BATTLE25: return "Raid en cours";
             case SCR_MODE26: return mode26Title();
             case SCR_ARENA27: return "Arène cartes"; case SCR_CLAN27: return "Guerre de clan"; case SCR_SHEET27: return "Fiche défense";
+            case SCR_KINGDOMS28: return "Royaumes";
             default: return "Leaf of Legend";
         }
     }
@@ -1381,6 +1394,10 @@ public class MainActivity extends Activity {
         }
         private void drawPetFx(Canvas c, float cx, float cy, float size, int seed, int element,
                                int stage, double t, boolean front) {
+            // 28.0 clarté anime : aucun effet permanent autour des pets
+            // (ni aura, ni particules, ni orbites, ni engrenages, ni chaînes).
+            // Seul le corps détouré est animé par le mesh.
+            if (true) return;
             int q = animQuality(); if (q == 0) return;
             int col = elementColor(Math.max(0, Math.min(9, element)));
             int col2 = elementColor2(Math.max(0, Math.min(9, element)));
@@ -1503,22 +1520,8 @@ public class MainActivity extends Activity {
             // 24.0 pet détouré libre, sans carte carrée arrondie autour.
             Path clip=new Path(); clip.addRect(dst,Path.Direction.CW); c.clipPath(clip);
             if (flip) c.scale(-1,1,cx*u(),cy*u());
-            // Couche parallaxe arrière (aura décalée), puis mesh principal
-            if (q>=2) {
-                paint.setShader(null); paint.setAlpha(64);
-                c.save(); c.translate(-dst.width()*0.018f, dst.height()*0.014f);
-                c.drawBitmapMesh(bmp,mesh,mesh,verts,0,null,0,paint); c.restore();
-            }
             paint.setShader(null); paint.setAlpha(255);
             c.drawBitmapMesh(bmp,mesh,mesh,verts,0,null,0,paint);
-            // Balayage holographique + reflet diagonal
-            if (q>=1) {
-                float sweep=(float)((t*0.22+seed*0.13)%1.6)-0.3f;
-                float sx=dst.left+sweep*dst.width();
-                paint.setShader(new LinearGradient(sx-dst.width()*0.16f,dst.top,sx+dst.width()*0.16f,dst.bottom,
-                        new int[]{0x00FFFFFF,0x55FFFFFF,0x00FFFFFF},new float[]{0f,0.5f,1f},Shader.TileMode.CLAMP));
-                c.drawRect(dst,paint); paint.setShader(null);
-            }
             c.restore();
             drawPetFx(c,cx,cy+bob,size,seed,element,stage,t,true);
             // Aucun cadre autour du pet détouré : aura, engrenages et silhouette dominent.
@@ -1528,10 +1531,13 @@ public class MainActivity extends Activity {
             Bitmap bmp = artBitmap(name);
             RectF dst = new RectF(x*u(), y*u(), (x+w)*u(), (y+h)*u());
             if (bmp == null) { card(c, x, y, w, h, 0xFF0A0618); return; }
-            int element = "sunmoon".equals(name)?6:"swordshield".equals(name)?8:2;
-            int seed = "sunmoon".equals(name)?77:"swordshield".equals(name)?99:42;
-            // Bannière événement vivante : mesh déformé + FX, pas une image fixe.
-            drawAnimatedBitmapMesh(c,bmp,dst,seed,element,9,false,4,1.25f);
+            // 28.0 fond lisible et calme : image peinte fixe, aucun effet par-dessus.
+            float scale=Math.max(dst.width()/bmp.getWidth(),dst.height()/bmp.getHeight());
+            float dw=bmp.getWidth()*scale, dh=bmp.getHeight()*scale;
+            c.save(); c.clipRect(dst);
+            c.drawBitmap(bmp,null,new RectF(dst.centerX()-dw/2,dst.centerY()-dh/2,
+                    dst.centerX()+dw/2,dst.centerY()+dh/2),paint);
+            c.restore();
         }
         private void drawArtCell(Canvas c, int index, float cx, float cy, float size, boolean flip) {
             drawArtCellAnim(c,index,cx,cy,size,flip,0,2,0,1f);
@@ -1562,26 +1568,7 @@ public class MainActivity extends Activity {
                     hueSatMatrix(hue, sat, 0.94f + stage * 0.018f)));
             drawAnimatedBitmapMesh(c,cell,dst,seed,element,stage,flip,pose,intensity);
             paint.setColorFilter(null);
-            // Accessoires de stade : cornes/armure/ailes en encre-or, de plus en plus grands.
-            if (stage >= 2 && size >= 3.5f) {
-                paint.setShader(null); paint.setColor(0xFF0A0618);
-                for (int side=-1;side<=1;side+=2) {
-                    Path horn = new Path();
-                    horn.moveTo((cx+side*size*0.34f)*u(),(cy-size*0.58f)*u());
-                    horn.lineTo((cx+side*size*(0.62f+stage*0.035f))*u(),(cy-size*(0.92f+stage*0.045f))*u());
-                    horn.lineTo((cx+side*size*0.48f)*u(),(cy-size*0.48f)*u()); horn.close();
-                    c.drawPath(horn,paint);
-                    paint.setColor(0xFFFFD54F);
-                    c.drawCircle((cx+side*size*0.52f)*u(),(cy-size*0.72f)*u(),Math.max(1f,size*0.045f*u()),paint);
-                    paint.setColor(0xFF0A0618);
-                }
-            }
-            if (stage >= 6 && size >= 4f) {
-                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1.2f,size*0.05f*u()));
-                paint.setColor(0xCCFFD54F);
-                c.drawOval(new RectF((cx-size*0.95f)*u(),(cy-size*0.95f)*u(),(cx+size*0.95f)*u(),(cy+size*0.95f)*u()),paint);
-                paint.setStyle(Paint.Style.FILL);
-            }
+            // 28.0 : aucun accessoire géométrique ajouté autour du pet détouré.
         }
         private float[] hueSatMatrix(float hueDeg, float sat, float bright) {
             double a = Math.toRadians(hueDeg), cos = Math.cos(a), sin = Math.sin(a);
@@ -1731,30 +1718,7 @@ public class MainActivity extends Activity {
             float aspect = 0.82f + ((plan * 37 + seed) % 5) * 0.11f + st * 0.018f;
             drawArtCellAnim24(c, index, cx, cy, size * grow, flip, element, st, pose, intensity,
                     seed, plan, aspect);
-            // ADN visuel conservé à tous les stades : cristal + motif + œil de la lignée.
-            int dna = elementColor(Math.floorMod(seed, 10));
-            float dnaR = Math.max(0.35f, size * (0.055f + st * 0.008f));
-            paint.setShader(null); paint.setColor(dna);
-            Path crystal = new Path();
-            crystal.moveTo(cx*u(), (cy-size*0.72f)*u());
-            crystal.lineTo((cx+dnaR)*u(), (cy-size*0.72f+dnaR*1.5f)*u());
-            crystal.lineTo(cx*u(), (cy-size*0.72f+dnaR*3f)*u());
-            crystal.lineTo((cx-dnaR)*u(), (cy-size*0.72f+dnaR*1.5f)*u());
-            crystal.close(); c.drawPath(crystal, paint);
-            paint.setColor(0xFFFFFFFF); c.drawCircle(cx*u(), (cy-size*0.72f+dnaR*1.5f)*u(), dnaR*0.32f*u(), paint);
-            if (st >= 3 && size >= 4f) {
-                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1f,size*0.035f*u()));
-                paint.setColor((dna & 0x00FFFFFF) | 0xCC000000);
-                for (int i=0;i<Math.min(4,1+st/3);i++)
-                    c.drawOval(new RectF((cx-size*(0.72f+i*0.13f))*u(),(cy-size*(0.42f+i*0.08f))*u(),
-                            (cx+size*(0.72f+i*0.13f))*u(),(cy+size*(0.42f+i*0.08f))*u()),paint);
-                paint.setStyle(Paint.Style.FILL);
-            }
-            int rarity = Math.max(0, Math.min(4, species.optInt("rarity")));
-            if (size >= 5.5f) {
-                String stars = "★★★★★".substring(0, rarity+1);
-                textCenter(c, stars, cx, cy + size*0.98f, Math.min(3.2f,size*0.34f), 0xFFFFD54F, true);
-            }
+            // 28.0 : pet détouré propre, sans cristal, anneau ni étoiles collées autour.
         }
 
         private void blob(Canvas c, float x, float y, float rx, float ry, int color) {
@@ -2425,7 +2389,7 @@ public class MainActivity extends Activity {
         // Ciel painterly saturé par écran, artwork IA en parallaxe, montagnes cel-shading
         // à contours, nuages, étoiles/particules, eau ondulante. Aucun fond plat.
         private void drawAnimeBackdrop(Canvas c, float w, float h) {
-            // 24.0 fond dramatique noir/violet/cyan/or/rouge, lignes de vitesse et engrenages.
+            // 28.0 fond peint calme et lisible, sans lignes de vitesse ni engrenages.
             long now=System.currentTimeMillis(); float t=calmMode()?0f:(now%60000)/1000f;
             String artName=(screen==SCR_BATTLE||screen==SCR_ADVENTURE||screen==SCR_TOWERS)?"battle"
                     :(screen==SCR_KINGDOM||screen==SCR_WORLD3D||screen==SCR_EXPLORE||screen==SCR_ISLANDS
@@ -2442,25 +2406,6 @@ public class MainActivity extends Activity {
                 Paint ap=new Paint(Paint.FILTER_BITMAP_FLAG); c.drawBitmap(art,null,new RectF(dx,dy,dx+dw,dy+dh),ap);
             }
             paint.setShader(null); paint.setColor(0x5205030D); c.drawRect(0,0,w,h,paint);
-            // Lignes de vitesse diagonales + éclats anguleux
-            paint.setStyle(Paint.Style.STROKE);
-            for(int i=0;i<34;i++){
-                float px=((i*137.5f+t*(8+i%5)*3)%115-8)/100f*w;
-                float py=((i*61.7f)%100)/100f*h;
-                paint.setColor(i%4==0?0xAAFFD54F:i%4==1?0x8822D3EE:0x66FFFFFF);
-                paint.setStrokeWidth(Math.max(1f,(i%3+1)*0.10f*u()));
-                c.drawLine(px,py,px+w*0.055f,py-h*0.035f,paint);
-            }
-            paint.setStyle(Paint.Style.FILL);
-            // Engrenages et chaînes orbitaux discrets derrière l'UI
-            drawGear(c,8,10,4.2f,t*0.45f,0x66FFD54F);
-            drawGear(c,93,13,3.2f,-t*0.6f,0x5522D3EE);
-            drawGear(c,90,47,5.0f,t*0.35f,0x44FFD54F);
-            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1f,0.14f*u())); paint.setColor(0x77FFFFFF);
-            for(int i=0;i<18;i++){
-                double a=t*0.28+i*Math.PI/9;
-                c.drawCircle((50+(float)Math.cos(a)*43)*u(),(27+(float)Math.sin(a)*22)*u(),0.55f*u(),paint);
-            }
             paint.setStyle(Paint.Style.FILL); paint.setAlpha(255);
         }
 
@@ -2611,45 +2556,39 @@ public class MainActivity extends Activity {
             touch(x,y,w,h,()->openMode26(mode));
         }
         private void drawMainMenu(Canvas c) {
+            // 28.0 menu épuré façon Monster Legends / jeux japonais : fond lisible,
+            // un grand pet détouré sans effet autour, quelques accès essentiels.
             float left=-ox()/u(), right=left+getWidth()/u(), hU=viewH(), W=right-left;
-            drawAnimeBackdrop(c,getWidth(),getHeight());
-            drawRaidAsset25(c,"biomes",3,left,0,W,hU-8.5f);
-            paint.setColor(0x5505030D); c.drawRect(left*u(),0,right*u(),(hU-8.5f)*u(),paint);
+            drawArtCover(c,"kingdom",left,0,W,hU-8.5f);
+            paint.setColor(0x3805030D); c.drawRect(left*u(),0,right*u(),(hU-8.5f)*u(),paint);
             long week=System.currentTimeMillis()/(7L*24*3600*1000);
             int showcase=(int)Math.abs(week%3); int[] heroPets={4,8,12};
-            String[] titles={"★ SHOWCASE ★ Leafwyvern Ancestrale","☀ SOLEIL × LUNE ☾","⚔ ÉPÉE × BOUCLIER 🛡"};
-            float margin=2f, bannerX=left+margin, bannerY=10.5f, bannerW=W*0.31f, bannerH=hU-19f;
-            text(c,"LEAF OF LEGEND 27.0",bannerX,5.8f,5.4f,0xFFFFD54F,true);
-            text(c,"ROYAUME 3D ANIME JOYEUX • ARÈNE CARTES • CLAN",bannerX,9.2f,2.7f,0xFF67E8F9,true);
-            card(c,right-39,1.2f,37,8.2f,0xE60A0618);
-            textCenterFit(c,"👤 "+state.optString("profile","Royaume")+"  Niv."+state.optInt("player_level"),right-20.5f,4.4f,3.0f,Color.WHITE,true,35);
-            textCenterFit(c,"🪙"+compactNum(state.optLong("gold"))+"  💎"+compactNum(state.optLong("gems"))+"  🔮"+compactNum(state.optLong("orbs")),right-20.5f,7.8f,3.0f,0xFFFFD54F,true,35);
-            elementalBackdrop(c,bannerX,bannerY,bannerW,bannerH,showcase==0?2:showcase==1?6:8,77+showcase*31);
-            drawRaidAsset25(c,"pets_hd",heroPets[showcase],bannerX+1,bannerY+1,bannerW-2,bannerH-12);
-            drawArtCellAnim(c,heroPets[showcase],bannerX+bannerW/2,bannerY+bannerH/2-2,17f,false,showcase==0?2:showcase==1?6:8,9,4,1.35f);
-            card(c,bannerX+1,bannerY+bannerH-10.5f,bannerW-2,9.5f,0xE605030D);
-            textCenterFit(c,titles[showcase],bannerX+bannerW/2,bannerY+bannerH-6.7f,3.5f,0xFFFFD54F,true,bannerW-4);
-            textCenterFit(c,"Lég. 6% • Épique 12% • ×10 garanti",bannerX+bannerW/2,bannerY+bannerH-3.0f,2.5f,Color.WHITE,false,bannerW-4);
-            float gx=bannerX+bannerW+2.5f, gw=right-margin-gx, gy=bannerY;
-            String[][] modes={
-                {"🏡 VILLAGE SOCIAL","saisons • visites • likes","biomes","3"},
-                {"🏙️ VILLE VIVANTE","héros • NPC • quêtes","buildings","10"},
-                {"🃏 ARÈNE CARTES","voies • ponts • élixir","cards","1"},
-                {"👹 BOSS VAGUES","énorme • dégâts","effects","7"},
-                {"⭐ CAMPAGNE IDLE","héros • stages • coffre","cards","15"},
-                {"🌍 MONDE MMO","minimap • portail • monture","biomes","2"},
-                {"🏰 RAID ENNEMI","scout • cartes • butin","buildings","0"},
-                {"🏆 GUERRE CLAN","étoiles • scout • replay","effects","11"}};
-            float tw=(gw-4.5f)/4f, th=(bannerH-13.5f)/2f;
-            for(int i=0;i<modes.length;i++){
-                float x=gx+(i%4)*(tw+1.5f), y=gy+(i/4)*(th+1.5f);
-                drawModeTile26(c,x,y,tw,th,i,modes[i][0],modes[i][1],modes[i][2],Integer.parseInt(modes[i][3]),
-                        i==6?0xFF7F1D1D:i%2==0?0xFF312E81:0xFF581C87);
-            }
-            float by=gy+bannerH-10.5f;
-            button(c,gx,by,gw*0.31f,9.5f,"✦ INVOCATION ×1 • 12 💎",0xFFAD1457,()->command("summon15",extra("count",1),true));
-            button(c,gx+gw*0.33f,by,gw*0.31f,9.5f,"★ INVOCATION ×10 • 100 💎",0xFFEF6C00,()->command("summon15",extra("count",10),true));
-            button(c,gx+gw*0.66f,by,gw*0.34f,9.5f,"🎒 Inventaire • 💞 Élevage • 🛍️ Boutique",0xFF312E81,
+            String[] titles={"Leafwyvern Ancestrale","Duo Soleil × Lune","Duo Épée × Bouclier"};
+            text(c,"LEAF OF LEGEND",left+3,6.2f,5.6f,0xFFFFFFFF,true);
+            text(c,"28.0 • clarté anime",left+3,10.2f,2.8f,0xFFFFE58A,true);
+            card(c,right-42,1.4f,39,8.6f,0xD90A0618);
+            textCenterFit(c,"👤 "+state.optString("profile","Royaume")+"  Niv."+state.optInt("player_level"),right-22.5f,4.6f,3.0f,Color.WHITE,true,37);
+            textCenterFit(c,"🪙"+compactNum(state.optLong("gold"))+"   💎"+compactNum(state.optLong("gems"))+"   🔮"+compactNum(state.optLong("orbs")),right-22.5f,8.2f,3.0f,0xFFFFD54F,true,37);
+            // Grand pet de la semaine, détouré, rien autour.
+            float petCx=left+W*0.68f, petCy=(hU-8.5f)*0.52f;
+            drawArtCellAnim(c,heroPets[showcase],petCx,petCy,21f,false,showcase==0?2:showcase==1?6:8,9,4,0.8f);
+            textCenterFit(c,"★ "+titles[showcase]+" ★",petCx,hU-13.5f,3.8f,0xFFFFE58A,true,W*0.5f);
+            textCenter(c,"Événement de la semaine • ×10 garanti Épique ou mieux",petCx,hU-9.8f,2.7f,Color.WHITE,false);
+            // Quatre accès essentiels, grands et espacés.
+            float bx=left+3, bw=Math.min(38f,W*0.34f), by=15f, bh=11.5f, gap=3.2f;
+            button(c,bx,by,bw,bh,"🏰  MON ROYAUME",0xFF2E7D32,
+                    ()->goScreen(SCR_WORLD3D,"Mon royaume","Ton royaume en 3D, bâtiments et pets…","🏰"));
+            button(c,bx,by+(bh+gap),bw,bh,"👀  VISITER LES ROYAUMES",0xFF1565C0,
+                    ()->goScreen(SCR_KINGDOMS28,"Royaumes","Ton royaume et ceux des autres dresseurs…","👀"));
+            button(c,bx,by+2*(bh+gap),bw,bh,"⚔️  RAID ENNEMI",0xFFB91C1C,
+                    ()->{raidScope="world";goScreen(SCR_RAID25,"Raid ennemi","Choisis un royaume, déploie tes cartes…","⚔️");});
+            button(c,bx,by+3*(bh+gap),bw,bh,"✦  INVOCATION ×10 • 100 💎",0xFFAD1457,
+                    ()->command("summon15",extra("count",10),true));
+            // Petite rangée secondaire, discrète.
+            float sy=hU-17.5f;
+            button(c,right-58,sy,17,7,"🃏 Arène",0xCC312E81,()->openMode26(2));
+            button(c,right-39.5f,sy,17,7,"👹 Boss",0xCC6D28D9,()->openMode26(3));
+            button(c,right-21,sy,18,7,"🎒 Inventaire",0xCC17082E,
                     ()->goScreen(SCR_INVENTORY,"Inventaire","Pets, équipes et actions…","🎒"));
         }
 
@@ -3306,6 +3245,7 @@ public class MainActivity extends Activity {
             if (raidActive) {
                 suppressGLFrame = true;
                 if (raid3DView == null || safeStartup || !raid3DView.isReady()) drawRaidFallback25(c);
+                else drawRaidSprites28(c);
                 drawRaidBattleHUD25(c);
                 drawNav(c); drawCinematicOverlay(c);
                 flushGL(true);
@@ -3400,6 +3340,7 @@ public class MainActivity extends Activity {
                 case SCR_KINGDOM16: y = drawKingdom16(c, y); break;
                 case SCR_PET_DETAIL: y = drawPetDetail(c, y); break;
                 case SCR_RAID25: y = drawRaid25(c, y); break;
+                case SCR_KINGDOMS28: y = drawKingdoms28(c, y); break;
                 case SCR_MODE26: y = drawMode26(c, y); break;
                 default: y = drawMore(c, y); break;
             }
@@ -6529,18 +6470,11 @@ public class MainActivity extends Activity {
 
         private float drawMode26(Canvas c, float y) {
             String[] tabs={"🏡 Village","🏙️ Ville","⚔️ Arène","👹 Boss","⭐ Idle","🌍 MMO","🏰 Raid","🏆 Ligues"};
-            text(c,"✦ "+mode26Title()+" — mode 26.0 visible et jouable",3,y+5,5.0f,Color.WHITE,true); y+=8;
+            text(c,mode26Title(),3,y+5,5.0f,Color.WHITE,true); y+=8;
             for(int i=0;i<tabs.length;i++){final int m=i;
                 button(c,2+i*12.1f,y,11.4f,8,tabs[i],mode26==i?0xFFAD1457:0xFF17082E,()->openMode26(m));}
             y+=10;
-            int biome=mode26==0?3:mode26==1?1:mode26==5?2:0;
-            drawRaidAsset25(c,"biomes",biome,3,y,94,20);
-            drawRaidAsset25(c,"pets_hd",(mode26*4+3)%32,7,y+1,24,18);
-            drawRaidAsset25(c,"cards",(mode26*2+1)%16,70,y+1,24,18);
-            card(c,33,y+3,34,14,0xE605030D);
-            textCenterFit(c,mode26Title().toUpperCase(),50,y+9,4.2f,0xFFFFE58A,true,32);
-            textCenterFit(c,"Assets 25 affichés • actions ci-dessous",50,y+14,2.7f,0xFF67E8F9,false,32);
-            y+=23;
+            // 28.0 épuré : pas de bannière chargée, le mode commence tout de suite.
             if(mode26==0){
                 String[] villages={"Village Émeraude de Lina","Sanctuaire Soleil de Milo","Port Lune de Sana","Jardin Engrenages de Theo"};
                 String[] seasons={"Printemps des feuilles","Été céleste","Automne magma","Hiver abyssal"};
@@ -6586,7 +6520,7 @@ public class MainActivity extends Activity {
                 JSONObject k16=state.optJSONObject("kingdom16"); JSONObject boss=k16==null?null:k16.optJSONObject("boss");
                 int hp=boss==null?7411990:boss.optInt("hp",7411990), max=boss==null?7687999:Math.max(1,boss.optInt("max_hp",7687999));
                 text(c,"👹 BOSS EN VAGUES — Vague "+boss26Wave+"/20",3,y+5,5.0f,0xFFFFE58A,true); y+=8;
-                drawRaidAsset25(c,"pets_hd",19,28,y,44,27); drawRaidAsset25(c,"effects",7,39,y+3,22,18); y+=29;
+                drawRaidAsset25(c,"pets_hd",19,28,y,44,27); y+=29;
                 bar(c,3,y,94,7,Math.max(0.03f,(float)hp/max),0xFFDC2626);
                 textCenterFit(c,compactNum(hp)+" / "+compactNum(max)+" PV • x"+(20-boss26Wave+1),50,y+5.2f,3.4f,Color.WHITE,true,90); y+=10;
                 String[] rank={"1. Toi — 673,7K dégâts","2. Lina — 398,4K","3. Milo — 135,1K"};
@@ -6662,15 +6596,145 @@ public class MainActivity extends Activity {
                 textCenter(c, "🐉", x + w / 2, y + h / 2 + 2, 6, 0xFFFFD54F, true);
                 return;
             }
-            float scale = Math.max(w / bmp.getWidth(), h / bmp.getHeight());
+            boolean cutout = !"biomes".equals(group) && !"effects".equals(group);
+            float scale = cutout ? Math.min(w / bmp.getWidth(), h / bmp.getHeight())
+                    : Math.max(w / bmp.getWidth(), h / bmp.getHeight());
             float dw = bmp.getWidth() * scale, dh = bmp.getHeight() * scale;
             c.save(); c.clipRect(x * u(), y * u(), (x + w) * u(), (y + h) * u());
             c.drawBitmap(bmp, null, new RectF((x + (w - dw) / 2) * u(), (y + (h - dh) / 2) * u(),
                     (x + (w + dw) / 2) * u(), (y + (h + dh) / 2) * u()), paint);
             c.restore();
-            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1.2f, 0.22f * u()));
-            paint.setColor(0xFFFFD54F); c.drawRect(x * u(), y * u(), (x + w) * u(), (y + h) * u(), paint);
-            paint.setStyle(Paint.Style.FILL);
+            // 28.0 : aucun cadre doré autour des pets/bâtiments détourés (background eraser).
+        }
+
+
+        // ===== 28.0 Mon royaume + Visiter les royaumes des autres (scout) =====
+        private float drawKingdoms28(Canvas c, float y) {
+            JSONObject raid = state.optJSONObject("raid25"); if (raid == null) raid = new JSONObject();
+            text(c, "🏰 Mon royaume", 3, y + 5, 5.2f, Color.WHITE, true); y += 8;
+            card(c, 3, y, 94, 24, 0xCC17082E);
+            drawRaidAsset25(c, "buildings", 0, 5, y + 1, 24, 22);
+            drawRaidAsset25(c, "pets_hd", 4, 31, y + 2, 20, 20);
+            text(c, state.optString("profile", "Royaume") + " • Niv." + state.optInt("player_level"),
+                    54, y + 8, 4.2f, 0xFFFFE58A, true);
+            text(c, "🪙 " + compactNum(state.optLong("gold")) + "   💎 " + compactNum(state.optLong("gems"))
+                    + "   🏆 " + raid.optString("league", "Bronze Leaf"), 54, y + 14, 3.5f, Color.WHITE, false);
+            button(c, 54, y + 16, 40, 7, "Entrer dans mon royaume 3D", 0xFF2E7D32,
+                    () -> goScreen(SCR_WORLD3D, "Mon royaume", "Ton royaume en 3D…", "🏰"));
+            y += 28;
+            text(c, "👀 Royaumes des autres dresseurs — visite et scout", 3, y + 5, 5.0f, Color.WHITE, true); y += 8;
+            text(c, "Chaque base est différente : disposition, murs, tours, ressources, héros et pets gardiens.",
+                    3, y + 4, 3.3f, 0xFFD8B4FE, false); y += 8;
+            JSONArray targets = raid.optJSONArray("targets");
+            if (targets == null || targets.length() == 0) {
+                text(c, "Aucun royaume à visiter pour l'instant.", 3, y + 5, 3.6f, Color.WHITE, false);
+                return y + 10;
+            }
+            if (visit28Target == null) visit28Target = targets.optJSONObject(0);
+            for (int i = 0; i < Math.min(8, targets.length()); i++) {
+                JSONObject t = targets.optJSONObject(i); if (t == null) continue;
+                float x = 3 + (i % 2) * 48;
+                if (i % 2 == 0 && i > 0) y += 30;
+                boolean sel = visit28Target != null && t.optString("name").equals(visit28Target.optString("name"));
+                card(c, x, y, 46, 28, sel ? 0xE61E3A5F : 0xCC17082E);
+                drawRaidAsset25(c, "buildings", Math.floorMod(t.optInt("layout", i) * 3 + i, 12), x + 1, y + 1, 16, 17);
+                drawRaidAsset25(c, "pets_hd", Math.floorMod(t.optInt("seed", i) + i * 5, 32), x + 15, y + 6, 13, 13);
+                text(c, trunc(t.optString("name"), 24), x + 29, y + 6, 3.6f, Color.WHITE, true);
+                text(c, "Niv." + t.optInt("level") + " • " + trunc(t.optString("guild"), 18), x + 29, y + 11, 3.0f, 0xFFD8B4FE, false);
+                text(c, trunc(t.optString("layout_name", "Base"), 24), x + 29, y + 15.5f, 3.0f, 0xFF67E8F9, false);
+                text(c, "🧱" + t.optInt("walls") + " 🗼" + t.optInt("towers") + " 👑" + t.optInt("heroes")
+                        + " 🐉" + t.optInt("pets") + " • Butin " + t.optInt("loot_gold") + " or",
+                        x + 2, y + 23.5f, 3.1f, 0xFFFFE58A, false);
+                final JSONObject target = t;
+                button(c, x + 29, y + 18, 15, 7.5f, "👀 Visiter", 0xFF1565C0,
+                        () -> { visit28Target = target; invalidate(); });
+                touch(x, y, 28, 28, () -> { visit28Target = target; invalidate(); });
+            }
+            y += 33;
+            // Aperçu scout de la base visitée : bâtiments détourés posés au sol.
+            JSONObject t = visit28Target;
+            text(c, "🔭 Scout : " + t.optString("name") + " — " + t.optString("layout_name", "base ennemie"),
+                    3, y + 5, 4.6f, 0xFFFFE58A, true); y += 8;
+            drawRaidAsset25(c, "biomes", t.optInt("biome"), 3, y, 94, 34);
+            paint.setColor(0x3305030D); c.drawRect(3 * u(), y * u(), 97 * u(), (y + 34) * u(), paint);
+            int layout = Math.floorMod(t.optInt("layout", 0), 4);
+            float[][] spots = {{42,2},{18,6},{66,6},{30,13},{54,13},{8,16},{76,16},{42,19}};
+            for (int i = 0; i < spots.length; i++) {
+                float sx = spots[i][0] + (layout == 1 ? (i % 2 == 0 ? -4 : 4) : layout == 2 ? (i - 4) * 1.2f : 0);
+                drawRaidAsset25(c, "buildings", i == 0 ? 0 : Math.floorMod(i * 2 + layout, 12),
+                        3 + sx, y + spots[i][1], i == 0 ? 17 : 13, i == 0 ? 16 : 12);
+            }
+            for (int i = 0; i < 3; i++)
+                drawRaidAsset25(c, "pets_hd", Math.floorMod(t.optInt("seed", 0) + i * 7, 32),
+                        16 + i * 26, y + 23, 12, 11);
+            y += 37;
+            text(c, "Défense " + t.optInt("defense_power") + " • Murs " + t.optInt("walls")
+                    + " • Tours " + t.optInt("towers") + " • Héros " + t.optInt("heroes")
+                    + " • Pets " + t.optInt("pets") + " • Butin " + t.optInt("loot_gold") + " or, "
+                    + t.optInt("loot_gems") + " gemmes, " + t.optInt("loot_fragments") + " fragments",
+                    3, y + 4, 3.3f, Color.WHITE, false); y += 8;
+            final JSONObject target = t;
+            button(c, 3, y, 45, 10, "⚔️ Attaquer ce royaume", 0xFFB91C1C,
+                    () -> startRaid25(target, target.optBoolean("revenge") ? "revenge" : "world"));
+            button(c, 51, y, 46, 10, "🏰 Retour à mon royaume", 0xFF2E7D32,
+                    () -> goScreen(SCR_WORLD3D, "Mon royaume", "Ton royaume en 3D…", "🏰"));
+            return y + 14;
+        }
+
+        // ===== 28.0 raid lisible : bâtiments et pets détourés posés dans la base =====
+        private int raidBuildingArt28(int kind, String name) {
+            if (kind == 0) return 0; if (kind == 7) return 1;
+            if (kind == 1) return name != null && name.contains("Magma") ? 3 : 2;
+            if (kind == 2) return name != null && name.contains("Mine") ? 6 : 5;
+            if (kind == 3) return 9; if (kind == 4) return 7;
+            if (kind == 5) return 10; if (kind == 6) return 8; return 6;
+        }
+        private void drawRaidSprites28(Canvas c) {
+            if (raidBattle == null || raid3DView == null) return;
+            java.util.List<Object[]> items = new java.util.ArrayList<>();
+            for (Raid25.Building b : raidBattle.buildings) items.add(new Object[]{b.z, b});
+            for (Raid25.Unit u : raidBattle.units) if (u.alive) items.add(new Object[]{u.z, u});
+            items.sort((a, b) -> Float.compare((Float) a[0], (Float) b[0]));
+            for (Object[] it : items) {
+                if (it[1] instanceof Raid25.Building) {
+                    Raid25.Building b = (Raid25.Building) it[1];
+                    float[] p = raid3DView.project(b.x, 0, b.z);
+                    float sx = p[0] / u() - ox() / u(), sy = p[1] / u();
+                    float size = Math.max(5f, Math.min(20f, b.radius * 6.2f * (1.12f - p[2] * 0.30f)));
+                    if (b.kind == 7) size *= 0.62f;
+                    if (b.alive) {
+                        drawRaidAsset25(c, "buildings", raidBuildingArt28(b.kind, b.name),
+                                sx - size / 2, sy - size * 0.92f, size, size);
+                        bar(c, sx - size * 0.32f, sy - size * 0.98f, size * 0.64f, 1.1f,
+                                Math.max(0f, b.hp / Math.max(1f, b.maxHp)), 0xFF22C55E);
+                        if (b.kind != 7 && size >= 9f)
+                            textCenterFit(c, b.name, sx, sy + 2.6f, 2.3f, Color.WHITE, true, size + 6);
+                    } else {
+                        paint.setColor(0xAA1A1026);
+                        c.drawOval(new RectF((sx - size * 0.4f) * u(), (sy - size * 0.12f) * u(),
+                                (sx + size * 0.4f) * u(), (sy + size * 0.12f) * u()), paint);
+                        textCenter(c, "💥", sx, sy, 3.2f, Color.WHITE, true);
+                    }
+                } else {
+                    Raid25.Unit u = (Raid25.Unit) it[1];
+                    float[] p = raid3DView.project(u.x, u.flying ? 2.2f : 0, u.z);
+                    float sx = p[0] / u() - ox() / u(), sy = p[1] / u();
+                    float size = (u.hero ? 13f : 9.5f) * (1.12f - p[2] * 0.28f);
+                    int pet = Math.floorMod(u.cardArt * 2 + u.element, 32);
+                    // Pet détouré (background eraser), animation du corps seulement.
+                    drawArtCellAnim(c, pet, sx, sy - size * 0.42f, size * 0.52f, !u.friendly,
+                            u.element, u.hero ? 7 : 4, 3, 0.9f);
+                    bar(c, sx - size * 0.30f, sy - size * 0.98f, size * 0.60f, 1.0f,
+                            Math.max(0f, u.hp / Math.max(1f, u.maxHp)),
+                            u.friendly ? 0xFF22D3EE : 0xFFEF4444);
+                }
+            }
+            // Projectiles et impacts seulement (aucun effet permanent).
+            for (Raid25.Projectile pr : raidBattle.projectiles) {
+                float[] p = raid3DView.project(pr.x, pr.y, pr.z);
+                paint.setColor(pr.color);
+                c.drawCircle(p[0] - ox(), p[1], Math.max(2f, 0.32f * u()), paint);
+            }
         }
 
         private float drawRaid25(Canvas c, float y) {
@@ -6815,18 +6879,29 @@ public class MainActivity extends Activity {
             float w = getWidth() / u(), h = getHeight() / u();
             drawRaidAsset25(c, "biomes", raidBattle.biome, 0, 0, w, h);
             paint.setColor(0x55060A24); c.drawRect(0, 0, getWidth(), getHeight(), paint);
-            for (Raid25.Building b : raidBattle.buildings) {
-                float sx = 50 + (b.x - b.z) * 1.55f, sy = 38 + (b.x + b.z) * 0.78f;
-                card(c, sx - 3, sy - 5, 6, 7, b.alive ? 0xFF2A1450 : 0xFF1A1026);
-                textCenter(c, b.kind == 0 ? "🏰" : b.kind == 1 ? "🗼" : b.kind == 7 ? "🧱" : "🏠",
-                        sx, sy, 4, Color.WHITE, true);
+            java.util.List<Object[]> items = new java.util.ArrayList<>();
+            for (Raid25.Building b : raidBattle.buildings) items.add(new Object[]{b.z, b});
+            for (Raid25.Unit unit : raidBattle.units) if (unit.alive) items.add(new Object[]{unit.z, unit});
+            items.sort((a, b) -> Float.compare((Float) a[0], (Float) b[0]));
+            for (Object[] it : items) {
+                if (it[1] instanceof Raid25.Building) {
+                    Raid25.Building b = (Raid25.Building) it[1];
+                    float sx = 50 + (b.x - b.z) * 1.55f, sy = 38 + (b.x + b.z) * 0.78f;
+                    float size = b.kind == 7 ? 6f : b.kind == 0 ? 15f : 10.5f;
+                    if (b.alive) {
+                        drawRaidAsset25(c, "buildings", raidBuildingArt28(b.kind, b.name),
+                                sx - size / 2, sy - size * 0.92f, size, size);
+                        bar(c, sx - size * 0.32f, sy - size * 0.98f, size * 0.64f, 1.1f,
+                                Math.max(0f, b.hp / Math.max(1f, b.maxHp)), 0xFF22C55E);
+                    } else textCenter(c, "💥", sx, sy, 3.4f, Color.WHITE, true);
+                } else {
+                    Raid25.Unit unit = (Raid25.Unit) it[1];
+                    float sx = 50 + (unit.x - unit.z) * 1.55f, sy = 38 + (unit.x + unit.z) * 0.78f;
+                    drawArtCellAnim(c, Math.floorMod(unit.cardArt * 2 + unit.element, 32),
+                            sx, sy - 4f, unit.hero ? 6.5f : 5f, !unit.friendly, unit.element, 4, 3, 0.9f);
+                }
             }
-            for (Raid25.Unit unit : raidBattle.units) if (unit.alive) {
-                float sx = 50 + (unit.x - unit.z) * 1.55f, sy = 38 + (unit.x + unit.z) * 0.78f;
-                textCenter(c, unit.hero ? "👑🐉" : "🐉", sx, sy, 4.5f,
-                        unit.friendly ? 0xFF67E8F9 : 0xFFFFAB91, true);
-            }
-            textCenter(c, "Mode sûr Canvas — raid jouable, 3D OpenGL indisponible", 50, 13, 3.4f, 0xFFFFE58A, true);
+            textCenter(c, "Mode sûr — même raid, bâtiments et pets détourés", 50, 13, 3.4f, 0xFFFFE58A, true);
         }
 
         private void drawRaidBattleHUD25(Canvas c) {
@@ -6916,14 +6991,14 @@ public class MainActivity extends Activity {
                 // fallthrough to menu when no battle object
             }
             if (battle == null) {
-                text(c, "⚔️ COMBAT 27.0 — arène cartes, raid, clan, tout est visible", 3, y + 5, 5.2f, Color.WHITE, true);
+                text(c, "⚔️ Combat", 3, y + 5, 5.2f, Color.WHITE, true);
                 y += 8;
                 drawRaidAsset25(c,"biomes",0,3,y,94,17);
                 drawRaidAsset25(c,"buildings",0,5,y+1,20,15);
                 drawRaidAsset25(c,"cards",4,76,y+1,19,15);
                 card(c,27,y+2,46,13,0xE605030D);
                 textCenterFit(c,"🏰 RAID ROYAUME ENNEMI",50,y+7,4.6f,0xFFFFE58A,true,44);
-                textCenterFit(c,"Scout • déploie tes cartes en 3D • butin • étoiles • replay",50,y+12,2.9f,Color.WHITE,false,44);
+                textCenterFit(c,"Déploie tes cartes • les pets attaquent les bâtiments • butin",50,y+12,2.9f,Color.WHITE,false,44);
                 touch(3,y,94,17,()->openMode26(6));
                 y += 19;
                 String[][] hub26={{"🃏 ARÈNE CARTES","2"},{"👹 BOSS VAGUES","3"},{"⭐ CAMPAGNE IDLE","4"},{"🏆 GUERRE CLAN","7"}};

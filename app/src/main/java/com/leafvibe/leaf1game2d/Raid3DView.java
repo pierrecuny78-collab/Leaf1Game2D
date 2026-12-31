@@ -138,29 +138,23 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
 
     private void buildScene(float t) {
         int biome = battle.biome;
-        int groundA = new int[]{0xFF24104A,0xFF3A1208,0xFF07304A,0xFF1B2450}[biome];
-        int groundB = new int[]{0xFF32145F,0xFF571B0A,0xFF0A4560,0xFF27336B}[biome];
-        // Terrain damier sombre + zone de déploiement cyan.
-        for (int x = -11; x < 11; x++) for (int z = -9; z < 9; z++)
-            mesh.quad(x * 2f, 0, z * 2f, x * 2f + 2, 0, z * 2f, x * 2f + 2, 0, z * 2f + 2, x * 2f, 0, z * 2f + 2,
-                    ((x + z) & 1) == 0 ? groundA : groundB);
+        int groundA = new int[]{0xFF2E5E3A,0xFF6B3A1E,0xFF14586B,0xFF3A4A7A}[biome];
+        int groundB = new int[]{0xFF35704A,0xFF7A4526,0xFF1A6B82,0xFF46598F}[biome];
+        // 28.0 sol de base lisible (grandes zones, pas de damier), zone cyan de déploiement.
+        for (int x = -11; x < 11; x += 2) for (int z = -9; z < 9; z += 2)
+            mesh.quad(x * 2f, 0, z * 2f, x * 2f + 4, 0, z * 2f, x * 2f + 4, 0, z * 2f + 4, x * 2f, 0, z * 2f + 4,
+                    ((x + z) & 2) == 0 ? groundA : groundB);
         mesh.quad(-21, 0.04f, 8.2f, 21, 0.04f, 8.2f, 21, 0.04f, 16, -21, 0.04f, 16, 0x5522D3EE);
         for (int i = -10; i <= 10; i++) mesh.box(i * 2f, 0.10f, 8.2f, 0.16f, 0.12f, 0.35f, 0xFF22D3EE);
-        // Portails / cristaux de fond.
-        for (int i = 0; i < 9; i++) {
-            float x = -20 + i * 5f, h = 4 + (i % 3) * 1.7f;
-            mesh.crystal(x, h / 2, -19.5f, 0.8f, h, i % 2 == 0 ? 0xFF7C3AED : 0xFF22D3EE, t + i);
-            mesh.crystal(x + 2.2f, 1.4f, 17.5f, 0.55f, 2.8f, 0xFFFFD54F, -t + i);
-        }
-        for (Raid25.Building b : battle.buildings) drawBuilding(b, t);
-        for (Raid25.Unit u : battle.units) if (u.alive) drawUnit(u, t);
+        // 28.0 : bâtiments et pets sont des sprites détourés dessinés par
+        // MainActivity.drawRaidSprites28, projetés au sol. Ici, plus aucune
+        // forme géométrique pour eux : seulement sol, déploiement, impacts.
         for (Raid25.Projectile p : battle.projectiles)
             mesh.crystal(p.x, p.y, p.z, 0.28f, 0.85f, p.color, t * 8f);
         for (Raid25.Effect e : battle.effects) {
             float a = Math.max(0f, Math.min(1f, e.ttl / Math.max(0.01f, e.maxTtl)));
             int col = (e.color & 0x00FFFFFF) | ((int)(a * 150) << 24);
             mesh.ring(e.x, 0.18f, e.z, e.radius * (1.25f - a * 0.25f), col, t);
-            mesh.crystal(e.x, 1.6f + (1 - a) * 1.5f, e.z, e.radius * 0.28f, e.radius * 0.9f, col, t * 3f);
         }
     }
 
