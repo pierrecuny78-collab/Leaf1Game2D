@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+import pathlib,sys
+root=pathlib.Path(__file__).resolve().parent.parent
+def read(p): return (root/p).read_text(encoding='utf-8',errors='ignore')
+checks=[]
+def chk(name,cond): checks.append((name,bool(cond)))
+main=read('app/src/main/java/com/leafvibe/leaf1game2d/MainActivity.java')
+fil=read('app/src/main/java/com/leafvibe/leaf1game2d/FilamentWorldView.java')
+geo=read('app/src/main/java/com/leafvibe/leaf1game2d/World3DGeometry.java')
+gradle=read('app/build.gradle'); script=read('tools/build_apk_manual.sh')
+chk('versionCode 170', 'versionCode 170' in gradle and '--version-code 170' in script)
+chk('versionName 17.0.0', "versionName '17.0.0'" in gradle and '17.0.0' in main)
+chk('Filament 1.71.2 dependency', 'filament-android:1.71.2' in gradle)
+chk('pas de filamat embarqué', 'filamat-android' not in gradle)
+chk('matériaux PBR précompilés', (root/'app/src/main/assets/materials/leaf_pbr.filamat.b64').exists() and (root/'app/src/main/assets/materials/leaf_pbr_transparent.filamat.b64').exists())
+chk('Filament Engine OPENGL', 'Engine.Backend.OPENGL' in fil)
+chk('soleil ombres', 'castShadows(true)' in fil and 'LightManager.Type.SUN' in fil)
+chk('IBL + skybox', 'IndirectLight' in fil and 'Skybox' in fil)
+chk('bloom fog AO FXAA', all(x in fil for x in ['BloomOptions','FogOptions','AmbientOcclusionOptions','AntiAliasing.FXAA']))
+chk('base statique une fois', 'uploadBase' in fil and 'filter == 1' in fil)
+chk('animé borné 20Hz', 'now - lastAnimUpload > 50' in fil)
+chk('repli OpenGL automatique', 'filamentFailed' in main and 'new World3DView(this)' in main)
+chk('démarrage Canvas avant GL', 'Canvas d\'abord' in main and '650' in main)
+chk('wyverne membrane', 'Membrane segmentée' in geo)
+chk('carapacéon pince/dard', 'Pince massive' in geo and 'dard lumineux' in geo)
+chk('quadrupède crocs', 'quadrupède à crocs' in geo)
+chk('schéma sauvegarde 17 conservé', 'ng.schema=17' in read('engine/src/dragons.cpp'))
+chk('package inchangé', "applicationId 'com.leafvibe.leaf1game2d'" in gradle)
+fails=[n for n,ok in checks if not ok]
+for n,ok in checks: print(('OK  ' if ok else 'FAIL')+' '+n)
+print(f"verify_layout_17: {len(checks)-len(fails)}/{len(checks)}")
+sys.exit(1 if fails else 0)

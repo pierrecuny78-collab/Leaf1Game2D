@@ -26,7 +26,7 @@ import javax.microedition.khronos.opengles.GL10;
  * adaptatif FPS en qualité Auto, buffers/matrices réutilisés (zéro alloc/frame),
  * rendu en pause hors écran. Repli Royaume 2.5D si le contexte GL échoue.
  */
-public final class World3DView extends GLSurfaceView {
+public final class World3DView extends GLSurfaceView implements World3DRenderer {
     private static final String TAG = "World3DView";
     public static final String VERTEX_SHADER =
             "attribute vec3 aPos;\nattribute vec3 aNormal;\nattribute vec4 aColor;\nattribute float aPart;\n"

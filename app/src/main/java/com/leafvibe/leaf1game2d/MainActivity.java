@@ -157,7 +157,8 @@ public class MainActivity extends Activity {
     private int profileSlot = 1;
     private GameView view;
     private LeafGLView glView;
-    private World3DView world3DView;
+    private World3DRenderer world3DView;
+    private boolean filamentFailed = false;
     private int world3dIsland = -999;
     private boolean world3dMoveMode = false;
     private long world3dLastSync = 0;
@@ -247,12 +248,40 @@ public class MainActivity extends Activity {
             }
         } catch (Throwable t) { journal(t); glView = null; safeStartup = true; }
         try {
-            if (world3DView == null) {
-                world3DView = new World3DView(this);
+            if (world3DView == null && !filamentFailed) {
+                // 17.0 : Filament PBR d'abord, repli OpenGL 16.0 automatique.
+                FilamentWorldView filament = new FilamentWorldView(this);
+                filament.setFailureListener(t -> {
+                    journal(t);
+                    filamentFailed = true;
+                    handler.post(() -> {
+                        try {
+                            if (world3DView == filament) {
+                                rootLayout.removeView(filament);
+                                World3DView fallback = new World3DView(this);
+                                fallback.setVisibility(View.GONE);
+                                rootLayout.addView(fallback, 0, new FrameLayout.LayoutParams(-1, -1));
+                                world3DView = fallback;
+                                world3dLastSync = 0;
+                                syncWorld3D(true);
+                            }
+                        } catch (Throwable t2) { journal(t2); world3DView = null; safeStartup = true; }
+                        if (view != null) view.invalidate();
+                    });
+                });
+                world3DView = filament;
                 world3DView.setVisibility(View.GONE);
-                rootLayout.addView(world3DView, 0, new FrameLayout.LayoutParams(-1, -1));
+                rootLayout.addView(filament, 0, new FrameLayout.LayoutParams(-1, -1));
             }
-        } catch (Throwable t) { journal(t); world3DView = null; safeStartup = true; }
+        } catch (Throwable t) {
+            journal(t); filamentFailed = true;
+            try {
+                World3DView fallback = new World3DView(this);
+                fallback.setVisibility(View.GONE);
+                rootLayout.addView(fallback, 0, new FrameLayout.LayoutParams(-1, -1));
+                world3DView = fallback;
+            } catch (Throwable t2) { journal(t2); world3DView = null; safeStartup = true; }
+        }
     }
     private void journal(Throwable error) {
         try {
@@ -2514,7 +2543,7 @@ public class MainActivity extends Activity {
             touch(right - 24, 43, 21, 13, () -> goScreen(SCR_BREED, "Nurserie", "Œufs, généalogie et reproduction…", "🥚"));
             // Titre + profil/ressources
             textCenter(c, "🏰 Leaf of Legend", 50, 10.5f, 7.5f, Color.WHITE, true);
-            textCenter(c, "16.0 • Lobby, Royaume manipulable 3D, Œufs (Index), Combat",
+            textCenter(c, "17.0 • Filament PBR, Lobby, Royaume manipulable 3D, Œufs (Index), Combat",
                     50, 16, 3.4f, 0xFFFFE58A, true);
             card(c, left + 3, 19, 34, 12, 0xE6123B2A);
             text(c, "👤 " + state.optString("profile", "Royaume") + "  Niv." + state.optInt("player_level"),
@@ -4255,7 +4284,7 @@ public class MainActivity extends Activity {
                 drawDragonEx(c, 20+i*20, 24+bob+(i%2)*5, 11, sp, d==null?2:d.optInt("stage"), i%2==1, d);
             }
             textCenter(c, "🏰 Leaf of Legend", 50, 12, 7, Color.WHITE, true);
-            textCenter(c, "16.0 • Lobby, Royaume manipulable 3D, Œufs (Index), Combat", 50, 18, 3.8f, 0xFFFFE58A, true);
+            textCenter(c, "17.0 • Filament PBR, Lobby, Royaume manipulable 3D, Œufs (Index), Combat", 50, 18, 3.8f, 0xFFFFE58A, true);
             float p = Math.min(1f, (System.currentTimeMillis()-loadingStart)/(loadingMode() == 2 ? 250f : loadingMode() == 0 ? 900f : 1800f));
             bar(c, 24, hUnits-10, 52, 3.2f, p, 0xFFFFD166);
             String[] tips={"Astuce : touche les bulles d'or sur les habitats.",
@@ -6342,7 +6371,7 @@ public class MainActivity extends Activity {
             text(c, "🗺️ Aventure méthodique — grille de chapitres", 3, y + 5, 5.2f, Color.WHITE, true);
             y += 9;
             if (adv == null) { text(c, "Aventure en chargement…", 3, y + 6, 4, Color.WHITE, false); return y + 12; }
-            text(c, "⭐ " + adv.optInt("total_stars") + " étoiles 16.0 • chapitre " + adv.optInt("chapter")
+            text(c, "⭐ " + adv.optInt("total_stars") + " étoiles 17.0 • chapitre " + adv.optInt("chapter")
                     + " • nœud " + adv.optInt("node") + "/12 • quasi infini, sans long balayage",
                     3, y + 5, 3.9f, 0xFFFFE58A, true);
             y += 9;
@@ -8709,7 +8738,7 @@ public class MainActivity extends Activity {
                 }
             }
             y += 4;
-            textCenter(c, "Leaf of Legend 16.0.0 — Lobby, Royaume manipulable 3D, Œufs (Index), Combat, aucun achat réel, aucune pub.",
+            textCenter(c, "Leaf of Legend 17.0.0 — Filament PBR sans Godot, Lobby, Royaume manipulable 3D, Œufs (Index), Combat, aucun achat réel, aucune pub.",
                     50, y + 4, 3.4f, 0xFF81C784, false);
             return y + 9;
         }

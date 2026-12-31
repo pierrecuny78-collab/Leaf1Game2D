@@ -1,0 +1,25 @@
+material {
+    name : LeafPBRTransparent,
+    shadingModel : lit,
+    blending : transparent,
+    culling : none,
+    requires : [ color ],
+    parameters : [
+        { type : float, name : roughness },
+        { type : float, name : metallic },
+        { type : float, name : emissiveBoost }
+    ]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec4 c = getColor();
+        material.baseColor = c;
+        material.roughness = materialParams.roughness;
+        material.metallic = materialParams.metallic;
+        material.reflectance = 0.55;
+        material.clearCoat = 0.28;
+        material.clearCoatRoughness = 0.35;
+        material.emissive = vec4(c.rgb * materialParams.emissiveBoost, 1.0);
+    }
+}

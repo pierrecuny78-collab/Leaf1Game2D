@@ -12,12 +12,12 @@ import java.util.List;
 import javax.imageio.ImageIO;
 
 /**
- * Aperçu 3D Leaf of Legend 15.1 : rastérise hors ligne la VRAIE géométrie
+ * Aperçu géométrie Leaf of Legend 17.0 (rendu téléphone : Filament PBR) : rastérise hors ligne la VRAIE géométrie
  * World3DGeometry (terrain, bâtiments par palier, pets volumiques).
  */
 public final class World3DPreview {
     private static double[] project(float x, float y, float z, int w, int h) {
-        double yaw = 0.65, pitch = 0.78, dist = 104;
+        double yaw = 0.65, pitch = 0.66, dist = 64;
         double eyeX = Math.sin(yaw) * Math.cos(pitch) * dist;
         double eyeY = 2 + Math.sin(pitch) * dist;
         double eyeZ = Math.cos(yaw) * Math.cos(pitch) * dist;
@@ -55,12 +55,16 @@ public final class World3DPreview {
         entities.add(new World3DGeometry.Entity(204, "decor", "fontaine", "Fontaine", 0, 4, 1, 1, 0));
         entities.add(new World3DGeometry.Entity(205, "decor", "portail_decor", "Portail", 20, 10, 1, 4, 0));
         List<World3DGeometry.Pet> pets = new ArrayList<>();
+        int[] plans17 = {1, 2, 4, 0, 11, 3, 7, 14, 8, 5}; // wyverne, crocs, carapacéon...
         for (int i = 0; i < 10; i++) {
             World3DGeometry.Pet pet = new World3DGeometry.Pet(1000 + i * 137, i % 10,
-                    i % 5, i % 16, -16 + i * 3.6f, 9 - (i % 3) * 2.5f);
+                    4, plans17[i], -16 + i * 3.6f, 13 - (i % 3) * 2.5f);
             pet.shiny = i == 4; pet.bubble = false; pet.variant = i % 5; pet.bubbleSize = 0f;
             pets.add(pet);
         }
+        for (int i = 0; i < 6; i++)
+            entities.add(new World3DGeometry.Entity(300 + i, "pet16", "pet",
+                    "Pet", -15 + i * 6, 17, 5, i % 10, plans17[i]));
         for (int i = 0; i < 10; i++) {
             double a = 2.35 + i * 0.30;
             entities.add(new World3DGeometry.Entity(96000 + i, "building",
@@ -118,10 +122,10 @@ public final class World3DPreview {
         g.fillRoundRect(24, 20, 1050, 92, 18, 18);
         g.setColor(Color.WHITE);
         g.setFont(new Font("SansSerif", Font.BOLD, 34));
-        g.drawString("Leaf of Legend 16.0 — royaume manipulable 3D", 44, 62);
+        g.drawString("Leaf of Legend 17.0 — Filament PBR sans Godot", 44, 62);
         g.setFont(new Font("SansSerif", Font.PLAIN, 20));
         g.setColor(new Color(255, 229, 138));
-        g.drawString("Marche animée • habitats habités • boss de guilde • magasin • placement", 44, 92);
+        g.drawString("Wyvernes • quadrupèdes à crocs • carapacéons • soleil/ombres • repli OpenGL", 44, 92);
         g.setFont(new Font("SansSerif", Font.BOLD, 19));
         for (int i = 0; i < 5; i++) {
             double[] pr = project(-20 + i * 10, 8.5f, -10, W, H);

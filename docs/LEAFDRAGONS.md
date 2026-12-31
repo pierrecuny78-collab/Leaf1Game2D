@@ -1,4 +1,22 @@
-# Leaf of Legend 16.0.0 (anciennement LeafDragons) — navigation restructurée, monde ouvert 3D (C++ natif, sans Godot)
+# Leaf of Legend 17.0.0 — Filament PBR sans Godot (C++ natif, repli OpenGL)
+
+## Nouveautés 17.0.0 (versionCode 170, sauvegarde schéma 17 inchangée)
+- **Filament 1.71.2 de Google** (Apache-2.0, Maven Central) intégré dans
+  l'APK actuelle, sans Godot : matériaux PBR précompilés (matc, pas de
+  filamat embarqué), soleil avec ombres, lumière indirecte, ciel, bloom,
+  brouillard, occlusion ambiante, FXAA, clear coat et émissif des cristaux.
+- Même contrat caméra/avatar/picking que la 16.0 ; gameplay et sauvegarde
+  schéma 17 inchangés, installation par-dessus sans désinstaller.
+- Fluidité : base statique envoyée une fois, parties animées + dynamique
+  déformées CPU à 20 Hz bornés, aucun rebuild du monde au geste/zoom.
+- **Repli automatique** : si Filament échoue sur l'appareil, retour au rendu
+  OpenGL ES 16.0 ; démarrage Canvas d'abord et mode sûr 15.1 conservés.
+- Silhouettes monsties originales renforcées : wyvernes à membrane segmentée,
+  quadrupèdes à crocs/crinière/mâchoire, carapacéons pinces/carapace/dard,
+  serpents à nageoires ; aucun asset/nom copié des images de référence.
+- Limites honnêtes : créatures toujours procédurales (pas de modèles sculptés
+  texturés ni squelette), Filament non testé sur le Samsung de Pierre avant
+  livraison, APK plus lourde (~10 Mo) à cause du moteur Filament ARM.
 
 ## Nouveautés 16.0.0 (versionCode 160, sauvegarde schéma 17, migration sans perte)
 - **Menu lobby** (image 10 de Pierre, version originale) : profil et

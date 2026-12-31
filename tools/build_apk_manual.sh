@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Manual APK assembly (proven Leaf route when the Gradle daemon cannot run).
+# 17.0: Filament 1.71.2 AAR via FILAMENT_AAR (Maven Central, Apache-2.0),
+# matériaux PBR précompilés dans assets (pas de filamat embarqué).
 # Usage: ANDROID_SDK=... JAVA_HOME=... KEYSTORE=... tools/build_apk_manual.sh [debug|release] [out.apk]
 set -euo pipefail
 VARIANT="${1:-debug}"
@@ -18,14 +20,21 @@ if [ "$VARIANT" = release ]; then OPT="-O2"; else OPT="-O0 -g"; fi
 
 # 1. Java -> dex (framework only: Android Canvas + OpenGL ES + org.json, no AndroidX)
 mkdir -p "$WORK/classes" "$WORK/dex"
-"$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 -cp "$SDK/platforms/android-35/android.jar" \
+FILAMENT_AAR="${FILAMENT_AAR:?set FILAMENT_AAR to filament-android-1.71.2.aar}"
+mkdir -p "$WORK/filament" && (cd "$WORK/filament" && unzip -q -o "$FILAMENT_AAR")
+"$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 \
+  -cp "$SDK/platforms/android-35/android.jar:$WORK/filament/classes.jar" \
   -d "$WORK/classes" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/MainActivity.java" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/LeafGLView.java" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/CreatureMesh.java" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/World3DGeometry.java" \
-  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/World3DView.java"
-"$BT/d8" --lib "$SDK/platforms/android-35/android.jar" --min-api 23 --output "$WORK/dex" $(find "$WORK/classes" -name '*.class')
+  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/World3DRenderer.java" \
+  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/World3DView.java" \
+  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/FilamentWorldView.java"
+mkdir -p "$WORK/filament-classes" && (cd "$WORK/filament-classes" && unzip -q -o "$WORK/filament/classes.jar")
+"$BT/d8" --lib "$SDK/platforms/android-35/android.jar" --min-api 23 --output "$WORK/dex" \
+  $(find "$WORK/classes" "$WORK/filament-classes" -name '*.class')
 
 # 2. Resources + binary manifest
 mkdir -p "$WORK/res"
@@ -33,7 +42,7 @@ mkdir -p "$WORK/res"
 "$BT/aapt2" link -o "$WORK/base.apk" -I "$SDK/platforms/android-35/android.jar" \
   --manifest "$ROOT/app/src/main/AndroidManifest.xml" \
   --min-sdk-version 23 --target-sdk-version 34 \
-  --version-code 160 --version-name 16.0.0 "$WORK/res.zip"
+  --version-code 170 --version-name 17.0.0 "$WORK/res.zip"
 
 # 3. Native C++ engine (arm64 + armv7, static libc++)
 for ABI in arm64-v8a armeabi-v7a; do
@@ -53,7 +62,10 @@ done
 cd "$WORK"
 cp base.apk unsigned.apk
 mkdir -p staging && cp dex/classes.dex staging/ && cp -r lib staging/
-(cd staging && zip -q -r ../unsigned.apk classes.dex lib)
+cp "$WORK/filament/jni/arm64-v8a/libfilament-jni.so" staging/lib/arm64-v8a/
+cp "$WORK/filament/jni/armeabi-v7a/libfilament-jni.so" staging/lib/armeabi-v7a/
+mkdir -p staging/assets && cp -r "$ROOT/app/src/main/assets/." staging/assets/
+(cd staging && zip -q -r ../unsigned.apk classes.dex lib assets)
 "$BT/zipalign" -f 4 unsigned.apk aligned.apk
 "$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android \
   --ks-key-alias androiddebugkey --key-pass pass:android \

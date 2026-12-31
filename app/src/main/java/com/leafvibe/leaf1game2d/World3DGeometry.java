@@ -352,6 +352,12 @@ public final class World3DGeometry {
         float[] belly=mix(body,col(1,1,1),0.55f);
         float[] dark=mix(body,col(0,0,0),0.28f);
         if(pet.shiny)body=mix(body,col(1f,0.88f,0.35f),0.38f);
+        // 17.0 silhouettes monsties originales : wyverne volante, quadrupède
+        // à crocs, carapacéon pinces/dard, autres plans très différents.
+        boolean carapace = pet.plan==3||pet.plan==4||pet.plan==8||pet.plan==13;
+        boolean fanged = pet.plan==2||pet.plan==11||pet.plan==14||pet.plan==15;
+        boolean serpent = pet.plan==5||pet.plan==6||pet.plan==9||pet.plan==12;
+        if(carapace) y=ground+0.58f*s;
         shadow(b,pet.x,pet.z,1.15f*s,theme);
         // Corps/tête volumiques, museau, cornes, pattes, queue, ailes.
         sphere(b,pet.x,y,pet.z,1.05f*s,0.72f*s,0.62f*s,body,1f,12);
@@ -370,8 +376,22 @@ public final class World3DGeometry {
             float[] back=p(pet.x-1.55f*s,y+0.25f*s,pet.z+side*0.72f*s);
             float[] mid=p(pet.x-0.75f*s,y+0.72f*s,pet.z+side*1.25f*s);
             float[] wing=cola(body[0],body[1],body[2],0.82f);
-            b.tri(root,tip,mid,wing,2f); b.tri(root,mid,back,mix(wing,col(1,1,1),0.18f),2f);
-            b.tri(root,mid,tip,mix(wing,col(0,0,0),0.12f),2f);
+            if(pet.flying && !carapace){
+                // Membrane segmentée + doigts d'aile (wyverne), pas un triangle plat.
+                b.tri(root,tip,mid,wing,2f); b.tri(root,mid,back,mix(wing,col(1,1,1),0.18f),2f);
+                b.tri(root,mid,tip,mix(wing,col(0,0,0),0.12f),2f);
+                sphere(b,tip[0],tip[1],tip[2],0.13f*s,0.13f*s,0.13f*s,dark,2f,6);
+                cone(b,mid[0],mid[1],mid[2],0.10f*s,0.42f*s,5,belly,2f);
+            } else if(carapace){
+                // Pince massive articulée devant, carapace latérale.
+                sphere(b,pet.x+1.25f*s,y+0.05f*s,pet.z+side*1.05f*s,0.52f*s,0.42f*s,0.42f*s,dark,8f,9);
+                cone(b,pet.x+1.72f*s,y+0.28f*s,pet.z+side*1.12f*s,0.28f*s,0.72f*s,6,belly,8f);
+                cone(b,pet.x+1.62f*s,y-0.22f*s,pet.z+side*0.92f*s,0.22f*s,0.55f*s,6,body,9f);
+            } else if(fanged){
+                // Épaule musclée + crinière latérale du quadrupède à crocs.
+                sphere(b,pet.x+0.55f*s,y+0.28f*s,pet.z+side*0.62f*s,0.48f*s,0.55f*s,0.30f*s,dark,1f,8);
+                cone(b,pet.x+0.78f*s,y+0.55f*s,pet.z+side*0.72f*s,0.24f*s,0.72f*s,6,mix(body,col(1,1,1),0.25f),3f);
+            }
             // Pattes/griffes
             for(int leg=0;leg<2;leg++){
                 float lx=pet.x+(leg==0?0.55f:-0.55f)*s;
@@ -400,6 +420,32 @@ public final class World3DGeometry {
         disc(b,pet.x+0.72f*s,y+0.02f*s,pet.z,0.18f*s,0.52f*s,col(0.98f,0.76f,0.28f),1f,12);
         if(b.quality>0)sphere(b,pet.x+0.78f*s,y-0.42f*s,pet.z,0.16f*s,0.20f*s,0.16f*s,cola(body[0],body[1],body[2],0.95f),5f,8);
         for(int i=0;i<(b.quality==0?1:4);i++)sphere(b,pet.x+(0.35f-i*0.28f)*s,y+(0.62f-Math.abs(i-1.5f)*0.08f)*s,pet.z,0.16f*s,0.10f*s,0.30f*s,mix(body,col(1,1,1),0.22f),1f,7);
+        if(carapace){
+            for(int i=0;i<3;i++) sphere(b,pet.x+(0.55f-i*0.55f)*s,y+(0.58f-i*0.05f)*s,pet.z,
+                    (0.72f-i*0.08f)*s,0.30f*s,0.78f*s,i%2==0?dark:body,1f,10);
+            for(int side=-1;side<=1;side+=2) for(int leg=0;leg<3;leg++)
+                prism(b,pet.x+(0.65f-leg*0.62f)*s,ground+0.05f,pet.z+side*(0.78f+leg*0.10f)*s,
+                        0.13f*s,0.62f*s,5,dark,leg%2==0?8f:9f,0.65f);
+            cone(b,pet.x-2.95f*s,y+1.55f*s,pet.z,0.30f*s,0.85f*s,7,
+                    cola(0.85f,0.25f,0.95f,0.92f),5f); // dard lumineux
+        }
+        if(fanged){
+            box(b,pet.x+1.55f*s,y+0.10f*s,pet.z,0.72f*s,0.30f*s,0.62f*s,dark,1f,0f);
+            for(int side=-1;side<=1;side+=2){
+                cone(b,pet.x+1.82f*s,y-0.18f*s,pet.z+side*0.30f*s,0.13f*s,0.62f*s,6,col(1,0.96f,0.86f),1f);
+                cone(b,pet.x+1.45f*s,y-0.12f*s,pet.z+side*0.42f*s,0.10f*s,0.45f*s,6,col(1,0.96f,0.86f),1f);
+            }
+            for(int i=0;i<5;i++) cone(b,pet.x+(0.95f-i*0.28f)*s,y+0.82f*s,pet.z,
+                    0.20f*s,0.58f*s,5,mix(dark,col(1,1,1),0.18f),3f);
+        }
+        if(serpent){
+            for(int i=0;i<4;i++) for(int side=-1;side<=1;side+=2){
+                float[] a=p(pet.x+(0.45f-i*0.55f)*s,y+0.35f*s,pet.z+side*0.45f*s);
+                float[] bb=p(pet.x+(0.05f-i*0.55f)*s,y+0.95f*s,pet.z+side*1.05f*s);
+                float[] c=p(pet.x-(0.35f-i*0.55f)*s,y+0.30f*s,pet.z+side*0.50f*s);
+                b.tri(a,bb,c,cola(body[0],body[1],body[2],0.78f),3f);
+            }
+        }
         particles(b,pet.x,y+0.5f*s,pet.z,body,pet.shiny?14:6+pet.stage*2,1.35f*s,pet.seed);
     }
 
