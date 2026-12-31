@@ -1706,3 +1706,70 @@ TEST_CASE("31.0 integration exhaustive pieges bouclier recherches runes quotidie
   exported["v31"]={{"levels","pas-un-objet"},{"shield_until","demain"}};
   REQUIRE(import_save(exported.dump()));
 }
+
+TEST_CASE("32.0 jeux jouables visibles et progression arene persistante") {
+  reset_game(); cmd("new_game",86400*210);
+  int64_t t=86400*210+3600;
+  auto s=cmd("state",t)["state"];
+  REQUIRE(s["modes32"]["total"]==30);
+  REQUIRE(s["modes32"]["games"].size()==30);
+  REQUIRE(s["modes32"]["arena"]["league"]=="Bronze");
+  // Résultat valide : progression, record, récompense, ancien mode relié
+  int64_t gold0=s["gold"].get<int64_t>();
+  auto r=cmd("play32_result",t,{{"id","td32"},{"score",1200},{"win",1},{"wave",7},{"old_id","td"}});
+  REQUIRE(r["ok"]==true);
+  s=cmd("state",t+1)["state"];
+  REQUIRE(s["gold"].get<int64_t>()>gold0);
+  REQUIRE(s["modes32"]["td_best_wave"]==7);
+  REQUIRE(s["modes32"]["total_plays"]==1);
+  REQUIRE(s["modes32"]["total_wins"]==1);
+  bool td_found=false;
+  for(auto& g:s["modes32"]["games"]) if(g["id"]=="td32"){
+    td_found=true; REQUIRE(g["plays"]==1); REQUIRE(g["wins"]==1); REQUIRE(g["best"]==1200); }
+  REQUIRE(td_found);
+  bool old_td=false;
+  for(auto& m:s["modes14"]["modes"]) if(m["id"]=="td"){ old_td=true; REQUIRE(m["wins"]==1); }
+  REQUIRE(old_td);
+  // Score borné, jeu inconnu refusé, défaite comptée sans victoire
+  REQUIRE(cmd("play32_result",t+2,{{"id","inconnu32"},{"score",10},{"win",1}})["ok"]==false);
+  REQUIRE(cmd("play32_result",t+3,{{"id","mine32"},{"score",999999999},{"win",0},{"old_feature","mining31"}})["ok"]==true);
+  s=cmd("state",t+4)["state"];
+  for(auto& g:s["modes32"]["games"]) if(g["id"]=="mine32"){
+    REQUIRE(g["best"]==100000); REQUIRE(g["wins"]==0); REQUIRE(g["plays"]==1); }
+  // Arène : trophées, couronnes, coffre tous les 10, anti-double-claim
+  r=cmd("arena32_result",t+10,{{"battle_id","test-32-a"},{"player_crowns",3},{"enemy_crowns",1},{"outcome",1}});
+  REQUIRE(r["ok"]==true);
+  REQUIRE(cmd("arena32_result",t+11,{{"battle_id","test-32-a"},{"player_crowns",3},{"enemy_crowns",1},{"outcome",1}})["ok"]==false);
+  for(int i=0;i<3;++i)
+    REQUIRE(cmd("arena32_result",t+12+i,{{"battle_id","test-32-b"+std::to_string(i)},
+      {"player_crowns",3},{"enemy_crowns",0},{"outcome",1}})["ok"]==true);
+  s=cmd("state",t+20)["state"];
+  REQUIRE(s["modes32"]["arena"]["crowns"]==12);
+  REQUIRE(s["modes32"]["arena"]["chests"]==1);
+  REQUIRE(s["modes32"]["arena"]["chest_progress"]==2);
+  REQUIRE(s["modes32"]["arena"]["wins"]==4);
+  REQUIRE(s["modes32"]["arena"]["streak"]==4);
+  REQUIRE(s["modes32"]["arena"]["trophies"].get<int>()>=168);
+  // Défaite : trophées bornés à zéro, série cassée
+  REQUIRE(cmd("arena32_result",t+21,{{"battle_id","test-32-loss"},
+    {"player_crowns",0},{"enemy_crowns",3},{"outcome",-1},{"clan",1}})["ok"]==true);
+  s=cmd("state",t+22)["state"];
+  REQUIRE(s["modes32"]["arena"]["losses"]==1);
+  REQUIRE(s["modes32"]["arena"]["streak"]==0);
+  REQUIRE(cmd("arena32_result",t+23,{{"player_crowns",3},{"outcome",1}})["ok"]==false);
+  // Sauvegarde schéma 17 additive v32, ancienne sans v32 et corrompue tolérées
+  auto exported=json::parse(export_save());
+  REQUIRE(exported["schema"]==17);
+  REQUIRE(exported.contains("v32"));
+  REQUIRE(import_save(exported.dump()));
+  s=cmd("state",t+30)["state"];
+  REQUIRE(s["modes32"]["arena"]["crowns"]==12);
+  REQUIRE(s["modes32"]["td_best_wave"]==7);
+  exported.erase("v32");
+  REQUIRE(import_save(exported.dump()));
+  s=cmd("state",t+31)["state"];
+  REQUIRE(s["modes32"]["total"]==30);
+  REQUIRE(s["dragons"].size()>=3);
+  exported["v32"]={{"plays","pas-un-objet"},{"arena_trophies","beaucoup"}};
+  REQUIRE(import_save(exported.dump()));
+}

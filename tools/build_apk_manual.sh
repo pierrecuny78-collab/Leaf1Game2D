@@ -37,7 +37,8 @@ mkdir -p "$WORK/gltfio" && (cd "$WORK/gltfio" && unzip -q -o "$GLTFIO_AAR")
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/Raid25.java" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/Raid3DView.java" \
   "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/RaidFilamentView.java" \
-  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/Arena27.java"
+  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/Arena27.java" \
+  "$ROOT/app/src/main/java/com/leafvibe/leaf1game2d/Play32.java"
 mkdir -p "$WORK/filament-classes" && (cd "$WORK/filament-classes" && unzip -q -o "$WORK/filament/classes.jar")
 mkdir -p "$WORK/gltfio-classes" && (cd "$WORK/gltfio-classes" && unzip -q -o "$WORK/gltfio/classes.jar")
 "$BT/d8" --lib "$SDK/platforms/android-35/android.jar" --min-api 23 --output "$WORK/dex" \
@@ -49,7 +50,7 @@ mkdir -p "$WORK/res"
 "$BT/aapt2" link -o "$WORK/base.apk" -I "$SDK/platforms/android-35/android.jar" \
   --manifest "$ROOT/app/src/main/AndroidManifest.xml" \
   --min-sdk-version 23 --target-sdk-version 34 \
-  --version-code 310 --version-name 31.0.0 "$WORK/res.zip"
+  --version-code 320 --version-name 32.0.0 "$WORK/res.zip"
 
 # 3. Native C++ engine (arm64 + armv7, static libc++)
 for ABI in arm64-v8a armeabi-v7a; do

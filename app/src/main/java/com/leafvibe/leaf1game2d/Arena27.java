@@ -140,6 +140,18 @@ public final class Arena27 {
     private String enemyName = "Rival Lina", message = "Choisis une carte, puis touche ta moitié d'arène !";
     private int rewardGold = 0, rewardBonus = 0, chestTier = 0;
     private float enemyHpMul = 1f, aiRate = 1f;
+    // 32.0 : résultat transmis une seule fois au moteur (arena32_result).
+    private int winner32 = -2; // 0 joueur, 1 ennemi, -1 nul, -2 en cours
+    private boolean clanBattle32 = false;
+    private String battleId32 = "";
+    private static int battleSeq32 = 0;
+    public int resultPlayerCrowns() { return playerCrowns; }
+    public int resultEnemyCrowns() { return enemyCrowns; }
+    public int resultOutcome() { return winner32 == 0 ? 1 : winner32 == 1 ? -1 : 0; }
+    public boolean resultClan() { return clanBattle32; }
+    public String resultBattleId() { return battleId32; }
+    public boolean resultFinished() { return finished; }
+    public void setClanBattle(boolean clan) { clanBattle32 = clan; }
     private long lastTick = 0L;
 
     // clan
@@ -185,6 +197,8 @@ public final class Arena27 {
         aiThink = 3.2f; suddenDeath = 0f; shake = 0f; selected = -1;
         playerCrowns = 0; enemyCrowns = 0;
         finished = false; claimed = false; started = true;
+        winner32 = -2;
+        battleId32 = "arena32-" + now + "-" + (++battleSeq32);
         rewardGold = 0; rewardBonus = 0; chestTier = 0;
         message = "Choisis une carte, puis touche ta moitié d'arène !";
         lastTick = now;
@@ -247,7 +261,7 @@ public final class Arena27 {
 
     private void finish(int winner) { // 0 player, 1 enemy, -1 draw
         if (finished) return;
-        finished = true; selected = -1;
+        finished = true; selected = -1; winner32 = winner;
         boolean win = winner == 0;
         rewardGold = win ? 140 + 90 * playerCrowns : 40 + 30 * playerCrowns;
         rewardBonus = win ? 25 * Math.max(1, playerCrowns) : 5;
@@ -614,6 +628,7 @@ public final class Arena27 {
             enemyHpMul = 0.85f + n.diff * 0.14f;
             aiRate = 0.8f + n.diff * 0.16f;
             queueAction("attack");
+            clanBattle32 = true;
             reset(now);
             return true;
         }

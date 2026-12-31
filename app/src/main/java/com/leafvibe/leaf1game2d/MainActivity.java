@@ -93,7 +93,8 @@ public class MainActivity extends Activity {
             SCR_INVENTORY = 22, SCR_EGGS = 23, SCR_TEAM = 24, SCR_MENU = 25, SCR_GUILD = 26,
             SCR_WORLD3D = 27, SCR_STRATEGY = 28, SCR_KINGDOM16 = 29, SCR_PET_DETAIL = 30,
             SCR_RAID25 = 31, SCR_RAID_BATTLE25 = 32, SCR_MODE26 = 33,
-            SCR_ARENA27 = 34, SCR_CLAN27 = 35, SCR_SHEET27 = 36, SCR_KINGDOMS28 = 37; // 28 royaumes visitables
+            SCR_ARENA27 = 34, SCR_CLAN27 = 35, SCR_SHEET27 = 36, SCR_KINGDOMS28 = 37,
+            SCR_PLAY32 = 38; // 32 tous les jeux jouables visibles
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -184,6 +185,7 @@ public class MainActivity extends Activity {
     private int social26Index = 0, boss26Wave = 1, mmo26Chat = 0;
     private long promotion26Until = 0;
     private final Arena27 arena27 = new Arena27();
+    private final Play32 play32 = new Play32(); // 32 hub jeux jouables
     private String sheet27Item = "tour_cristal", sheet27Label = "Tour Cristal Leaf";
     private boolean raidResultShown = false;
     private boolean filamentFailed = false;
@@ -239,9 +241,44 @@ public class MainActivity extends Activity {
     private void openMode26(int mode) {
         mode26 = Math.max(0, Math.min(7, mode));
         if (mode26 == 6) { raidScope="world"; goScreen(SCR_RAID25,"Raid royaume ennemi","Scout, deck, déploiement 3D et butin…","🏰"); }
-        else if (mode26 == 2) { ensureArenaSprites28(); arena27.reset(System.currentTimeMillis()); goScreen(SCR_ARENA27,"Arène cartes Leaf","Voies, ponts, tours, élixir et couronnes…","🃏"); }
+        else if (mode26 == 2) { ensureArenaSprites28(); arena27.setClanBattle(false); arena27.reset(System.currentTimeMillis()); goScreen(SCR_ARENA27,"Arène cartes Leaf","Voies, ponts, tours, élixir et couronnes…","🃏"); }
         else if (mode26 == 7) { ensureArenaSprites28(); arena27.openClan(); goScreen(SCR_CLAN27,"Guerre de clan","Carte, étoiles, scout et replay…","🏆"); }
         else goScreen(SCR_MODE26, mode26Title(), "Mode de jeu Leaf…", "✦");
+    }
+    // 32.0 : hub de tous les jeux jouables visibles + raccourcis existants.
+    private void openPlay32(String gameId) {
+        ensureArenaSprites28();
+        play32.petSprites = arena27.petSprites;
+        play32.buildingSprites = arena27.buildingSprites;
+        play32.cardSprites = arena27.cardSprites;
+        play32.setState(state == null ? null : state.optJSONObject("modes32"));
+        play32.setCallback(new Play32.Callback() {
+            @Override public void onResult(String id, int score, boolean win, int wave,
+                                           String oldId, String oldFeature) {
+                command("play32_result", extra("id", id, "score", score,
+                        "win", win ? 1 : 0, "wave", wave,
+                        "old_id", oldId == null ? "" : oldId,
+                        "old_feature", oldFeature == null ? "" : oldFeature), true);
+                play32.setState(state == null ? null : state.optJSONObject("modes32"));
+            }
+            @Override public void onAction(String action) {
+                switch (action) {
+                    case "arena": openMode26(2); break;
+                    case "clan": openMode26(7); break;
+                    case "breed": goScreen(SCR_BREED, "Élevage", "Parents visibles, génétique et combinaisons…", "💞"); break;
+                    case "evo": goScreen(SCR_EVO_INDEX, "Évolutions", "10 paliers, silhouettes mystère, races secrètes…", "🌿"); break;
+                    case "trade": goScreen(SCR_TRADE, "Trade", "Échange sécurisé, offres actualisables…", "🔁"); break;
+                    case "index": goScreen(SCR_EGGS, "Œufs (Index)", "Œufs, index des 2 000 et élevage…", "🥚"); break;
+                    case "raid": openMode26(6); break;
+                    case "kingdom": goScreen(SCR_WORLD3D, "Mon royaume", "Ton royaume en 3D…", "🏰"); break;
+                    default: goScreen(SCR_MENU, "Menu", "Summon Showcase et tous les modes…", "☰"); break;
+                }
+            }
+        });
+        if (gameId == null || gameId.isEmpty()) play32.openHub();
+        else play32.openGame(gameId, System.currentTimeMillis());
+        if ("arene32".equals(gameId)) return; // déjà routé vers l'arène cartes
+        goScreen(SCR_PLAY32, "Jeux 32", "Tous tes jeux, jouables au doigt…", "🎮");
     }
     private void goScreen(int target, String title, String subtitle, String icon) {
         saveScroll(); showTransition(title, subtitle, icon, () -> { screen = target; scroll = scrollFor(target); if (target == SCR_EXPLORE) syncAvatarFromState(); });
@@ -826,7 +863,7 @@ public class MainActivity extends Activity {
             case SCR_RAID25: return "Raid royaume ennemi"; case SCR_RAID_BATTLE25: return "Raid en cours";
             case SCR_MODE26: return mode26Title();
             case SCR_ARENA27: return "Arène cartes"; case SCR_CLAN27: return "Guerre de clan"; case SCR_SHEET27: return "Fiche défense";
-            case SCR_KINGDOMS28: return "Royaumes";
+            case SCR_KINGDOMS28: return "Royaumes"; case SCR_PLAY32: return "Jeux 32";
             default: return "Leaf of Legend";
         }
     }
@@ -2791,7 +2828,7 @@ public class MainActivity extends Activity {
             String[][] rowA = {
                     {"🏡", "Village"}, {"🏙️", "Ville"}, {"🃏", "Arène 3v3"}, {"👹", "Boss vagues"},
                     {"⭐", "Campagne idle"}, {"🌍", "Monde MMO"}, {"🏰", "Raid"}, {"🏆", "Ligues/clan"},
-                    {"⚔️", "Combat"}, {"🗺️", "Aventure"}, {"🧭", "Route 25 îles"}, {"🛡️", "Guilde"}, {"🧩", "Modes 31"}};
+                    {"⚔️", "Combat"}, {"🗺️", "Aventure"}, {"🧭", "Route 25 îles"}, {"🛡️", "Guilde"}, {"🎮", "Jeux 32"}};
             Runnable[] actA = {
                     () -> openMode26(0), () -> openMode26(1), () -> openMode26(2), () -> openMode26(3),
                     () -> openMode26(4), () -> openMode26(5), () -> openMode26(6), () -> openMode26(7),
@@ -2799,7 +2836,7 @@ public class MainActivity extends Activity {
                     () -> goScreen(SCR_ADVENTURE, "Aventure", "Chapitres méthodiques et boss…", "🗺️"),
                     () -> { screen = SCR_ROUTE; scroll = scrollFor(screen); invalidate(); },
                     () -> goScreen(SCR_GUILD, "Guilde", "Membres, boss, quêtes, boutique…", "🛡️"),
-                    () -> { strategyTab = 10; goScreen(SCR_STRATEGY, "Modes 31", "Pièges, bouclier, recherches, quotidien, labyrinthe…", "🧩"); }};
+                    () -> openPlay32(null)};
             // Rangée 2 : gestion du royaume et des pets.
             String[][] rowB = {
                     {"🎒", "Inventaire"}, {"💞", "Élevage"}, {"🛍️", "Boutique"}, {"🥚", "Index/œufs"},
@@ -3530,6 +3567,19 @@ public class MainActivity extends Activity {
                 flushGL(true);
                 c.restore();
                 return;
+            }
+            if (screen == SCR_PLAY32) {
+                suppressGLFrame = true;
+                play32.setState(state == null ? null : state.optJSONObject("modes32"));
+                play32.draw(c, 100f * u(), h - 9f * u(), System.currentTimeMillis());
+                drawNav(c); drawCinematicOverlay(c);
+                float bottomP = h / u() - 9;
+                if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
+                    card(c, 4, bottomP - 11, 92, 9, 0xEE263238);
+                    textCenter(c, toastMsg, 50, bottomP - 5.2f, 3.6f, 0xFFFFE58A, true);
+                }
+                if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
+                flushGL(true); c.restore(); return;
             }
             if (screen == SCR_ARENA27 || screen == SCR_CLAN27 || screen == SCR_SHEET27) {
                 suppressGLFrame = true;
@@ -4426,7 +4476,7 @@ public class MainActivity extends Activity {
             y += 12;
             String[] tabs = {"🏗️ Bâtiments", "🃏 Formation", "✨ Compétences",
                     "🔨 Forge", "⚔️ Attaques", "🌍 Monde ouvert", "⭐ XP Héros",
-                    "🏡 Village", "🃏 Cartes", "🌍 Simulations", "🧩 Modes 31", "🏝️ Île"};
+                    "🏡 Village", "🃏 Cartes", "🌍 Simulations", "🎮 Jeux 32", "🏝️ Île"};
             for (int i = 0; i < tabs.length; i++) {
                 final int tab = i;
                 button(c, 2 + (i % 5) * 19.4f, y + (i / 5) * 10.5f, 18.6f, 9, tabs[i],
@@ -4813,7 +4863,8 @@ public class MainActivity extends Activity {
                     + m.optInt("recipes") + " recettes", 90, 4.0f), 6, y + 7, 4.0f, Color.WHITE, true);
             text(c, fit(m.optString("note"), 90, 3.0f), 6, y + 13.5f, 3.0f, 0xFF67E8F9, false);
             y += 23;
-            y = drawModes31Section(c, y); // 31.0 : intégration exhaustive en tête
+            y = drawPlay32Section(c, y); // 32.0 : jeux jouables + arène progression
+            y = drawModes31Section(c, y); // 31.0 : intégration exhaustive
             y = drawModes30Section(c, y); // 30.0 : modes précédents
             card(c, 3, y, 94, 20, 0xFF263238);
             text(c, fit("🌍 Quiz : " + m.optString("quiz_question"), 90, 3.8f),
@@ -4836,16 +4887,79 @@ public class MainActivity extends Activity {
                         x + 3, y + 6, 3.6f, Color.WHITE, true);
                 text(c, fit(mo.optString("desc"), 42, 2.8f), x + 3, y + 11, 2.8f, 0xFFD8B4FE, false);
                 final String mid = mo.optString("id");
-                int winPct = mo.optInt("win_chance_pct"); // 30.0 : couleur selon la chance annoncée
+                // 32.0 : plus de bouton de probabilité — chaque mode ouvre son vrai jeu.
                 button(c, x + 3, y + 13.5f, 40, 6,
-                        "▶ Jouer " + mo.optInt("cost_food") + "🍖 • victoire " + winPct + "%",
-                        winPct >= 70 ? 0xFF2E7D32 : winPct >= 45 ? 0xFFAD1457 : 0xFF8E2434,
-                        () -> command("mode_play", extra("id", mid), true));
+                        "▶ Jouer pour de vrai (Jeux 32)",
+                        0xFF2E7D32,
+                        () -> openPlay32(play32ForMode14(mid)));
                 if (i == modes.length() - 1) y += 22;
             }
             return y + 4;
         }
 
+
+        // ---- 32.0 Jeux jouables visibles + progression arène cartes ----
+        private String play32ForMode14(String modeId) {
+            switch (modeId) {
+                case "capture": return "capture32";
+                case "oeufs_village": return "agriculture32";
+                case "construction": return "construction32";
+                case "survie": return "survie32";
+                case "clans": return "guilde32";
+                case "roi": return "histoire32";
+                case "td": return "td32";
+                case "alchimie": return "alchimie32";
+                case "cartes": return "deck32";
+                case "minijeux": return "memoire32";
+                case "histoire": return "histoire32";
+                case "quiz": return "quiz32";
+                case "peche": return "peche32";
+                case "roguelike": return "roguelike32";
+                case "defense_magique": return "td32";
+                case "pixel": return "course32";
+                case "mmo": return "mmo32";
+                case "cache": return "capture32";
+                case "clicker": return "clicker32";
+                case "donjon_idle": return "campagne32";
+                case "tour_conquete": return "roguelike32";
+                case "factions": return "autobattler32";
+                case "lane": return "arene32";
+                default: return null;
+            }
+        }
+        private String play32ForFeature31(String featureId) {
+            switch (featureId) {
+                case "maze31": return "labyrinthe32";
+                case "cooking31": return "cuisine32";
+                case "mining31": return "mine32";
+                case "expedition31": return "expedition32";
+                case "roguelike31": return "roguelike32";
+                case "world_boss31": return "boss32";
+                default: return null;
+            }
+        }
+        private float drawPlay32Section(Canvas c, float y) {
+            JSONObject m32 = state.optJSONObject("modes32");
+            JSONObject arena = m32 == null ? null : m32.optJSONObject("arena");
+            card(c, 3, y, 94, 24, 0xFF14532D);
+            text(c, fit("🎮 Nouveautés 32.0 — " + (m32 == null ? 30 : m32.optInt("total"))
+                    + " jeux jouables au doigt, zéro bouton de probabilité", 90, 4.1f),
+                    6, y + 7, 4.1f, Color.WHITE, true);
+            text(c, fit(arena == null ? "Arène cartes : trophées, couronnes, coffres et ligues"
+                    : "🃏 Arène " + arena.optString("league") + " • " + arena.optInt("trophies")
+                    + "🏆 • couronnes " + arena.optInt("crowns") + " • coffre "
+                    + arena.optInt("chest_progress") + "/10 • V " + arena.optInt("wins")
+                    + " / D " + arena.optInt("losses") + " • série " + arena.optInt("streak")
+                    + " • 🏹 TD record vague " + (m32 == null ? 0 : m32.optInt("td_best_wave")),
+                    90, 3.1f), 6, y + 13.5f, 3.1f, 0xFFB9F6CA, false);
+            button(c, 6, y + 16, 28, 7, "🎮 Tous les jeux 32", 0xFF2E7D32,
+                    () -> openPlay32(null));
+            button(c, 36, y + 16, 28, 7, "🏹 Tower Defense", 0xFFB91C1C,
+                    () -> openPlay32("td32"));
+            button(c, 66, y + 16, 28, 7, "🃏 Arène cartes", 0xFF6D28D9,
+                    () -> openMode26(2));
+            return y + 27;
+        }
 
         // ---- 30.0 Nouveaux modes : donjon quotidien, tour infinie, pêche au
         // timing, passe de saison, familier, succès, collection par élément ----
@@ -5105,10 +5219,18 @@ public class MainActivity extends Activity {
                 text(c, fit(e.optString("status"), 42, 2.9f), x + 3, y + 15.5f, 2.9f, 0xFF67E8F9, false);
                 final String fid = e.optString("id");
                 boolean maxed = e.optInt("max_level") > 0 && e.optInt("level") >= e.optInt("max_level");
-                button(c, x + 24, y + 13.5f, 19, 6.5f,
-                        maxed ? "MAX" : "▶ " + e.optString("cost_label"),
-                        maxed ? 0xFF37474F : 0xFFAD1457,
-                        () -> command("feature31", extra("id", fid), true));
+                String play32Id = play32ForFeature31(fid);
+                if (play32Id != null) {
+                    // 32.0 : labyrinthe/cuisine/mine/expédition/roguelike/boss = vrais jeux.
+                    button(c, x + 24, y + 13.5f, 19, 6.5f,
+                            "▶ Jouer 32", 0xFF2E7D32,
+                            () -> openPlay32(play32Id));
+                } else {
+                    button(c, x + 24, y + 13.5f, 19, 6.5f,
+                            maxed ? "MAX" : "▶ " + e.optString("cost_label"),
+                            maxed ? 0xFF37474F : 0xFFAD1457,
+                            () -> command("feature31", extra("id", fid), true));
+                }
                 col++;
                 if (col == 2 || i == entries.length() - 1) { y += 24; col = 0; }
             }
@@ -7058,8 +7180,8 @@ public class MainActivity extends Activity {
                 button(c,27,y,22,10,"❤️ J'aime",0xFFAD1457,()->{prefs.edit().putInt("social26_likes",likes+1).putInt("social26_today",today+1).putInt("social26_total",total+1).apply();command("bot_gift",null,true);invalidate();});
                 button(c,51,y,22,10,"📖 Livre d'or",0xFF312E81,()->{social26Index++;command("bot_chat",null,true);invalidate();});
                 button(c,75,y,22,10,"🎲 Aléatoire",0xFFEF6C00,()->{social26Index+=(int)(Math.random()*4)+1;invalidate();}); y+=13;
-                button(c,3,y,30,10,"👥 Amis simulés",0xFF17082E,()->{worldTab=1;goScreen(SCR_WORLD,"Amis et dresseurs","Profils, decks et progression simulés…","👥");});
-                button(c,35,y,30,10,"🔥 Populaires",0xFF17082E,()->{social26Index=0;invalidate();});
+                button(c,3,y,30,10,"▶ Jouer village 32",0xFF2E7D32,()->openPlay32("village_social32"));
+                button(c,35,y,30,10,"👥 Amis simulés",0xFF17082E,()->{worldTab=1;goScreen(SCR_WORLD,"Amis et dresseurs","Profils, decks et progression simulés…","👥");});
                 button(c,67,y,30,10,"🏡 Mon village 3D",0xFF7C3AED,()->goScreen(SCR_WORLD3D,"Mon village","Base Leaf en vraie 3D…","🏡")); y+=13;
             } else if(mode26==1){
                 card(c,3,y,94,17,0xFF17082E);
@@ -7071,9 +7193,9 @@ public class MainActivity extends Activity {
                     drawRaidAsset25(c,"pets_hd",(i*5+2)%32,5+i*15.7f,y+8,10,9);
                     textCenterFit(c,npc[i],10.2f+i*15.7f,y+17.5f,2.7f,Color.WHITE,true,14);}
                 y+=21;
-                button(c,3,y,22,10,"🎁 Collecter",0xFFEF6C00,()->command("village_collect",null,true));
-                button(c,27,y,22,10,"📜 Quête",0xFF6D28D9,()->command("quest_claim",null,true));
-                button(c,51,y,22,10,"🎉 Événement",0xFFAD1457,()->command("event_claim",null,true));
+                button(c,3,y,22,10,"▶ Jouer ville 32",0xFF2E7D32,()->openPlay32("village_vivant32"));
+                button(c,27,y,22,10,"🎁 Collecter",0xFFEF6C00,()->command("village_collect",null,true));
+                button(c,51,y,22,10,"📜 Quête",0xFF6D28D9,()->command("quest_claim",null,true));
                 button(c,75,y,22,10,"🏰 Entrer ville 3D",0xFF312E81,()->goScreen(SCR_WORLD3D,"Ville vivante","Bâtiments et habitants en 3D…","🏙️")); y+=13;
             } else if(mode26==2){
                 text(c,"⚔️ Arène pets 3 contre 3 — compétences, ultimes et classement",3,y+5,4.4f,0xFFFFE58A,true); y+=8;
@@ -7082,7 +7204,7 @@ public class MainActivity extends Activity {
                     textCenter(c,"PV "+(82-i*13)+"%",13+i*18,y+20,2.8f,0xFF86EFAC,true);}
                 textCenter(c,"VS",55,y+10,5.0f,0xFFFFD54F,true); y+=24;
                 button(c,3,y,30,11,"⚔️ Lancer 3v3",0xFFB91C1C,()->command("battle_start",extra("mode","arene","level",0),true));
-                button(c,35,y,30,11,"🃏 Cartes d'arène",0xFF6D28D9,()->command("arena_card15",null,true));
+                button(c,35,y,30,11,"🃏 Arène cartes 32",0xFF6D28D9,()->openMode26(2));
                 button(c,67,y,30,11,"👥 Équipe",0xFF312E81,()->goScreen(SCR_TEAM,"Équipe 3v3","Choisis tes pets et compétences…","⚔️")); y+=14;
             } else if(mode26==3){
                 JSONObject k16=state.optJSONObject("kingdom16"); JSONObject boss=k16==null?null:k16.optJSONObject("boss");
@@ -7093,8 +7215,8 @@ public class MainActivity extends Activity {
                 textCenterFit(c,compactNum(hp)+" / "+compactNum(max)+" PV • x"+(20-boss26Wave+1),50,y+5.2f,3.4f,Color.WHITE,true,90); y+=10;
                 String[] rank={"1. Toi — 673,7K dégâts","2. Lina — 398,4K","3. Milo — 135,1K"};
                 for(int i=0;i<3;i++){card(c,3,y,94,7,0xFF17082E);text(c,rank[i],6,y+5,3.4f,Color.WHITE,i==0);y+=8.5f;}
-                button(c,3,y,30,11,"💥 Attaquer",0xFFB91C1C,()->command("boss16_attack",null,true));
-                button(c,35,y,30,11,"🛡️ Rejoindre guilde",0xFF6D28D9,()->command("boss16_join",null,true));
+                button(c,3,y,30,11,"▶ Jouer boss 32",0xFF2E7D32,()->openPlay32("boss32"));
+                button(c,35,y,30,11,"💥 Attaquer",0xFFB91C1C,()->command("boss16_attack",null,true));
                 button(c,67,y,30,11,"🌊 Vague suivante",0xFFEF6C00,()->{boss26Wave=boss26Wave%20+1;command("defense_wave",null,true);invalidate();}); y+=14;
             } else if(mode26==4){
                 JSONObject idle=state.optJSONObject("idle14");
@@ -7104,10 +7226,10 @@ public class MainActivity extends Activity {
                 y+=27;
                 card(c,3,y,94,13,0xFF17082E);
                 text(c,"Stage "+(idle==null?1:idle.optInt("stage",1))+" • Vague "+(idle==null?1:idle.optInt("wave",1))+"/5 • Coffre hors ligne plafonné 12 h • Prestige sans perdre tes pets",6,y+8,3.5f,Color.WHITE,false); y+=16;
-                button(c,3,y,22,11,"⚔️ Combattre",0xFFB91C1C,()->command("idle_fight",null,true));
-                button(c,27,y,22,11,"🤖 Auto",0xFF6D28D9,()->command("idle_auto",null,true));
-                button(c,51,y,22,11,"🎁 Coffre",0xFFEF6C00,()->command("offline_claim",null,true));
-                button(c,75,y,22,11,"🗺️ Aventure",0xFF312E81,()->goScreen(SCR_ADVENTURE,"Campagne","Chapitres, boss et étoiles…","🗺️")); y+=14;
+                button(c,3,y,22,11,"▶ Jouer idle 32",0xFF2E7D32,()->openPlay32("campagne32"));
+                button(c,27,y,22,11,"⚔️ Combattre",0xFFB91C1C,()->command("idle_fight",null,true));
+                button(c,51,y,22,11,"🤖 Auto",0xFF6D28D9,()->command("idle_auto",null,true));
+                button(c,75,y,22,11,"🎁 Coffre",0xFFEF6C00,()->command("offline_claim",null,true)); y+=14;
             } else if(mode26==5){
                 card(c,3,y,58,30,0xFF17082E);
                 text(c,"🗺️ Minimap — Ville de Cristal",6,y+6,3.8f,0xFFFFE58A,true);
@@ -7121,10 +7243,10 @@ public class MainActivity extends Activity {
                 card(c,3,y,94,15,0xE605030D);
                 text(c,"💬 Chat simulé hors ligne — "+chat[Math.floorMod(mmo26Chat,3)],6,y+6,3.4f,Color.WHITE,false);
                 text(c,"Quête : parle à l'Ancienne du village • Récompense 500 XP + 1 200 or",6,y+12,3.3f,0xFFD8B4FE,false); y+=18;
-                button(c,3,y,22,11,"🌀 Portail",0xFF6D28D9,()->goScreen(SCR_EXPLORE,"Monde MMO","Exploration, pets sauvages et capture…","🌍"));
-                button(c,27,y,22,11,"🐉 Monture",0xFFEF6C00,()->{prefs.edit().putBoolean("mount26",!prefs.getBoolean("mount26",false)).apply();invalidate();});
-                button(c,51,y,22,11,"💬 Parler",0xFF312E81,()->{mmo26Chat++;command("bot_chat",null,true);invalidate();});
-                button(c,75,y,22,11,"📜 Quête",0xFFAD1457,()->command("quest_claim",null,true)); y+=14;
+                button(c,3,y,22,11,"▶ Jouer MMO 32",0xFF2E7D32,()->openPlay32("mmo32"));
+                button(c,27,y,22,11,"🌀 Portail",0xFF6D28D9,()->goScreen(SCR_EXPLORE,"Monde MMO","Exploration, pets sauvages et capture…","🌍"));
+                button(c,51,y,22,11,"🐉 Monture",0xFFEF6C00,()->{prefs.edit().putBoolean("mount26",!prefs.getBoolean("mount26",false)).apply();invalidate();});
+                button(c,75,y,22,11,"💬 Parler",0xFF312E81,()->{mmo26Chat++;command("bot_chat",null,true);invalidate();}); y+=14;
             } else if(mode26==7){
                 JSONObject raid=state.optJSONObject("raid25");
                 String[] leagues={"Bronze","Argent","Or","Cristal","Maître","Champion","Titan Leaf"};
@@ -7645,9 +7767,10 @@ public class MainActivity extends Activity {
                 textCenterFit(c,"Déploie tes cartes • les pets attaquent les bâtiments • butin",50,y+12,2.9f,Color.WHITE,false,44);
                 touch(3,y,94,17,()->openMode26(6));
                 y += 19;
-                String[][] hub26={{"🃏 ARÈNE CARTES","2"},{"👹 BOSS VAGUES","3"},{"⭐ CAMPAGNE IDLE","4"},{"🏆 GUERRE CLAN","7"}};
+                String[][] hub26={{"🎮 JEUX 32","32"},{"🏹 TOWER DEFENSE","33"},{"🃏 ARÈNE CARTES","2"},{"🏆 GUERRE CLAN","7"}};
                 for(int i=0;i<hub26.length;i++){final int m=Integer.parseInt(hub26[i][1]);
-                    button(c,3+i*24,y,22.5f,9,hub26[i][0],i%2==0?0xFF6D28D9:0xFFB91C1C,()->openMode26(m));}
+                    button(c,3+i*24,y,22.5f,9,hub26[i][0],i%2==0?0xFF2E7D32:0xFFB91C1C,
+                            ()->{ if(m==32) openPlay32(null); else if(m==33) openPlay32("td32"); else openMode26(m); });}
                 y += 12;
                 textCenter(c, "Ton équipe : tes 3 dragons les plus puissants", 50, y + 5, 4, 0xFFD8B4FE, false);
                 y += 9;
@@ -7664,7 +7787,7 @@ public class MainActivity extends Activity {
                 y += 29;
                 String[][] modes15 = {{"🗺️ Aventure grille","adv"},{"🌍 Monde ouvert sauvage","open"},{"🎒 Inventaire / Équipe","inv"},
                     {"🛡️ Attaque guilde","guild"},{"🌐 Attaque mondial","world"},{"🏆 Tournoi","tourn"},
-                    {"👹 Guerre de boss","boss"},{"🏰 Visiter un royaume","visit"},{"🃏 Cartes TD / arène","cards"}};
+                    {"👹 Guerre de boss","boss"},{"🏰 Visiter un royaume","visit"},{"🎮 Jeux 32","play32"}};
                 for (int i = 0; i < modes15.length; i++) {
                     final String act = modes15[i][1];
                     button(c, 3 + (i % 3) * 31.5f, y + (i / 3) * 12, 30, 10, modes15[i][0], 0xFF17082E,
@@ -7677,7 +7800,7 @@ public class MainActivity extends Activity {
                                 else if ("tourn".equals(act)) command("tournament15", null, true);
                                 else if ("boss".equals(act)) command("boss_war15", null, true);
                                 else if ("visit".equals(act)) command("visit_kingdom15", null, true);
-                                else { strategyTab = 8; goScreen(SCR_STRATEGY, "Cartes", "Tower defense et arène à cartes…", "🃏"); }
+                                else openPlay32(null);
                             });
                 }
                 y += 39;
@@ -10474,10 +10597,23 @@ public class MainActivity extends Activity {
                     return true;
                 case MotionEvent.ACTION_UP:
                     if (!dragged) {
+                        if (screen == SCR_PLAY32 && y < getHeight() - 9*u()) {
+                            play32.touch(x - ox(), y, 100f * u(), getHeight() - 9f * u(),
+                                    System.currentTimeMillis());
+                            invalidate(); return true;
+                        }
                         if ((screen == SCR_ARENA27 || screen == SCR_CLAN27 || screen == SCR_SHEET27)
                                 && y < getHeight() - 9*u() && arena27.touch(x, y, getWidth(), getHeight(), System.currentTimeMillis())) {
                             String act = arena27.consumeAction();
-                            if ("claim".equals(act)) { command("collect",null,true); toastMsg="🎁 Coffre, or et bonus récupérés"; toastUntil=System.currentTimeMillis()+3200; }
+                            if ("claim".equals(act)) {
+                                // 32.0 : le résultat arène alimente trophées/couronnes/coffres/ligues.
+                                command("arena32_result", extra(
+                                        "battle_id", arena27.resultBattleId(),
+                                        "player_crowns", arena27.resultPlayerCrowns(),
+                                        "enemy_crowns", arena27.resultEnemyCrowns(),
+                                        "outcome", arena27.resultOutcome(),
+                                        "clan", arena27.resultClan() ? 1 : 0), true);
+                            }
                             else if ("replay".equals(act)) { if (screen != SCR_CLAN27) arena27.reset(System.currentTimeMillis()); }
                             else if ("scout".equals(act)) { /* modale scout Arena27, rester sur la carte de clan */ }
                             else if ("attack".equals(act)) { screen=SCR_ARENA27; scroll=0; }

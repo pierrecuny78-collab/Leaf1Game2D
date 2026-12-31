@@ -610,6 +610,13 @@ struct Game {
   int64_t gem_collect31=0, farm_collect31=0;
   int login_streak31=0, clan_troops31=0, sweep_tickets31=3, revenge_ready31=0;
   std::string last_attacker31;
+  // Leaf of Legend 32.0 (schéma 17, champs additifs "v32") : tous les jeux
+  // de Pierre en boucles jouables visibles + progression arène persistante.
+  std::map<std::string,int> plays32, wins32, best32;
+  int arena32_trophies=0, arena32_crowns=0, arena32_chests=0;
+  int arena32_wins=0, arena32_losses=0, arena32_draws=0;
+  int arena32_streak=0, arena32_best_streak=0, td32_best_wave=0;
+  std::vector<std::string> arena32_claimed;
 };
 
 Game g;
@@ -1514,6 +1521,78 @@ json modes14_json(int64_t now){
     {"fish_record_cm",g.mode_extra.count("poisson_record")?g.mode_extra.at("poisson_record"):0},
     {"recipes",g.mode_extra.count("recettes")?g.mode_extra.at("recettes"):0},
     {"note","Modes originaux inspirés de tes jeux, intégrés au royaume : aucun asset ni nom copié, adversaires simulés hors ligne."}};
+}
+
+// ---- Leaf of Legend 32.0 : catalogue des jeux jouables visibles ----
+// Chaque entrée est une vraie boucle manipulée au doigt dans Play32.java
+// (placement, timing, choix, fusion, récolte...), jamais un bouton chance.
+// Mécaniques inspirées des familles de jeux envoyées par Pierre depuis le
+// 29 décembre ; aucun asset, nom ni musique copié, adversaires simulés.
+struct Play32Info{const char* id;const char* name;const char* cat;const char* desc;int base_gold;};
+constexpr std::array<Play32Info,30> kPlay32={{
+ {"td32","🏹 Tower Defense cartes","Défense","Place tes tours sur le chemin, vagues visibles, sorts manuels, boss.",220},
+ {"arene32","🃏 Arène cartes","Défense","Voies, ponts, élixir, couronnes, trophées, coffres et ligues.",200},
+ {"campagne32","⭐ Campagne idle","Combat","Tes pets attaquent, tu déclenches compétences et ultimes par stage.",180},
+ {"boss32","👹 Boss en vagues","Combat","Boss énorme, adds en vagues, compétences à cooldown, dégâts classés.",240},
+ {"capture32","🎯 Monde capture","Monde","Approche le pet sauvage, affaiblis-le, capture au timing.",160},
+ {"village_social32","🏡 Village social","Monde","Visite les maisons, likes, livre d'or, cadeaux et demandes.",140},
+ {"village_vivant32","🏙️ Village vivant","Monde","Métiers, collecte, bonheur et demandes des habitants.",150},
+ {"mmo32","🌍 Monde MMO simulé","Monde","Déplacement, quête PNJ, portail, monture et chat simulé.",170},
+ {"guilde32","🛡️ Guilde & guerre","Combat","Carte des bases, scout, contribution et attaque de clan.",190},
+ {"cuisine32","🍳 Cuisine royale","Mini-jeux","Reproduis la recette dans l'ordre, avant la fin du minuteur.",130},
+ {"mine32","⛏️ Mine de cristal","Mini-jeux","Creuse la grille : cristaux, fragments et pièges cachés.",150},
+ {"labyrinthe32","🌀 Labyrinthe du trésor","Mini-jeux","Déplace-toi case par case, clés, pièges et coffre final.",160},
+ {"expedition32","🗺️ Expédition","Mini-jeux","Choisis ta route sur la carte, événements et provisions.",170},
+ {"roguelike32","🎲 Donjon roguelike","Combat","3 salles au choix par étage, reliques empilables, boss final.",220},
+ {"peche32","🎣 Pêche au timing","Mini-jeux","Lance au bon moment dans la zone dorée, collection de poissons.",120},
+ {"quiz32","🌍 Quiz du monde","Mini-jeux","Questions, série de bonnes réponses et record.",110},
+ {"alchimie32","⚗️ Alchimie merge","Création","Fusionne deux ingrédients identiques, découvre les recettes.",140},
+ {"agriculture32","🌾 Agriculture & ferme","Création","Plante, arrose, récolte : la nourriture nourrit tes pets.",140},
+ {"clicker32","👆 Clicker monstres","Mini-jeux","Tape le monstre, combo, améliorations et boss minute.",130},
+ {"memoire32","🃏 Mémoire de cartes","Mini-jeux","Retrouve les paires de pets en un minimum de coups.",110},
+ {"portes32","🚪 Portes-énigmes","Mini-jeux","Indices, portes en série, trésor ou piège derrière chacune.",120},
+ {"rythme32","🎵 Rythme Leaf","Mini-jeux","Touche les notes quand elles traversent la ligne dorée.",130},
+ {"geo32","🧭 Géo-quiz carte","Mini-jeux","Touche le bon continent sur la carte du monde.",110},
+ {"course32","🐾 Course de pets","Mini-jeux","Change de couloir, évite les obstacles, ramasse les étoiles.",140},
+ {"deck32","🃏 Duel de deck","Combat","Main de cartes, énergie, combos contre le héros rival.",180},
+ {"autobattler32","♟️ Auto-battler pets","Combat","Draft tes pets, place avant/arrière, bataille automatique.",190},
+ {"survie32","🌙 Survie de base","Défense","Collecte le jour, défends la base la nuit contre les vagues.",200},
+ {"construction32","🧱 Construction & déco","Création","Pose bâtiments et décors sur la grille, variété récompensée.",130},
+ {"histoire32","📖 Histoire à choix","Monde","Décisions de règne : bonheur, trésor, armée et conséquences.",120},
+ {"tycoon32","🛍️ Boutique tycoon","Création","Sers les clients dans l'ordre, files d'attente et upgrades.",150}}};
+const Play32Info* find_play32(const std::string& id){
+  for(auto& f:kPlay32) if(id==f.id) return &f; return nullptr; }
+int play32_count(const std::map<std::string,int>& m,const std::string& id){
+  auto it=m.find(id); return it==m.end()?0:it->second; }
+const char* arena32_league_name(int trophies){
+  if(trophies>=5000) return "Titan Leaf"; if(trophies>=3200) return "Champion";
+  if(trophies>=2000) return "Maître"; if(trophies>=1200) return "Cristal";
+  if(trophies>=700) return "Or"; if(trophies>=300) return "Argent"; return "Bronze"; }
+int arena32_next_league_at(int trophies){
+  static const int steps[]={300,700,1200,2000,3200,5000};
+  for(int v:steps) if(trophies<v) return v; return 0; }
+json modes32_json(int64_t now){
+  (void)now;
+  json games=json::array();
+  int total_plays=0,total_wins=0;
+  for(auto& f:kPlay32){
+    int plays=play32_count(g.plays32,f.id), wins=play32_count(g.wins32,f.id);
+    total_plays+=plays; total_wins+=wins;
+    games.push_back({{"id",f.id},{"name",f.name},{"cat",f.cat},{"desc",f.desc},
+      {"plays",plays},{"wins",wins},{"best",play32_count(g.best32,f.id)},
+      {"level",1+wins/3}});
+  }
+  int next=arena32_next_league_at(g.arena32_trophies);
+  return {{"games",games},{"total",int(kPlay32.size())},
+    {"total_plays",total_plays},{"total_wins",total_wins},
+    {"arena",{{"trophies",g.arena32_trophies},{"league",arena32_league_name(g.arena32_trophies)},
+      {"next_league_at",next},{"crowns",g.arena32_crowns},
+      {"chest_progress",g.arena32_crowns%10},{"chest_goal",10},
+      {"chests",g.arena32_chests},{"wins",g.arena32_wins},
+      {"losses",g.arena32_losses},{"draws",g.arena32_draws},
+      {"streak",g.arena32_streak},{"best_streak",g.arena32_best_streak}}},
+    {"td_best_wave",g.td32_best_wave},
+    {"note","32.0 : chaque jeu est une boucle jouable visible (placement, timing, choix, fusion, récolte) reliée à ta progression. Dresseurs simulés hors ligne, aucun asset copié."}};
 }
 int era_required_level(int era){ return 1+era*3; }
 int64_t era_unlock_cost(int era){ return era<=0?0:600LL*era*era; }
@@ -2667,6 +2746,12 @@ json save_json() {
     {"login_streak",g.login_streak31},{"clan_troops",g.clan_troops31},
     {"sweep_tickets",g.sweep_tickets31},{"revenge_ready",g.revenge_ready31},
     {"last_attacker",g.last_attacker31}};
+  j["v32"]={{"plays",g.plays32},{"wins",g.wins32},{"best",g.best32},
+    {"arena_trophies",g.arena32_trophies},{"arena_crowns",g.arena32_crowns},
+    {"arena_chests",g.arena32_chests},{"arena_wins",g.arena32_wins},
+    {"arena_losses",g.arena32_losses},{"arena_draws",g.arena32_draws},
+    {"arena_streak",g.arena32_streak},{"arena_best_streak",g.arena32_best_streak},
+    {"td_best_wave",g.td32_best_wave},{"arena_claimed",g.arena32_claimed}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -3098,6 +3183,26 @@ bool load_json(const json& j) {
       for(auto& kv:ng.levels31) kv.second=std::clamp(kv.second,0,100);
       for(auto& kv:ng.counts31) kv.second=std::clamp(kv.second,0,1000000);
     }catch(...){ /* champs 31.0 corrompus : valeurs par défaut, partie gardée */ }
+    try{ auto v=j.value("v32",json::object()); // 32.0 additif : absent = défauts
+      ng.plays32=v.value("plays",std::map<std::string,int>{});
+      ng.wins32=v.value("wins",std::map<std::string,int>{});
+      ng.best32=v.value("best",std::map<std::string,int>{});
+      ng.arena32_trophies=std::clamp(v.value("arena_trophies",0),0,1000000);
+      ng.arena32_crowns=std::clamp(v.value("arena_crowns",0),0,1000000);
+      ng.arena32_chests=std::clamp(v.value("arena_chests",0),0,1000000);
+      ng.arena32_wins=std::clamp(v.value("arena_wins",0),0,1000000);
+      ng.arena32_losses=std::clamp(v.value("arena_losses",0),0,1000000);
+      ng.arena32_draws=std::clamp(v.value("arena_draws",0),0,1000000);
+      ng.arena32_streak=std::clamp(v.value("arena_streak",0),0,100000);
+      ng.arena32_best_streak=std::clamp(v.value("arena_best_streak",0),0,100000);
+      ng.td32_best_wave=std::clamp(v.value("td_best_wave",0),0,100000);
+      ng.arena32_claimed=v.value("arena_claimed",std::vector<std::string>{});
+      if(ng.arena32_claimed.size()>60)
+        ng.arena32_claimed.erase(ng.arena32_claimed.begin(),ng.arena32_claimed.end()-60);
+      for(auto& kv:ng.plays32) kv.second=std::clamp(kv.second,0,1000000);
+      for(auto& kv:ng.wins32) kv.second=std::clamp(kv.second,0,1000000);
+      for(auto& kv:ng.best32) kv.second=std::clamp(kv.second,0,100000000);
+    }catch(...){ /* champs 32.0 corrompus : valeurs par défaut, partie gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -3993,7 +4098,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -6205,6 +6310,96 @@ std::string handle_command(const std::string& command_json) {
       return respond(true,fmt::format("🐾 {} {} : lien {}/200 (niveau {}, +{}% XP joueur) • soins restants aujourd'hui : {}",
         d->name,what,d->bond,companion30_bond_level(),companion30_bond_level(),
         6-g.companion30_cares_today),now).dump();
+    }
+
+
+    // ---- Leaf of Legend 32.0 : résultats des jeux jouables visibles ----
+    if(op=="play32_result"){
+      std::string id=cmd.value("id",std::string(""));
+      const Play32Info* f=find_play32(id);
+      if(!f) return respond(false,"Jeu 32.0 inconnu",now).dump();
+      int score=std::clamp(cmd.value("score",0),0,100000);
+      bool win=cmd.value("win",0)!=0;
+      int plays_before=play32_count(g.plays32,id);
+      int wins_before=play32_count(g.wins32,id);
+      int best_before=play32_count(g.best32,id);
+      bool new_best=score>best_before;
+      g.plays32[id]=plays_before+1;
+      if(win) g.wins32[id]=wins_before+1;
+      if(new_best) g.best32[id]=score;
+      g.mode_plays++;
+      // Lien avec les anciens modes : la carte 14/31 avance par le vrai jeu.
+      std::string old_id=cmd.value("old_id",std::string(""));
+      for(auto& m:kModes14) if(old_id==m.id){
+        if(win){ g.mode_levels[old_id]=mode_level(old_id)+1; g.mode_wins[old_id]++; }
+        break; }
+      std::string old_feature=cmd.value("old_feature",std::string(""));
+      if(find_feature31(old_feature)) g.counts31[old_feature]++;
+      if(id=="td32") g.td32_best_wave=std::max(g.td32_best_wave,
+          std::clamp(cmd.value("wave",0),0,100000));
+      int64_t gold=std::min<int64_t>(900,(f->base_gold+score/8)*(100+loot_bonus31_pct())/100);
+      if(!win) gold/=2;
+      int64_t food=std::min<int64_t>(140,20+score/40);
+      int gems=(win&&(wins_before==0||new_best))?2:0;
+      int orbs=(id=="capture32"&&win)?3:0;
+      int frags=(score>=800)?3:0;
+      g.gold+=gold; g.food+=food; g.gems+=gems; g.orbs+=orbs;
+      g.universal_fragments+=frags;
+      gain_player_xp(win?24:10); pass30_add(win?8:3,now);
+      event_bump("explore",now);
+      return respond(true,fmt::format("{} {} : score {}{} • +{} or, +{} nourriture{}{}{} • parties {}, victoires {}, record {}",
+        f->name,win?"réussi":"terminé",score,new_best?" (nouveau record !)":"",gold,food,
+        gems?fmt::format(", +{} gemmes",gems):std::string(""),
+        orbs?fmt::format(", +{} orbes",orbs):std::string(""),
+        frags?fmt::format(", +{} fragments universels",frags):std::string(""),
+        g.plays32[id],g.wins32[id],g.best32[id]),now).dump();
+    }
+    if(op=="arena32_result"){
+      std::string battle_id=cmd.value("battle_id",std::string(""));
+      if(battle_id.empty()||battle_id.size()>80)
+        return respond(false,"Arène : identifiant de bataille manquant",now).dump();
+      if(std::find(g.arena32_claimed.begin(),g.arena32_claimed.end(),battle_id)
+          !=g.arena32_claimed.end())
+        return respond(false,"Arène : coffre de cette bataille déjà récupéré",now).dump();
+      int pc=std::clamp(cmd.value("player_crowns",0),0,3);
+      int ec=std::clamp(cmd.value("enemy_crowns",0),0,3);
+      int outcome=std::clamp(cmd.value("outcome",0),-1,1); // 1 victoire, 0 nul, -1 défaite
+      bool clan=cmd.value("clan",0)!=0;
+      g.arena32_claimed.push_back(battle_id);
+      if(g.arena32_claimed.size()>60)
+        g.arena32_claimed.erase(g.arena32_claimed.begin(),g.arena32_claimed.end()-60);
+      int crowns_before=g.arena32_crowns;
+      g.arena32_crowns+=pc;
+      int chests_opened=g.arena32_crowns/10-crowns_before/10;
+      g.arena32_chests+=chests_opened;
+      int delta=outcome>0?24+6*pc:outcome<0?-(12-3*pc):6;
+      std::string league_name_before=arena32_league_name(g.arena32_trophies);
+      g.arena32_trophies=std::max(0,g.arena32_trophies+delta);
+      if(outcome>0){ g.arena32_wins++; g.arena32_streak++;
+        g.arena32_best_streak=std::max(g.arena32_best_streak,g.arena32_streak); }
+      else if(outcome<0){ g.arena32_losses++; g.arena32_streak=0; }
+      else { g.arena32_draws++; g.arena32_streak=0; }
+      g.plays32["arene32"]++; if(outcome>0) g.wins32["arene32"]++;
+      g.best32["arene32"]=std::max(g.best32["arene32"],pc*100+g.arena32_trophies/10);
+      g.mode_plays++; g.crowns15+=pc; if(pc>0) g.chest_ready15=true;
+      g.league_points+=std::max(0,delta);
+      if(clan&&outcome>0){ g.war_attack_points+=40; g.clan_attacks_used15++; }
+      int64_t gold=(outcome>0?220+110*pc:outcome<0?60+30*pc:120+40*pc)
+          *(100+loot_bonus31_pct())/100;
+      int64_t food=30+20*pc;
+      int gems=chests_opened*5+(outcome>0&&pc==3?2:0);
+      g.gold+=gold; g.food+=food; g.gems+=gems;
+      gain_player_xp(outcome>0?36:14); pass30_add(outcome>0?12:4,now);
+      event_bump("battle",now);
+      std::string league_name_after=arena32_league_name(g.arena32_trophies);
+      return respond(true,fmt::format("🃏 Arène {} {}-{} : {:+} trophées (total {}, ligue {}) • +{} or, +{} nourriture{}{}{} • coffre {}/10 couronnes{}",
+        outcome>0?"VICTOIRE":outcome<0?"défaite":"match nul",pc,ec,delta,
+        g.arena32_trophies,league_name_after,gold,food,
+        gems?fmt::format(", +{} gemmes",gems):std::string(""),
+        chests_opened?fmt::format(" • 🎁 {} coffre(s) de couronnes ouvert(s)",chests_opened):std::string(""),
+        clan?" • guerre de clan comptée":"",g.arena32_crowns%10,
+        league_name_after!=league_name_before
+          ?fmt::format(" • 🏆 PROMOTION ligue {} !",league_name_after):std::string("")),now).dump();
     }
 
     // ---- Leaf of Legend 31.0 : intégration exhaustive (feature31) ----
