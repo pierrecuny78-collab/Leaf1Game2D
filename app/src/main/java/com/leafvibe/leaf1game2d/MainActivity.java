@@ -1146,23 +1146,25 @@ public class MainActivity extends Activity {
         private void card(Canvas c, float x, float y, float w, float h, int color) {
             RectF r = new RectF(x * u(), y * u(), (x + w) * u(), (y + h) * u());
             paint.setShader(null); paint.setColor(0x55000000);
-            c.drawRoundRect(new RectF(r.left, r.top + 0.45f * u(), r.right, r.bottom + 0.45f * u()), 3 * u(), 3 * u(), paint);
+            c.drawRoundRect(new RectF(r.left, r.top + 0.45f * u(), r.right, r.bottom + 0.45f * u()), 0.7f * u(), 0.7f * u(), paint);
             int light = shiftHue(color, 0, 0.92f, 1.22f), dark = shiftHue(color, 0, 1.05f, 0.72f);
             paint.setShader(new LinearGradient(0, r.top, 0, r.bottom, light, dark, Shader.TileMode.CLAMP));
-            c.drawRoundRect(r, 3 * u(), 3 * u(), paint);
+            c.drawRoundRect(r, 0.7f * u(), 0.7f * u(), paint);
             paint.setShader(null);
-            paint.setColor(0x38FFFFFF);
+            paint.setColor(0x22FFFFFF);
             c.drawRoundRect(new RectF(r.left + 0.7f*u(), r.top + 0.45f*u(), r.right - 0.7f*u(), r.top + Math.min(h*0.38f,2.2f)*u()), 2.2f*u(), 2.2f*u(), paint);
-            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1.4f, 0.24f*u()));
-            paint.setColor(0xCC0A0F2E); c.drawRoundRect(r, 3*u(), 3*u(), paint); // 21 contour cel-shading
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(2f, 0.34f*u()));
+            paint.setColor(0xFF05030D); c.drawRoundRect(r, 0.7f*u(), 0.7f*u(), paint); // 23 encre noire épaisse
             paint.setStrokeWidth(Math.max(1f, 0.13f*u()));
-            paint.setColor(0x88FFFFFF); c.drawRoundRect(new RectF(r.left+0.22f*u(),r.top+0.22f*u(),r.right-0.22f*u(),r.bottom-0.22f*u()), 2.8f*u(), 2.8f*u(), paint);
+            paint.setColor(0xCCFFD54F); c.drawRoundRect(new RectF(r.left+0.22f*u(),r.top+0.22f*u(),r.right-0.22f*u(),r.bottom-0.22f*u()), 0.5f*u(), 0.5f*u(), paint);
             // 19.0 direction artistique émeraude/or alignée sur les concepts pets.
             paint.setStrokeWidth(Math.max(1f, 0.10f*u())); paint.setColor(0x99F2C14E);
-            c.drawRoundRect(new RectF(r.left+0.35f*u(),r.top+0.35f*u(),r.right-0.35f*u(),r.bottom-0.35f*u()),2.6f*u(),2.6f*u(),paint);
-            paint.setStyle(Paint.Style.FILL); paint.setColor(0xCCF2C14E);
-            c.drawCircle(r.left+1.15f*u(),r.top+1.15f*u(),0.28f*u(),paint);
-            c.drawCircle(r.right-1.15f*u(),r.top+1.15f*u(),0.28f*u(),paint);
+            c.drawRoundRect(new RectF(r.left+0.42f*u(),r.top+0.42f*u(),r.right-0.42f*u(),r.bottom-0.42f*u()),0.4f*u(),0.4f*u(),paint);
+            paint.setStyle(Paint.Style.FILL); paint.setColor(0xFFFFD54F);
+            for (float[] cn : new float[][]{{r.left,r.top},{r.right,r.top},{r.left,r.bottom},{r.right,r.bottom}}) {
+                Path d=new Path(); float q=0.55f*u();
+                d.moveTo(cn[0],cn[1]-q); d.lineTo(cn[0]+q,cn[1]); d.lineTo(cn[0],cn[1]+q); d.lineTo(cn[0]-q,cn[1]); d.close(); c.drawPath(d,paint);
+            }
         }
         private void button(Canvas c, float x, float y, float w, float h, String label, int color, Runnable action) {
             card(c, x, y, w, h, color);
@@ -1370,8 +1372,8 @@ public class MainActivity extends Activity {
                 int vi=(gy*(mesh+1)+gx)*2; verts[vi]=x; verts[vi+1]=y;
             }
             c.save();
-            Path clip=new Path(); clip.addRoundRect(dst,Math.min(dst.width(),dst.height())*0.13f,
-                    Math.min(dst.width(),dst.height())*0.13f,Path.Direction.CW); c.clipPath(clip);
+            Path clip=new Path(); clip.addRoundRect(dst,Math.min(dst.width(),dst.height())*0.035f,
+                    Math.min(dst.width(),dst.height())*0.035f,Path.Direction.CW); c.clipPath(clip);
             if (flip) c.scale(-1,1,cx*u(),cy*u());
             // Couche parallaxe arrière (aura décalée), puis mesh principal
             if (q>=2) {
@@ -1391,9 +1393,11 @@ public class MainActivity extends Activity {
             }
             c.restore();
             drawPetFx(c,cx,cy+bob,size,seed,element,stage,t,true);
-            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1f,0.16f*u()));
-            paint.setColor(0xCCF2C14E);
-            c.drawRoundRect(dst,Math.min(dst.width(),dst.height())*0.13f,Math.min(dst.width(),dst.height())*0.13f,paint);
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(2f,0.30f*u()));
+            paint.setColor(0xFF05030D);
+            c.drawRoundRect(dst,Math.min(dst.width(),dst.height())*0.035f,Math.min(dst.width(),dst.height())*0.035f,paint);
+            paint.setStrokeWidth(Math.max(1f,0.13f*u())); paint.setColor(0xFFFFD54F);
+            c.drawRoundRect(new RectF(dst.left+0.25f*u(),dst.top+0.25f*u(),dst.right-0.25f*u(),dst.bottom-0.25f*u()),Math.min(dst.width(),dst.height())*0.025f,Math.min(dst.width(),dst.height())*0.025f,paint);
             paint.setStyle(Paint.Style.FILL); paint.setAlpha(255);
         }
         private void drawArtCover(Canvas c, String name, float x, float y, float w, float h) {
@@ -2258,9 +2262,9 @@ public class MainActivity extends Activity {
                 float dw = art.getWidth() * scale, dh = art.getHeight() * scale;
                 float dx = (w - dw) / 2f + (float) Math.sin(t * 0.12f) * w * 0.012f;
                 float dy = (h - dh) / 2f + (float) Math.cos(t * 0.09f) * h * 0.012f;
-                Paint ap = new Paint(Paint.FILTER_BITMAP_FLAG); ap.setAlpha(205);
+                Paint ap = new Paint(Paint.FILTER_BITMAP_FLAG); ap.setAlpha(255);
                 c.drawBitmap(art, null, new RectF(dx, dy, dx + dw, dy + dh), ap);
-                paint.setShader(null); paint.setColor(0x2A060A24); c.drawRect(0, 0, w, h, paint);
+                paint.setShader(null); paint.setColor(0x38030A18); c.drawRect(0, 0, w, h, paint);
             }
             // Soleil/lune anime + halo
             float sx = w * 0.86f, sy = h * 0.16f, sr = h * 0.085f;
@@ -2282,7 +2286,7 @@ public class MainActivity extends Activity {
                 }
             }
             // Nuages painterly en parallaxe
-            paint.setColor(0x2EFFFFFF);
+            paint.setColor(0x00000000);
             for (int i = 0; i < 5; i++) {
                 float cx = ((i * 29f + t * (1.2f + i * 0.35f)) % 130f - 15f) / 100f * w;
                 float cy = h * (0.08f + i * 0.07f);
@@ -2303,11 +2307,11 @@ public class MainActivity extends Activity {
                 }
                 m.lineTo(w * 1.05f, h); m.close();
                 paint.setShader(new LinearGradient(0, base - amp, 0, h,
-                        layer == 0 ? 0xAA1B3A5C : 0xCC0A2E22, layer == 0 ? 0xAA073B2E : 0xDD04150E,
+                        layer == 0 ? 0x00000000 : 0x00000000, layer == 0 ? 0x00000000 : 0x00000000,
                         Shader.TileMode.CLAMP));
                 c.drawPath(m, paint); paint.setShader(null);
                 paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1.2f, 0.18f * u()));
-                paint.setColor(0xAA0A0F2E); c.drawPath(m, paint); paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0x00000000); c.drawPath(m, paint); paint.setStyle(Paint.Style.FILL);
             }
             // Eau / brume ondulante en bas
             paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(1f, 0.16f * u()));
@@ -3782,10 +3786,10 @@ public class MainActivity extends Activity {
                 }
             for (int i = 0; i < shown.size(); i++) {
                 JSONObject dd = shown.get(i); JSONObject ssp = speciesOf(dd.optString("species"));
-                float px = 34f + i * 16f, py = hU - 25f + (i % 2) * 2.5f;
-                drawDragonEx(c, px, py, 10.5f, ssp, dd.optInt("stage"), false, dd);
-                card(c, px - 7.5f, py + 8.2f, 15, 4.8f, 0xB30B2A1E);
-                textCenterFit(c, dd.optString("name"), px, py + 11.8f, 2.8f, Color.WHITE, true, 14.5f);
+                float px = 30f + i * 20f, py = hU - 28f + (i % 2) * 2.5f;
+                drawDragonEx(c, px, py, 13.5f, ssp, dd.optInt("stage"), false, dd);
+                card(c, px - 7.5f, py + 11.2f, 15, 4.8f, 0xD90A0618);
+                textCenterFit(c, dd.optString("name"), px, py + 14.8f, 2.8f, Color.WHITE, true, 14.5f);
                 final int did = dd.optInt("id");
                 touch(px - 9, py - 11, 18, 23, () -> openPetDetailDragon(did, null));
             }
@@ -4422,7 +4426,7 @@ public class MainActivity extends Activity {
                 drawDragonEx(c, 20+i*20, 24+bob+(i%2)*5, 11, sp, d==null?2:d.optInt("stage"), i%2==1, d);
             }
             textCenter(c, "🏰 Leaf of Legend", 50, 12, 7, Color.WHITE, true);
-            textCenter(c, "22.0 • Royaume et bataille anime peints, pets gacha animés, Œufs (Index), Combat", 50, 18, 3.8f, 0xFFFFE58A, true);
+            textCenter(c, "23.0 • Citadelle dragon gacha japonais, pets armurés animés, Œufs (Index), Combat", 50, 18, 3.8f, 0xFFFFE58A, true);
             float p = Math.min(1f, (System.currentTimeMillis()-loadingStart)/(loadingMode() == 2 ? 250f : loadingMode() == 0 ? 900f : 1800f));
             bar(c, 24, hUnits-10, 52, 3.2f, p, 0xFFFFD166);
             String[] tips={"Astuce : touche les bulles d'or sur les habitats.",
@@ -8874,7 +8878,7 @@ public class MainActivity extends Activity {
                 }
             }
             y += 4;
-            textCenter(c, "Leaf of Legend 22.0.0 — direction artistique anime peinte, Lobby, Royaume anime manipulable, Œufs (Index), Combat, aucun achat réel, aucune pub.",
+            textCenter(c, "Leaf of Legend 23.0.0 — gacha japonais cel-shading strict, Lobby, Royaume anime manipulable, Œufs (Index), Combat, aucun achat réel, aucune pub.",
                     50, y + 4, 3.4f, 0xFF81C784, false);
             return y + 9;
         }
