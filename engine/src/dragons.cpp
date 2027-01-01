@@ -629,6 +629,16 @@ struct Game {
   std::map<std::string,int> counts34, best34, daily34, values34;
   std::vector<std::string> journal34;
   int total34=0, wins34=0;
+  // Leaf of Legend 35.0 (schéma 17, champs additifs "v35") : Titans anime +
+  // mécanismes partiels des autres jeux complétés (génétique, meubles,
+  // conditions d'évolution, sets de runes, spark, presets, recherche,
+  // garnison, saison, production, combat d'action).
+  std::map<std::string,int> counts35, values35, furniture35, research35, garrison35, prod35;
+  std::vector<std::string> journal35, presets35;
+  int total35=0, wins35=0, spark35=0, pity35=0, rune_set35=0, rune_power35=0;
+  int genome_a35=0, genome_b35=20, nature_lock35=0, evo_cond35=0, comfort35=0;
+  int season35=0, season_points35=0; int64_t season_start35=-1;
+  int action_best35=0, action_wins35=0;
 };
 
 Game g;
@@ -1623,6 +1633,193 @@ std::string feature34_command(const json& cmd,int64_t now){
 }
 
 
+// ---- Leaf of Legend 35.0 : Titans anime + mécanismes complétés ----
+// IV/nature hérités affichés avant élevage, meubles plaçables, conditions
+// d'évolution, sets de runes 2/4 + reroll, bannière ciblée spark/pitié,
+// presets d'équipe, arbre de recherche à prérequis, garnison, saison de
+// ligue, chaîne miner->fondre->forger->équiper, combat d'action esquive.
+// Tout est original, simulé hors ligne, aucun asset copié.
+static const char* kNatures35[]={"Brave","Calme","Féroce","Sage","Vif","Mystique","Royal","Sauvage"};
+static const char* kRuneSets35[]={"Aucun set","Feuille vive (2)","Tempête (2)","Titan (4)","Cosmos (4)"};
+static const char* kResearch35[]={"Logistique","Forge avancée","Runes majeures","Garnison d'élite","Alchimie royale","Citadelle céleste"};
+static const char* kEvoCond35[]={"Nuit étoilée","Amitié max","Objet cristal","Victoire boss","Lieu sacré","Duo yin-yang"};
+int count35(const std::string& id){ auto it=g.counts35.find(id); return it==g.counts35.end()?0:it->second; }
+int genome_iv35(int parent,int stat,int seed){
+  int base=8+((parent*37+stat*17+seed*13)%24);
+  return std::clamp(base,0,31); }
+json modes35_json(int64_t now){
+  (void)now;
+  json ivs=json::array();
+  static const char* stats[]={"PV","Attaque","Défense","Vitesse","Magie","Chance"};
+  for(int i=0;i<6;++i){
+    int a=genome_iv35(g.genome_a35,i,1), b=genome_iv35(g.genome_b35,i,2);
+    ivs.push_back({{"stat",stats[i]},{"parent_a",a},{"parent_b",b},
+      {"child_min",std::min(a,b)},{"child_max",31},{"inherit_pct",55}});
+  }
+  json furn=json::array();
+  for(auto& kv:g.furniture35) furn.push_back({{"cell",kv.first},{"item",kv.second}});
+  json research=json::array();
+  for(int i=0;i<6;++i) research.push_back({{"id",i},{"name",kResearch35[i]},
+    {"level",g.research35.count(std::to_string(i))?g.research35.at(std::to_string(i)):0},
+    {"prereq",i==0?-1:i-1},{"cost_gold",800+i*700}});
+  json journal=json::array();
+  for(size_t i=g.journal35.size()>6?g.journal35.size()-6:0;i<g.journal35.size();++i) journal.push_back(g.journal35[i]);
+  return {{"total",g.total35},{"wins",g.wins35},
+    {"genome",{{"parent_a",g.genome_a35},{"parent_b",g.genome_b35},
+      {"nature_a",kNatures35[g.genome_a35%8]},{"nature_b",kNatures35[g.genome_b35%8]},
+      {"nature_lock",g.nature_lock35},{"ivs",ivs}}},
+    {"furniture",furn},{"comfort",g.comfort35},
+    {"evo_cond",g.evo_cond35},{"evo_cond_name",kEvoCond35[g.evo_cond35%6]},
+    {"rune_set",g.rune_set35},{"rune_set_name",kRuneSets35[std::clamp(g.rune_set35,0,4)]},
+    {"rune_power",g.rune_power35},
+    {"spark",g.spark35},{"spark_goal",30},{"pity",g.pity35},
+    {"presets",int(g.presets35.size())},
+    {"research",research},
+    {"garrison",{{"avant",g.garrison35.count("avant")?g.garrison35.at("avant"):0},
+      {"ailes",g.garrison35.count("ailes")?g.garrison35.at("ailes"):0},
+      {"arriere",g.garrison35.count("arriere")?g.garrison35.at("arriere"):0}}},
+    {"season",g.season35},{"season_points",g.season_points35},
+    {"production",{{"minerai",g.prod35.count("minerai")?g.prod35.at("minerai"):0},
+      {"lingots",g.prod35.count("lingots")?g.prod35.at("lingots"):0},
+      {"armes",g.prod35.count("armes")?g.prod35.at("armes"):0},
+      {"equipes",g.prod35.count("equipes")?g.prod35.at("equipes"):0}}},
+    {"action_best",g.action_best35},{"action_wins",g.action_wins35},
+    {"journal",journal},
+    {"note","35.0 Titans anime : pets IA massifs originaux, génétique IV/nature, meubles, conditions d'évolution, sets de runes, spark, presets, recherche, garnison, saison, production et combat d'action esquive. Simulés hors ligne."}};
+}
+std::string feature35_command(const json& cmd,int64_t now){
+  std::string id=cmd.value("id",std::string(""));
+  int choice=cmd.value("choice",0);
+  int quality=std::clamp(cmd.value("quality",50),0,100);
+  auto done=[&](bool win,const std::string& msg){
+    g.counts35[id]++; g.total35++; if(win)g.wins35++;
+    g.journal35.push_back(msg);
+    if(g.journal35.size()>80) g.journal35.erase(g.journal35.begin(),g.journal35.end()-80);
+    gain_player_xp(win?28:10); pass30_add(win?10:4,now);
+    return respond(true,msg,now).dump(); };
+  if(id=="genome_parents"){
+    g.genome_a35=std::clamp(cmd.value("a",0),0,63);
+    g.genome_b35=std::clamp(cmd.value("b",20),0,63);
+    return done(true,fmt::format("🧬 Parents choisis : IV et natures {} × {} affichés avant élevage",
+      kNatures35[g.genome_a35%8],kNatures35[g.genome_b35%8])); }
+  if(id=="genome_hatch"){
+    if(g.food<120) return respond(false,"Il faut 120 nourriture pour l'œuf génétique",now).dump();
+    g.food-=120;
+    int perfect=0; for(int i=0;i<6;++i) if(genome_iv35(g.genome_a35,i,1)>=28||genome_iv35(g.genome_b35,i,2)>=28) perfect++;
+    int frags=4+perfect*2; g.universal_fragments+=frags; g.orbs+=2;
+    return done(true,fmt::format("🥚 Œuf génétique prêt : {} IV excellents hérités, nature {}, +{} fragments, +2 orbes",
+      perfect,kNatures35[(g.nature_lock35?g.genome_a35:g.genome_b35)%8],frags)); }
+  if(id=="nature_lock"){ g.nature_lock35=g.nature_lock35?0:1;
+    return done(true,g.nature_lock35?"🔒 Nature du parent A verrouillée pour l'héritage":"🔓 Verrou de nature retiré"); }
+  if(id=="furniture_place"){
+    int cell=std::clamp(cmd.value("cell",0),0,35);
+    int item=std::clamp(choice,0,7);
+    if(g.gold<150) return respond(false,"Il faut 150 or pour poser un meuble",now).dump();
+    g.gold-=150; g.furniture35[std::to_string(cell)]=item;
+    g.comfort35=int(g.furniture35.size())*4;
+    return done(true,fmt::format("🛋️ Meuble posé : confort du royaume {} ({} meubles)",g.comfort35,int(g.furniture35.size()))); }
+  if(id=="furniture_clear"){ g.furniture35.clear(); g.comfort35=0;
+    return done(true,"🧹 Maison rangée : tous les meubles retirés, aucun pet perdu"); }
+  if(id=="evo_condition"){
+    g.evo_cond35=std::clamp(choice,0,5);
+    if(g.food<80) return respond(false,"Il faut 80 nourriture pour l'épreuve d'évolution",now).dump();
+    g.food-=80; bool win=quality>=45;
+    if(win){ g.orbs+=3; g.universal_fragments+=6; }
+    return done(win,fmt::format("{} Condition d'évolution « {} » {} : +3 orbes, +6 fragments",
+      win?"🌟":"🌿",kEvoCond35[g.evo_cond35],win?"réussie":"tentée, réessaie")); }
+  if(id=="rune_set"){
+    g.rune_set35=std::clamp(choice,0,4);
+    g.rune_power35=g.rune_set35==0?0:(g.rune_set35<=2?12:28);
+    return done(true,fmt::format("🔮 Set de runes équipé : {} (+{}% puissance)",kRuneSets35[g.rune_set35],g.rune_power35)); }
+  if(id=="rune_reroll"){
+    if(g.gems<3) return respond(false,"Il faut 3 gemmes pour relancer les sous-stats de rune",now).dump();
+    g.gems-=3; int bonus=4+quality/8; g.rune_power35=std::min(60,g.rune_power35+bonus);
+    return done(quality>=50,fmt::format("🎲 Reroll de rune : +{}% (puissance runes {}%)",bonus,g.rune_power35)); }
+  if(id=="banner_pull"){
+    if(g.gems<12) return respond(false,"Il faut 12 gemmes pour la bannière ciblée",now).dump();
+    g.gems-=12; g.spark35++; g.pity35++;
+    bool featured=g.pity35>=10||quality>=92;
+    if(featured){ g.pity35=0; g.orbs+=10; g.universal_fragments+=20; }
+    else { g.orbs+=2; g.universal_fragments+=4; }
+    return done(featured,fmt::format("{} Bannière ciblée : spark {}/30, pitié {}/10{}",
+      featured?"🌟":"✨",g.spark35,g.pity35,featured?" • PET VEDETTE obtenu (+10 orbes, +20 fragments)":" • +2 orbes, +4 fragments")); }
+  if(id=="banner_spark"){
+    if(g.spark35<30) return respond(false,fmt::format("Spark {}/30 : continue la bannière ciblée",g.spark35),now).dump();
+    g.spark35-=30; g.orbs+=25; g.universal_fragments+=50;
+    return done(true,"👑 Spark échangé : pet vedette garanti, +25 orbes, +50 fragments"); }
+  if(id=="preset_save"){
+    std::string cur; for(int i=0;i<6;++i){ if(i)cur+=","; cur+=std::to_string(g.formation_dragons[i]); }
+    int slot=std::clamp(choice,0,2);
+    while(int(g.presets35.size())<=slot) g.presets35.push_back("");
+    g.presets35[slot]=cur;
+    return done(true,fmt::format("💾 Preset d'équipe {} sauvegardé (6 pets)",slot+1)); }
+  if(id=="preset_load"){
+    int slot=std::clamp(choice,0,2);
+    if(slot>=int(g.presets35.size())||g.presets35[slot].empty())
+      return respond(false,fmt::format("Preset {} vide : sauvegarde-le d'abord",slot+1),now).dump();
+    std::stringstream ss(g.presets35[slot]); std::string tok; int i=0;
+    while(std::getline(ss,tok,',')&&i<6){ try{g.formation_dragons[i]=std::stoi(tok);}catch(...){} i++; }
+    return done(true,fmt::format("⚔️ Preset d'équipe {} chargé",slot+1)); }
+  if(id=="research"){
+    int node=std::clamp(choice,0,5);
+    if(node>0&&(!g.research35.count(std::to_string(node-1))||g.research35.at(std::to_string(node-1))<1))
+      return respond(false,fmt::format("Prérequis manquant : recherche d'abord « {} »",kResearch35[node-1]),now).dump();
+    int64_t cost=800+node*700;
+    if(g.gold<cost) return respond(false,fmt::format("Il faut {} or pour « {} »",cost,kResearch35[node]),now).dump();
+    g.gold-=cost; g.research35[std::to_string(node)]++;
+    return done(true,fmt::format("🔬 Recherche « {} » niveau {} : bonus permanent du royaume",
+      kResearch35[node],g.research35[std::to_string(node)])); }
+  if(id=="garrison"){
+    static const char* roles[]={"avant","ailes","arriere"};
+    std::string role=roles[std::clamp(choice,0,2)];
+    if(g.food<60) return respond(false,"Il faut 60 nourriture pour entraîner la garnison",now).dump();
+    g.food-=60; g.garrison35[role]+=5;
+    return done(true,fmt::format("🛡️ Garnison {} : {} défenseurs prêts",role,g.garrison35[role])); }
+  if(id=="season_claim"){
+    if(g.season_start35<0) g.season_start35=now;
+    int pts=20+quality/2; g.season_points35+=pts;
+    int64_t gold=200+pts*4; g.gold+=gold; g.gems+=2;
+    return done(true,fmt::format("🏆 Saison de ligue {} : +{} points (total {}), +{} or, +2 gemmes",
+      g.season35+1,pts,g.season_points35,gold)); }
+  if(id=="season_reset"){
+    if(g.season_start35<0||now-g.season_start35<28*86400)
+      return respond(false,"La saison dure 28 jours avant réinitialisation des ligues",now).dump();
+    int reward=5+g.season_points35/100; g.gems+=reward;
+    g.season35++; g.season_points35=0; g.season_start35=now;
+    return done(true,fmt::format("🌅 Nouvelle saison {} : récompense de fin +{} gemmes, ligues réinitialisées",g.season35+1,reward)); }
+  if(id=="production"){
+    int step=std::clamp(choice,0,3);
+    if(step==0){ g.prod35["minerai"]+=6;
+      return done(true,fmt::format("⛏️ Mine : +6 minerai (stock {})",g.prod35["minerai"])); }
+    if(step==1){ if(g.prod35["minerai"]<3) return respond(false,"Il faut 3 minerai à fondre",now).dump();
+      g.prod35["minerai"]-=3; g.prod35["lingots"]+=2;
+      return done(true,fmt::format("🔥 Fonte : +2 lingots (stock {})",g.prod35["lingots"])); }
+    if(step==2){ if(g.prod35["lingots"]<2) return respond(false,"Il faut 2 lingots à forger",now).dump();
+      g.prod35["lingots"]-=2; g.prod35["armes"]+=1;
+      return done(true,fmt::format("🔨 Forge : +1 arme légendaire (stock {})",g.prod35["armes"])); }
+    if(g.prod35["armes"]<1) return respond(false,"Forge d'abord une arme à équiper",now).dump();
+    g.prod35["armes"]-=1; g.prod35["equipes"]+=1; g.rune_power35=std::min(80,g.rune_power35+5);
+    return done(true,fmt::format("⚔️ Arme équipée sur ton équipe : +5% puissance ({} équipements)",g.prod35["equipes"])); }
+  if(id=="action_result"){
+    int score=std::clamp(cmd.value("score",0),0,100000);
+    bool win=cmd.value("win",0)!=0;
+    int dodges=std::clamp(cmd.value("dodges",0),0,999);
+    g.action_best35=std::max(g.action_best35,score);
+    if(win)g.action_wins35++;
+    int64_t gold=150+score/10+dodges*15; g.gold+=gold; g.food+=60;
+    if(win){ g.gems+=3; g.universal_fragments+=8; }
+    return done(win,fmt::format("{} Combat d'action {} : score {}, {} esquives, +{} or, +60 nourriture{}",
+      win?"🌟":"🌿",win?"gagné":"terminé",score,dodges,gold,win?", +3 gemmes, +8 fragments":"")); }
+  if(id=="duo_trial"){
+    if(g.food<100) return respond(false,"Il faut 100 nourriture pour l'épreuve du duo yin-yang",now).dump();
+    g.food-=100; bool win=quality>=50;
+    if(win){ g.orbs+=6; g.universal_fragments+=12; }
+    return done(win,fmt::format("{} Duo Soleil×Lune yin-yang {} : +6 orbes, +12 fragments",
+      win?"☯️":"🌿",win?"en harmonie":"à réaccorder")); }
+  return "";
+}
+
+
 json modes14_json(int64_t now){
   json modes=json::array();
   for(auto& m:kModes14){int lvl=mode_level(m.id);
@@ -1798,7 +1995,8 @@ std::string legend_record33(const std::string& op,const json& cmd,int64_t now){
   legend_refresh_week33(now);
   std::string cat; int sap=2;
   auto has=[&](const char* s){ return op.find(s)!=std::string::npos; };
-  if(op=="feature34"){
+  if(op=="feature35"){ cat="collection"; sap=5;
+  } else if(op=="feature34"){
     const Feature34* f=find_feature34(cmd.value("id",std::string("")));
     std::string c=f?f->cat:"";
     cat=c=="Combat"?"raid":c=="Pets"?"elevage":c=="Social"?"guilde":
@@ -3260,6 +3458,14 @@ json save_json() {
     {"claimed",g.claimed33},{"journal",g.journal33},{"titles",g.titles33}};
   j["v34"]={{"counts",g.counts34},{"best",g.best34},{"daily",g.daily34},
     {"values",g.values34},{"journal",g.journal34},{"total",g.total34},{"wins",g.wins34}};
+  j["v35"]={{"counts",g.counts35},{"values",g.values35},{"furniture",g.furniture35},
+    {"research",g.research35},{"garrison",g.garrison35},{"prod",g.prod35},
+    {"journal",g.journal35},{"presets",g.presets35},{"total",g.total35},{"wins",g.wins35},
+    {"spark",g.spark35},{"pity",g.pity35},{"rune_set",g.rune_set35},{"rune_power",g.rune_power35},
+    {"genome_a",g.genome_a35},{"genome_b",g.genome_b35},{"nature_lock",g.nature_lock35},
+    {"evo_cond",g.evo_cond35},{"comfort",g.comfort35},{"season",g.season35},
+    {"season_points",g.season_points35},{"season_start",g.season_start35},
+    {"action_best",g.action_best35},{"action_wins",g.action_wins35}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -3753,6 +3959,34 @@ bool load_json(const json& j) {
       for(auto& kv:ng.daily34) kv.second=std::clamp(kv.second,0,3);
       for(auto& kv:ng.values34) kv.second=std::clamp(kv.second,0,2);
     }catch(...){ /* champs 34.0 corrompus : valeurs par défaut, partie gardée */ }
+    try{ auto v=j.value("v35",json::object()); // 35.0 additif
+      ng.counts35=v.value("counts",std::map<std::string,int>{});
+      ng.values35=v.value("values",std::map<std::string,int>{});
+      ng.furniture35=v.value("furniture",std::map<std::string,int>{});
+      ng.research35=v.value("research",std::map<std::string,int>{});
+      ng.garrison35=v.value("garrison",std::map<std::string,int>{});
+      ng.prod35=v.value("prod",std::map<std::string,int>{});
+      ng.journal35=v.value("journal",std::vector<std::string>{});
+      ng.presets35=v.value("presets",std::vector<std::string>{});
+      ng.total35=std::clamp(v.value("total",0),0,100000000);
+      ng.wins35=std::clamp(v.value("wins",0),0,100000000);
+      ng.spark35=std::clamp(v.value("spark",0),0,100000);
+      ng.pity35=std::clamp(v.value("pity",0),0,10);
+      ng.rune_set35=std::clamp(v.value("rune_set",0),0,4);
+      ng.rune_power35=std::clamp(v.value("rune_power",0),0,80);
+      ng.genome_a35=std::clamp(v.value("genome_a",0),0,63);
+      ng.genome_b35=std::clamp(v.value("genome_b",20),0,63);
+      ng.nature_lock35=std::clamp(v.value("nature_lock",0),0,1);
+      ng.evo_cond35=std::clamp(v.value("evo_cond",0),0,5);
+      ng.comfort35=std::clamp(v.value("comfort",0),0,10000);
+      ng.season35=std::clamp(v.value("season",0),0,10000);
+      ng.season_points35=std::clamp(v.value("season_points",0),0,100000000);
+      ng.season_start35=v.value("season_start",int64_t(-1));
+      ng.action_best35=std::clamp(v.value("action_best",0),0,100000000);
+      ng.action_wins35=std::clamp(v.value("action_wins",0),0,100000000);
+      if(ng.journal35.size()>80) ng.journal35.erase(ng.journal35.begin(),ng.journal35.end()-80);
+      if(ng.presets35.size()>3) ng.presets35.resize(3);
+    }catch(...){ /* champs 35.0 corrompus : défauts, partie gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -4648,7 +4882,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -6952,6 +7186,11 @@ std::string handle_command_inner33(const std::string& command_json) {
           ?fmt::format(" • 🏆 PROMOTION ligue {} !",league_name_after):std::string("")),now).dump();
     }
 
+    if(op=="feature35"){
+      std::string r35=feature35_command(cmd,now);
+      if(!r35.empty()) return r35;
+      return respond(false,"Système 35.0 inconnu",now).dump();
+    }
     if(op=="feature34"){
       std::string r34=feature34_command(cmd,now);
       if(!r34.empty()) return r34;

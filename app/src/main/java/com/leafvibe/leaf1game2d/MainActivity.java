@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
             SCR_WORLD3D = 27, SCR_STRATEGY = 28, SCR_KINGDOM16 = 29, SCR_PET_DETAIL = 30,
             SCR_RAID25 = 31, SCR_RAID_BATTLE25 = 32, SCR_MODE26 = 33,
             SCR_ARENA27 = 34, SCR_CLAN27 = 35, SCR_SHEET27 = 36, SCR_KINGDOMS28 = 37,
-            SCR_PLAY32 = 38, SCR_LEGEND33 = 39, SCR_ATELIER34 = 40; // 34 Atelier Anime
+            SCR_PLAY32 = 38, SCR_LEGEND33 = 39, SCR_ATELIER34 = 40, SCR_TITANS35 = 41; // 35 Titans anime
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -188,6 +188,7 @@ public class MainActivity extends Activity {
     private final Play32 play32 = new Play32(); // 32 hub jeux jouables
     private final Legend33 legend33 = new Legend33(); // 33 arbre géant 2027
     private final Anime34 anime34 = new Anime34(); // 34 tout IA anime
+    private final Titans35 titans35 = new Titans35(); // 35 titans IA massifs
     private String sheet27Item = "tour_cristal", sheet27Label = "Tour Cristal Leaf";
     private boolean raidResultShown = false;
     private boolean filamentFailed = false;
@@ -234,9 +235,13 @@ public class MainActivity extends Activity {
         try {
             anime34.setContext(this);
             arena27.petSprites = new android.graphics.Bitmap[48];
-            for (int i = 0; i < 48; i++)
-                arena27.petSprites[i] = i < 16 ? anime34.bitmap("pets", i)
-                        : raidAssets.bitmap("pets_hd", i - 16, 384);
+            titans35.setContext(this);
+            for (int i = 0; i < 48; i++) {
+                arena27.petSprites[i] = titans35.pet(i); // 35.0 titans massifs
+                if (arena27.petSprites[i] == null)
+                    arena27.petSprites[i] = i < 16 ? anime34.bitmap("pets", i)
+                            : raidAssets.bitmap("pets_hd", i - 16, 384);
+            }
             arena27.buildingSprites = new android.graphics.Bitmap[16];
             for (int i = 0; i < 16; i++) arena27.buildingSprites[i] = anime34.bitmap("buildings", i);
             arena27.cardSprites = new android.graphics.Bitmap[16];
@@ -336,6 +341,17 @@ public class MainActivity extends Activity {
         });
         anime34.open();
         goScreen(SCR_ATELIER34, "Atelier Anime 34", "32 activités jouables, tout IA anime…", "🎨");
+    }
+    // 35.0 : Titans IA massifs + mécanismes complétés des autres jeux.
+    private void openTitans35() {
+        titans35.setContext(this);
+        titans35.setState(state == null ? null : state.optJSONObject("modes35"));
+        titans35.setCallback((op, extra) -> {
+            command(op, extra, true);
+            titans35.setState(state == null ? null : state.optJSONObject("modes35"));
+        });
+        titans35.open();
+        goScreen(SCR_TITANS35, "Titans 35", "Pets IA massifs, action esquive, génétique, runes, spark…", "🐲");
     }
     private void goScreen(int target, String title, String subtitle, String icon) {
         saveScroll(); showTransition(title, subtitle, icon, () -> { screen = target; scroll = scrollFor(target); if (target == SCR_EXPLORE) syncAvatarFromState(); });
@@ -923,6 +939,7 @@ public class MainActivity extends Activity {
             case SCR_KINGDOMS28: return "Royaumes"; case SCR_PLAY32: return "Jeux 32";
             case SCR_LEGEND33: return "La Légende Vivante";
             case SCR_ATELIER34: return "Atelier Anime 34";
+            case SCR_TITANS35: return "Titans 35";
             default: return "Leaf of Legend";
         }
     }
@@ -1500,8 +1517,12 @@ public class MainActivity extends Activity {
             // 34.0 : fonds peints IA anime originaux en priorité.
             String bg34 = "kingdom".equals(name) ? "kingdom" : "battle".equals(name) ? "battle" : null;
             if (bg34 != null) {
-                anime34.setContext(getContext());
-                bmp = anime34.background(bg34);
+                titans35.setContext(getContext());
+                bmp = titans35.bg(bg34); // 35.0 fonds IA cosmique/citadelle
+                if (bmp == null) {
+                    anime34.setContext(getContext());
+                    bmp = anime34.background(bg34);
+                }
                 if (bmp != null) { artCache.put(name, bmp); return bmp; }
             }
             for (String ext : new String[]{".jpg", ".webp", ".png"}) {
@@ -1531,6 +1552,17 @@ public class MainActivity extends Activity {
         // balayage holographique. Templates par élément/plan/stade -> 2000x10.
         private final Map<Integer, Bitmap> artCellCache = new HashMap<>();
         private Bitmap artCellBitmap(int index) {
+            // 35.0 : 64 titans IA massifs détourés en priorité partout.
+            {
+                int idx64 = Math.floorMod(index, 64);
+                Bitmap tb = artCellCache.get(1000 + idx64);
+                if (tb == null) {
+                    titans35.setContext(getContext());
+                    tb = titans35.pet(idx64);
+                    if (tb != null) artCellCache.put(1000 + idx64, tb);
+                }
+                if (tb != null) return tb;
+            }
             // 34.0 : 48 pets IA anime détourés (16 nouveaux + 32 existants).
             int idx48 = Math.floorMod(index, 48);
             if (idx48 < 16) {
@@ -2932,7 +2964,7 @@ public class MainActivity extends Activity {
             String[][] rowA = {
                     {"🏡", "Village"}, {"🏙️", "Ville"}, {"🃏", "Arène 3v3"}, {"👹", "Boss vagues"},
                     {"⭐", "Campagne idle"}, {"🌍", "Monde MMO"}, {"🏰", "Raid"}, {"🏆", "Ligues/clan"},
-                    {"⚔️", "Combat"}, {"🗺️", "Aventure"}, {"🧭", "Route 25 îles"}, {"🛡️", "Guilde"}, {"🎮", "Jeux 32"}, {"🌳", "Légende 2027"}, {"🎨", "Atelier Anime 34"}};
+                    {"⚔️", "Combat"}, {"🗺️", "Aventure"}, {"🧭", "Route 25 îles"}, {"🛡️", "Guilde"}, {"🎮", "Jeux 32"}, {"🌳", "Légende 2027"}, {"🎨", "Atelier Anime 34"}, {"🐲", "Titans 35"}};
             Runnable[] actA = {
                     () -> openMode26(0), () -> openMode26(1), () -> openMode26(2), () -> openMode26(3),
                     () -> openMode26(4), () -> openMode26(5), () -> openMode26(6), () -> openMode26(7),
@@ -2940,7 +2972,7 @@ public class MainActivity extends Activity {
                     () -> goScreen(SCR_ADVENTURE, "Aventure", "Chapitres méthodiques et boss…", "🗺️"),
                     () -> { screen = SCR_ROUTE; scroll = scrollFor(screen); invalidate(); },
                     () -> goScreen(SCR_GUILD, "Guilde", "Membres, boss, quêtes, boutique…", "🛡️"),
-                    () -> openPlay32(null), () -> openLegend33(), () -> openAtelier34()};
+                    () -> openPlay32(null), () -> openLegend33(), () -> openAtelier34(), () -> openTitans35()};
             // Rangée 2 : gestion du royaume et des pets.
             String[][] rowB = {
                     {"🎒", "Inventaire"}, {"💞", "Élevage"}, {"🛍️", "Boutique"}, {"🥚", "Index/œufs"},
@@ -3719,6 +3751,20 @@ public class MainActivity extends Activity {
                 if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
                     card(c, 4, bottomA - 11, 92, 9, 0xEE263238);
                     textCenter(c, toastMsg, 50, bottomA - 5.2f, 3.6f, 0xFFFFE58A, true);
+                }
+                if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
+                flushGL(true); c.restore(); return;
+            }
+            if (screen == SCR_TITANS35) {
+                suppressGLFrame = true;
+                titans35.setContext(getContext());
+                titans35.setState(state == null ? null : state.optJSONObject("modes35"));
+                titans35.draw(c, 100f * u(), h - 9f * u(), System.currentTimeMillis());
+                drawNav(c); drawCinematicOverlay(c);
+                float bottomT = h / u() - 9;
+                if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
+                    card(c, 4, bottomT - 11, 92, 9, 0xEE263238);
+                    textCenter(c, toastMsg, 50, bottomT - 5.2f, 3.6f, 0xFFFFE58A, true);
                 }
                 if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
                 flushGL(true); c.restore(); return;
@@ -10762,6 +10808,11 @@ public class MainActivity extends Activity {
                     if (!dragged) {
                         if (screen == SCR_LEGEND33 && y < getHeight() - 9*u()) {
                             legend33.touch(x - ox(), y, 100f * u(), getHeight() - 9f * u(),
+                                    System.currentTimeMillis());
+                            invalidate(); return true;
+                        }
+                        if (screen == SCR_TITANS35 && y < getHeight() - 9*u()) {
+                            titans35.touch(x - ox(), y, 100f * u(), getHeight() - 9f * u(),
                                     System.currentTimeMillis());
                             invalidate(); return true;
                         }

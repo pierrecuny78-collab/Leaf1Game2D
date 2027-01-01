@@ -1901,3 +1901,50 @@ TEST_CASE("34.0 Atelier Anime 32 activites jouables sauvegarde v34") {
   exported["v34"] = {{"counts", "pas-un-objet"}, {"total", "beaucoup"}};
   REQUIRE(import_save(exported.dump()));
 }
+
+TEST_CASE("35.0 Titans mecanismes completes sauvegarde v35") {
+  reset_game();
+  int64_t t = 1767225600;
+  cmd("new_game", t);
+  cmd("tick", t + 8 * 3600);
+  auto s = cmd("state", t + 8 * 3600)["state"];
+  REQUIRE(s["modes35"]["genome"]["ivs"].size() == 6);
+  // Génétique parents + verrou nature + œuf
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 1, {{"id","genome_parents"},{"a",3},{"b",20}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 2, {{"id","nature_lock"}})["ok"] == true);
+  // Recherche prérequis refusé avant paiement
+  int64_t gold0 = cmd("state", t + 8 * 3600 + 3)["state"]["gold"].get<int64_t>();
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 4, {{"id","research"},{"choice",2}})["ok"] == false);
+  REQUIRE(cmd("state", t + 8 * 3600 + 5)["state"]["gold"].get<int64_t>() == gold0);
+  // Production chaîne complète miner->fondre->forger->équiper
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 6, {{"id","production"},{"choice",0}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 7, {{"id","production"},{"choice",1}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 8, {{"id","production"},{"choice",2}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 9, {{"id","production"},{"choice",3}})["ok"] == true);
+  s = cmd("state", t + 8 * 3600 + 10)["state"];
+  REQUIRE(s["modes35"]["production"]["equipes"] == 1);
+  // Meubles, runes, preset, garnison, saison, action
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 11, {{"id","furniture_place"},{"choice",2},{"cell",5}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 12, {{"id","rune_set"},{"choice",3}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 13, {{"id","preset_save"},{"choice",0}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 14, {{"id","preset_load"},{"choice",0}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 15, {{"id","garrison"},{"choice",1}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 16, {{"id","season_claim"},{"quality",80}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 17, {{"id","action_result"},{"score",5000},{"win",1},{"dodges",7}})["ok"] == true);
+  s = cmd("state", t + 8 * 3600 + 18)["state"];
+  REQUIRE(s["modes35"]["action_wins"] == 1);
+  REQUIRE(s["modes35"]["comfort"].get<int>() > 0);
+  // Spark refusé si insuffisant
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 19, {{"id","banner_spark"}})["ok"] == false);
+  // Sauvegarde v35 additive, ancienne sans v35, corrompue tolérée
+  auto exported = json::parse(export_save());
+  REQUIRE(exported["schema"] == 17);
+  REQUIRE(exported.contains("v35"));
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", t + 8 * 3600 + 20)["state"]["modes35"]["action_wins"] == 1);
+  exported.erase("v35");
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", t + 8 * 3600 + 21)["state"]["dragons"].size() >= 3);
+  exported["v35"] = {{"counts","pas-un-objet"},{"spark","beaucoup"}};
+  REQUIRE(import_save(exported.dump()));
+}
