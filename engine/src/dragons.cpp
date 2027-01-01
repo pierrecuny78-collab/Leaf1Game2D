@@ -678,6 +678,14 @@ struct Game {
   std::map<std::string,int> chosen44; // menu/combat/raid/breed_a/breed_b/team/dev/style
   std::map<std::string,int> opponent44; // bot_id -> visites+scouts+revanches
   std::vector<std::string> journal44;
+  // Leaf of Legend 45.0 (schéma 17, bloc additif "v45") : formes de
+  // royaumes, bâtiments/habitats détaillés, fond menu selon œuf/pet,
+  // arène élixir et village sauvage 5D. Aucun ancien champ retiré.
+  int menu45_element=-1; std::string menu45_egg_id, menu45_source;
+  std::map<std::string,int> building45_assign; // bâtiment -> dragon_id
+  std::map<std::string,int> counts45;
+  int wild45_captures=0, wild45_visits=0;
+  std::vector<std::string> journal45;
 };
 
 Game g;
@@ -3663,26 +3671,37 @@ json kingdom16_json(int64_t now){
 // ---- Leaf of Legend 25.0 : cibles, deck, simulation monde/guilde ----
 json raid25_json(int64_t now){
   static const char* biomes[]={"Citadelle Obsidienne","Forteresse Magma","Sanctuaire Abyssal","Royaume Engrenages"};
-  static const char* layouts[]={"Anneau de murs","Couloirs croisés","Îlots défensifs","Spirale de tours"};
+  static const char* layouts[]={"Losange","Carré","Rectangle","Croix","Anneau","Spirale",
+    "Îlots défensifs","Couloirs croisés","Étoile","Triangle","Fer à cheval","Labyrinthe"};
   json targets=json::array();
-  for(size_t i=0;i<bot_catalog().size();++i){auto& b=bot_catalog()[i];int lv=bot_level(b,now);
-    int seed=int(hash64(uint64_t(i*1000003+now/3600+g.raid25_sim_day*7919))%100000);
-    targets.push_back({{"bot_id",b.id},{"name",std::string("Royaume de ")+b.name},{"owner",b.name},
-      {"guild",b.guild},{"level",lv},{"biome",int(i%4)},{"biome_name",biomes[i%4]},
-      {"layout",int((i+g.raid25_sim_day)%4)},{"layout_name",layouts[(i+g.raid25_sim_day)%4]},
-      {"seed",seed},{"defense_power",300+lv*70+int(i%7)*55},
-      {"towers",4+int(i%5)},{"walls",18+int(i%13)},{"heroes",1+int(i%3)},
-      {"pets",3+int(i%6)},{"loot_gold",900+lv*180},{"loot_gems",3+lv/3},
-      {"loot_fragments",12+lv*2},{"shield_active",((now/3600+int(i))%17)==0},
-      {"league",league_name13(400+lv*90+int(i%9)*160)},
-      {"league_points",400+lv*90+int(i%9)*160},
-      {"power",900+lv*140+int(i%7)*120},
-      {"buildings",10+int(i%9)+lv/4},
-      {"progression",std::clamp(12+lv*2+int(i%11),5,98)},
-      {"trend",int(i%3)-1},
-      {"history",g.opponent44.count(b.id)?g.opponent44.at(b.id):0},
-      {"last_result",g.raid25_last_target==std::string(b.id)?g.raid25_last_result:std::string("")},
-      {"revenge",std::find(g.revenge_targets.begin(),g.revenge_targets.end(),std::string(b.id))!=g.revenge_targets.end()},
+  // 45 : 24 dresseurs simulés x 5 tranches = 120 adversaires, niveaux
+  // étalés du débutant au champion, 12 formes de royaume différentes.
+  for(int tier=0;tier<5;++tier) for(size_t i=0;i<bot_catalog().size();++i){
+    auto& b=bot_catalog()[i];
+    int idx=tier*int(bot_catalog().size())+int(i);
+    int lv=std::clamp(2+tier*19+int((i*7+tier*3)%17),1,100);
+    int layout=idx%12;
+    int seed=int(hash64(uint64_t(idx*1000003+now/3600+g.raid25_sim_day*7919))%100000);
+    std::string bid=fmt::format("{}#{}",b.id,tier);
+    int league_pts=180+lv*72+int(i%9)*90;
+    targets.push_back({{"bot_id",bid},{"base_bot_id",b.id},
+      {"name",fmt::format("Royaume {} de {}",layouts[layout],b.name)},{"owner",b.name},
+      {"guild",b.guild},{"level",lv},{"tier45",tier},{"biome",int((i+tier)%4)},
+      {"biome_name",biomes[(i+tier)%4]},{"layout",layout},{"layout_name",layouts[layout]},
+      {"shape45",layouts[layout]},{"seed",seed},
+      {"defense_power",260+lv*68+int(i%7)*45},
+      {"towers",3+std::min(6,lv/14)+int(i%3)},{"walls",14+lv/2+int(i%9)},
+      {"heroes",1+std::min(4,lv/22)},{"pets",3+std::min(9,lv/10)+int(i%4)},
+      {"loot_gold",700+lv*165},{"loot_gems",2+lv/4},{"loot_fragments",10+lv*2},
+      {"shield_active",((now/3600+idx)%23)==0},
+      {"league",league_name13(league_pts)},{"league_points",league_pts},
+      {"power",760+lv*138+int(i%7)*110},
+      {"buildings",8+std::min(24,lv/3)+int(i%6)},
+      {"progression",std::clamp(6+lv+int(i%9),5,99)},
+      {"trend",int((i+tier)%3)-1},
+      {"history",g.opponent44.count(bid)?g.opponent44.at(bid):0},
+      {"last_result",g.raid25_last_target==bid?g.raid25_last_result:std::string("")},
+      {"revenge",std::find(g.revenge_targets.begin(),g.revenge_targets.end(),bid)!=g.revenge_targets.end()},
       {"simulated",true}});}
   // 39 deck raid = uniquement les pets possédés de Pierre, uniques :
   // équipe choisie d'abord, puis ses plus forts pour compléter à 8.
@@ -3714,7 +3733,12 @@ json raid25_json(int64_t now){
       {"species_name",sp?sp->name:pet->name},{"body_plan",plan},
       {"pet_stage",pet->stage},{"pet_level",pet->level},{"element",sp?sp->element:2},
       {"glb_lineage",glb_by_plan[plan]},{"glb_stage",std::clamp(1+pet->stage/2,1,5)},
-      {"owned",true},{"deck_slot",pet->deck_slot}});
+      {"owned",true},{"deck_slot",pet->deck_slot},
+      {"exact_pet45",true},{"visual_stage45",pet->stage},
+      {"deploy_delay45",2.2+pet->stage*0.35},
+      {"skill45",sp?skills()[std::clamp(sp->element,0,9)][3].name:"Compétence Leaf"},
+      {"skill_power45",sp?skills()[std::clamp(sp->element,0,9)][3].power:2.0},
+      {"skill_kind45",sp?skills()[std::clamp(sp->element,0,9)][3].kind:0}});
   }
   json world=json::array();
   for(int i=0;i<12;++i){const auto& b=bot_catalog()[i%bot_catalog().size()];
@@ -3962,6 +3986,10 @@ json save_json() {
     {"biome",g.biome43},{"counts",g.counts43},{"wins",g.wins43},
     {"style",g.style43},{"journal",g.journal43}};
   j["v44"]={{"chosen",g.chosen44},{"opponent",g.opponent44},{"journal",g.journal44}};
+  j["v45"]={{"menu_element",g.menu45_element},{"menu_egg_id",g.menu45_egg_id},
+    {"menu_source",g.menu45_source},{"building_assign",g.building45_assign},
+    {"counts",g.counts45},{"wild_captures",g.wild45_captures},
+    {"wild_visits",g.wild45_visits},{"journal",g.journal45}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -4588,6 +4616,18 @@ bool load_json(const json& j) {
       ng.journal44=v.value("journal",std::vector<std::string>{});
       if(ng.journal44.size()>40) ng.journal44.erase(ng.journal44.begin(),ng.journal44.end()-40);
     }catch(...){ /* v44 absent/corrompu : défauts, sauvegarde gardée */ }
+    try{ auto v=j.value("v45",json::object()); // 45 additif schéma 17
+      ng.menu45_element=std::clamp(v.value("menu_element",-1),-1,9);
+      ng.menu45_egg_id=v.value("menu_egg_id",std::string(""));
+      ng.menu45_source=v.value("menu_source",std::string(""));
+      ng.building45_assign=v.value("building_assign",std::map<std::string,int>{});
+      ng.counts45=v.value("counts",std::map<std::string,int>{});
+      for(auto& kv:ng.counts45) kv.second=std::clamp(kv.second,0,1000000);
+      ng.wild45_captures=std::clamp(v.value("wild_captures",0),0,1000000);
+      ng.wild45_visits=std::clamp(v.value("wild_visits",0),0,1000000);
+      ng.journal45=v.value("journal",std::vector<std::string>{});
+      if(ng.journal45.size()>40) ng.journal45.erase(ng.journal45.begin(),ng.journal45.end()-40);
+    }catch(...){ /* v45 absent/corrompu : défauts, sauvegarde gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -5135,6 +5175,201 @@ json modes44_json(int64_t now){
     {"contexts",json::array({"menu","combat","raid","breed_a","breed_b","team","dev","style"})},
     {"note","44 : tu choisis ton pet toi-même, aucun remplacement aléatoire. Adversaires simulés hors ligne."}};
 }
+// ---- Leaf of Legend 45.0 : formes, bâtiments, habitats, arène, 5D ----
+int dragon_income_potential45(const Dragon& d,int element){
+  const Species* sp=find_species(d.species); if(!sp) return 0;
+  int base=2+d.level+d.stage*3+sp->rarity*2+(d.shiny?2:0)+d.stars;
+  int pct=current_themed_income_pct()+tower_income_pct(element);
+  return (base*(100+pct)+50)/100;
+}
+struct Building45Info{
+  std::string id,name,icon,kind,role,identity,skill,skill_desc;
+  int level=0,max_level=99,art=0,element=-1;
+  int64_t upgrade_cost=0; int upgrade_seconds=0;
+};
+std::vector<Building45Info> building45_catalog(){
+  std::vector<Building45Info> out;
+  struct Def{const char* id;const char* role;const char* identity;const char* skill;const char* desc;int art;};
+  static const Def defs[]={
+    {"hotel_ville","Cœur du royaume","Toit de feuilles, horloge et salle du trône : lui seul débloque la croissance des autres.","Décret royal","Bouclier temporaire du royaume et ouvriers supplémentaires.",0},
+    {"murs","Enceinte","Chemin de ronde continu qui ralentit les attaquants avant les tours.","Mur vivant","Les murs se referment et ralentissent les ennemis proches.",1},
+    {"portes","Entrée fortifiée","Portes gardiennes où visiteurs et dresseurs entrent concrètement.","Herse de cristal","Ferme les entrées et repousse la première vague.",1},
+    {"tours_defense","Artillerie","Tour de cristal qui cible sol et air, distincte des tours gardiennes élémentaires.","Salve prismatique","Tirs en éventail sur sol et air.",1},
+    {"caserne","Entraînement","Cour où tes pets défenseurs s'entraînent et restent visibles.","Appel des compagnons","Renforts de pets défenseurs pendant un raid défensif.",2},
+    {"autel_heros","Héros","Sanctuaire des talents et du retour rapide des héros.","Résurrection douce","Un héros vaincu revient avec une partie de sa vie.",5},
+    {"entrepot_or","Trésor","Coffres et comptoir : protège l'or, ne produit pas de nourriture.","Coffre scellé","Réduit l'or perdu et augmente le butin défensif.",3},
+    {"entrepot_nourriture","Réserves","Grenier et cuisine des pets : protège la nourriture, pas l'or.","Festin de réserve","Nourriture bonus après une récolte d'habitats.",3},
+    {"laboratoire","Recherche","Runes, forge et technologies des ères, sans refaire la boutique.","Surcharge runique","Compétences des pets plus fortes pendant un combat.",3},
+    {"musee","Culture","Reliques et frise des ères : prestige et titres, aucune production.","Aura des reliques","Bonus de titres et de prestige du royaume.",0},
+    {"habitat_leaf","Habitat partagé","Enclos vivant où tes pets placés marchent, dorment et produisent.","Chœur des habitats","Récolte d'or renforcée selon les pets hébergés.",2},
+    {"portail_guilde","Guilde","Hall de guilde simulée : boss, quêtes, coffres et membres visibles.","Renfort de guilde","Aide simulée hors ligne contre les boss.",5},
+    {"ferme","Production nourriture","Champs et grange : produit de la nourriture chaque minute.","Récolte dorée","Nourriture instantanée selon son niveau.",3},
+    {"nurserie","Incubation","Dôme d'œufs chauffé : éclosions plus rapides, aucun pet créé ici.","Chaleur maternelle","Réduit le temps d'incubation restant.",4},
+    {"temple","Évolution","Temple des formes : évolutions moins chères, distinct de la nurserie.","Bénédiction des formes","Bonus de puissance après une évolution par nourriture.",5},
+    {"tour","Combat","Tour de combat des batailles classiques, distincte de l'artillerie du raid.","Visée du guet","Bonus d'attaque en bataille.",1},
+    {"portail","Expéditions","Portail des expéditions longues et rentables, distinct du portail de guilde.","Route étoilée","Expéditions plus longues et meilleur butin.",5},
+    {"boutique","Commerce","Boutique du royaume : prix réduits, distincte du marché d'échange.","Solde royal","Réductions supplémentaires dans la boutique.",3}};
+  for(auto& d:defs){
+    Building45Info b; b.id=d.id; b.role=d.role; b.identity=d.identity;
+    b.skill=d.skill; b.skill_desc=d.desc; b.art=d.art;
+    const Building16Info* b16=building16_info(b.id);
+    if(b16){ b.name=b16->name; b.icon=b16->icon; b.kind="royaume";
+      b.level=building16_level(b.id);
+      b.upgrade_cost=300+int64_t(b.level)*b.level*140+b.level*260;
+      b.upgrade_seconds=30+b.level*45; }
+    else { b.kind="royaume";
+      for(auto& p:kBuildings) if(b.id==p.id){ b.name=p.name; b.icon="🏠";
+        b.level=building_level(p.id); b.max_level=5;
+        b.upgrade_cost=b.level>=5?0:int64_t(p.base_cost)*(b.level+1); } }
+    out.push_back(b);
+  }
+  static const char* hab_identity[]={
+    "Caldeira chaude, roches de braise et nids fumants.",
+    "Bassin, cascades et nénuphars pour les pets d'eau.",
+    "Prairie, grand arbre et fleurs pour les pets nature.",
+    "Terrasses de pierre et grottes pour les pets terre.",
+    "Paratonnerres et nuages bas pour les pets foudre.",
+    "Grotte de glace et aurores pour les pets glace.",
+    "Terrasse solaire et lanternes pour les pets lumière.",
+    "Bois de lune et brume douce pour les pets ombre.",
+    "Atelier de métal et engrenages pour les pets acier.",
+    "Observatoire cosmique et orbes pour les pets cosmos."};
+  for(int e=0;e<10;++e){
+    Building45Info b; b.id=fmt::format("habitat_{}",e);
+    b.name=fmt::format("Habitat {}",kElements[e].name); b.icon="🌿";
+    b.kind="habitat"; b.element=e; b.art=2; b.level=g.habitats[e]; b.max_level=5;
+    b.role=fmt::format("Production {} selon les pets placés",kElements[e].name);
+    b.identity=hab_identity[e];
+    b.skill=fmt::format("Récolte {}",kElements[e].name);
+    b.skill_desc="L'or par minute dépend exactement des pets hébergés, de leur niveau, stade, rareté et étoiles.";
+    b.upgrade_cost=b.level<=0?400+e*150:(b.level>=5?0:350LL*b.level);
+    out.push_back(b);
+  }
+  for(int e=0;e<10;++e){
+    Building45Info b; b.id=fmt::format("tower_{}",e);
+    b.name=fmt::format("Tour gardienne {}",kElements[e].name); b.icon="🗼";
+    b.kind="tour"; b.element=e; b.art=1; b.level=g.tower_level[e]; b.max_level=10;
+    b.role=fmt::format("Gardien {} : revenus, défense et événements",kElements[e].name);
+    b.identity=fmt::format("Tour de cristal {} gardée par un pet compatible choisi par toi.",kElements[e].name);
+    b.skill=fmt::format("Garde {}",kElements[e].name);
+    b.skill_desc="Avec un gardien : bonus de revenus de l'habitat, défense du gardien et récompenses d'événements.";
+    b.upgrade_cost=tower_upgrade_cost(e,b.level);
+    out.push_back(b);
+  }
+  return out;
+}
+json building45_stats(const Building45Info& b,int level){
+  int seed=0; for(char ch:b.id) seed+=int((unsigned char)ch);
+  int l=std::max(0,level);
+  return {{"hp",900+seed*3+l*(180+seed%90)},
+    {"dps",(b.kind=="tour"||b.id=="tours_defense"||b.id=="tour")?45+l*22+seed%30:8+l*4+seed%12},
+    {"range",(b.kind=="tour"||b.id=="tours_defense")?6+std::min(6,l/2):2+std::min(4,l/3)},
+    {"speed",l>=10?"Très rapide":l>=5?"Rapide":"Normale"},
+    {"targets",(b.kind=="tour"||b.id=="tours_defense"||b.id=="tour")?"Sol + air":"—"},
+    {"production",l*(12+seed%25)},{"capacity",b.kind=="habitat"?habitat_capacity(l):0},
+    {"skill_power_pct",std::min(120,l*6+seed%15)},
+    {"tier",building_tier(l)},{"tier_name",building_tier_name(l)},
+    {"visual_tier45",l<=1?0:l<=4?1:2},
+    {"visual_scale_pct",82+building_tier(l)*17},
+    {"visual_height_pct",80+building_tier(l)*34}};
+}
+json pet45_json(const Dragon& d,int element){
+  const Species* sp=find_species(d.species);
+  int income=element>=0?dragon_income_potential45(d,element):dragon_income_min(d);
+  return {{"id",d.id},{"name",d.name},{"species",d.species},
+    {"species_name",sp?sp->name:d.name},{"element",sp?sp->element:0},
+    {"element2",sp?sp->element2:-1},{"level",d.level},{"stage",d.stage},
+    {"power",dragon_power(d)},{"habitat",d.habitat},{"deck_slot",d.deck_slot},
+    {"income_per_min",income},{"income_per_hour",income*60},
+    {"gold_per_day",income*60*24},{"fav",d.fav},{"shiny",d.shiny},
+    {"visual_index",sp?std::abs((sp->visual_seed*31+sp->body_plan*7+sp->element*13)%64):0},
+    {"body_plan",sp?sp->body_plan:0}};
+}
+json modes45_json(int64_t now){
+  static const char* shapes[]={"Losange","Carré","Rectangle","Croix","Anneau","Spirale",
+    "Îlots défensifs","Couloirs croisés","Étoile","Triangle","Fer à cheval","Labyrinthe"};
+  json shape_arr=json::array(); for(auto* s:shapes) shape_arr.push_back(s);
+  json buildings=json::array();
+  for(auto& b:building45_catalog()){
+    int assigned=g.building45_assign.count(b.id)?g.building45_assign.at(b.id):-1;
+    const Dragon* ad=find_dragon(assigned);
+    json inside=json::array();
+    if(b.kind=="habitat") for(auto& d:g.dragons) if(d.habitat==b.element)
+      inside.push_back(pet45_json(d,b.element));
+    if(b.kind=="tour"&&g.tower_dragon[b.element]>=0){
+      const Dragon* gd=find_dragon(g.tower_dragon[b.element]);
+      if(gd) inside.push_back(pet45_json(*gd,b.element));
+    }
+    if(ad&&b.kind!="habitat"&&b.kind!="tour") inside.push_back(pet45_json(*ad,-1));
+    buildings.push_back({{"id",b.id},{"name",b.name},{"icon",b.icon},{"kind",b.kind},
+      {"role",b.role},{"identity",b.identity},{"skill",b.skill},
+      {"skill_desc",b.skill_desc},{"level",b.level},{"max_level",b.max_level},
+      {"art45",b.art},{"element",b.element},{"upgrade_cost",b.upgrade_cost},
+      {"upgrade_seconds",b.upgrade_seconds},{"stats",building45_stats(b,b.level)},
+      {"next_stats",building45_stats(b,std::min(b.max_level,b.level+1))},
+      {"assigned_dragon_id",ad?assigned:-1},
+      {"assigned_name",ad?ad->name:std::string("")},{"pets_inside",inside},
+      {"unique_function45",true}});
+  }
+  json habitats=json::array();
+  for(int e=0;e<10;++e){
+    json inside=json::array(), candidates=json::array();
+    for(auto& d:g.dragons){
+      const Species* sp=find_species(d.species);
+      if(d.habitat==e) inside.push_back(pet45_json(d,e));
+      if(habitat_compatible(sp,e)) candidates.push_back(pet45_json(d,e));
+    }
+    std::sort(candidates.begin(),candidates.end(),[](const json& a,const json& b){
+      return a.value("income_per_min",0)>b.value("income_per_min",0);});
+    if(candidates.size()>24) candidates.erase(candidates.begin()+24,candidates.end()); // 45 snapshot léger
+    habitats.push_back({{"element",e},{"element_name",kElements[e].name},
+      {"level",g.habitats[e]},{"capacity",habitat_capacity(g.habitats[e])},
+      {"housed",housed_count(e)},{"bank",g.habitat_bank[e]},
+      {"bank_cap",habitat_bank_cap(e)},{"income_per_min",habitat_income_min(e)},
+      {"income_per_hour",habitat_income_min(e)*60},
+      {"upgrade_cost",g.habitats[e]<=0?400+e*150:(g.habitats[e]>=5?0:350*g.habitats[e])},
+      {"pets_inside",inside},{"candidates_best_first",candidates}});
+  }
+  json spots=json::array();
+  static const float spot_xy[8][2]={{18,30},{34,62},{48,24},{58,70},{72,38},{84,64},{27,82},{66,84}};
+  static const char* spot_names[]={"Pont de bois","Maison champignon","Grand arbre","Pique-nique",
+    "Pont de pierre","Maison violette","Ruisseau aux galets","Maison orange"};
+  int64_t day=now/86400;
+  for(int i=0;i<8;++i){
+    const Species& sp=catalog()[size_t(hash64(uint64_t(day*1009+i*9176+45))%catalog().size())];
+    int lvl=std::max(1,g.player_level+int(hash64(uint64_t(day+i*131))%9)-2);
+    int chance=std::clamp(72-lvl/2+sp.rarity*-3,25,88);
+    spots.push_back({{"index",i},{"name",spot_names[i]},{"x",spot_xy[i][0]},{"y",spot_xy[i][1]},
+      {"species",sp.id},{"species_name",sp.name},{"element",sp.element},
+      {"rarity",sp.rarity},{"level",lvl},{"chance_pct",chance},
+      {"visual_index",std::abs((sp.visual_seed*31+sp.body_plan*7+sp.element*13)%64)},
+      {"body_plan",sp.body_plan}});
+  }
+  int menu_element=g.menu45_element;
+  std::string menu_source=g.menu45_source;
+  if(menu_element<0){
+    Dragon* d=find_dragon(g.chosen44.count("menu")?g.chosen44.at("menu"):g.menu43_pet);
+    const Species* sp=d?find_species(d->species):nullptr;
+    menu_element=sp?sp->element:2; menu_source="pet";
+  }
+  return {{"shapes",shape_arr},{"shape_count",12},{"opponent_count",120},
+    {"opponent_levels","2 à 98, 5 tranches"},{"buildings",buildings},
+    {"building_count",int(buildings.size())},{"habitats",habitats},
+    {"menu_element",menu_element},{"menu_egg_id",g.menu45_egg_id},
+    {"menu_source",menu_source},{"wild_spots",spots},
+    {"wild_captures",g.wild45_captures},{"wild_visits",g.wild45_visits},
+    {"counts",g.counts45},{"journal",g.journal45},
+    {"music_menu","music_menu45"},{"music_raid","music_raid45"},
+    {"arena",{{"name","Arène Élixir Leaf"},{"cards","tes pets possédés"},
+      {"elixir_max",10},{"towers",6},{"crowns_max",3},
+      {"note","Arène originale inspirée des mécaniques cartes/élixir/tours/couronnes, aucun asset copié."}}},
+    {"note","45 : formes variées, bâtiments uniques, habitats selon pets, œufs différents, village 5D rivières/ponts. Simulés hors ligne."}};
+}
+void journal45_push(const std::string& msg){
+  g.journal45.push_back(msg);
+  if(g.journal45.size()>40) g.journal45.erase(g.journal45.begin(),g.journal45.end()-40);
+}
+
 json modes37_json(int64_t now){
   struct Hub{const char* id;const char* name;const char* desc;std::vector<const char*> entries;};
   static const std::vector<Hub> hubs={
@@ -5754,7 +5989,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now); s["modes45"]=modes45_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -8409,7 +8644,8 @@ std::string handle_command_inner33(const std::string& command_json) {
       std::string bid=cmd.value("bot_id",std::string(""));
       std::string action=cmd.value("action",std::string("visit"));
       bool found=false; std::string bname;
-      for(auto& b:bot_catalog()) if(bid==b.id){found=true;bname=b.name;}
+      std::string base45=bid.substr(0,bid.find('#'));
+      for(auto& b:bot_catalog()) if(base45==b.id){found=true;bname=b.name;}
       if(!found) return respond(false,"Adversaire inconnu",now).dump();
       if(action!="visit"&&action!="scout"&&action!="revenge")
         return respond(false,"Action adversaire inconnue",now).dump();
@@ -8419,6 +8655,73 @@ std::string handle_command_inner33(const std::string& command_json) {
       g.journal44.push_back(m);
       if(g.journal44.size()>40) g.journal44.erase(g.journal44.begin(),g.journal44.end()-40);
       return respond(true,m,now).dump();
+    }
+
+    if(op.rfind("v45_",0)==0){ // 45 bâtiments/habitats/menu/village 5D
+      auto bump45=[&](const std::string& k){ g.counts45[k]++; };
+      if(op=="v45_menu_theme"){
+        std::string src=cmd.value("source",std::string("pet"));
+        if(src=="pet"){ g.menu45_element=-1; g.menu45_source="pet"; }
+        else if(src=="egg"){ if(g.menu45_egg_id.empty()) return respond(false,"Achète d'abord un œuf pour son décor",now).dump(); g.menu45_source="egg"; }
+        else return respond(false,"Source de décor inconnue",now).dump();
+        bump45("menu_theme");
+        return respond(true,src=="pet"?"🎨 Fond du Menu : couleur de ton pet équipé":"🎨 Fond du Menu : décor de ton dernier œuf acheté",now).dump();
+      }
+      if(op=="v45_building_assign"){
+        std::string id=cmd.value("id",std::string(""));
+        int pid=cmd.value("dragon_id",-1);
+        bool known=false; std::string bname;
+        for(auto& b:building45_catalog()) if(b.id==id){known=true;bname=b.name;}
+        if(!known) return respond(false,"Bâtiment inconnu",now).dump();
+        if(pid<0){ g.building45_assign.erase(id); bump45("assign_off");
+          return respond(true,fmt::format("🏠 {} : aucun pet assigné",bname),now).dump(); }
+        Dragon* d=find_dragon(pid);
+        if(!d) return respond(false,"Choisis un pet que tu possèdes",now).dump();
+        g.building45_assign[id]=pid; bump45("assign");
+        std::string m=fmt::format("🏠 {} veille sur {} (visible à l'intérieur)",d->name,bname);
+        journal45_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="v45_habitat_best"){
+        int e=std::clamp(cmd.value("element",0),0,9);
+        if(g.habitats[e]<=0) return respond(false,"Construis d'abord cet habitat",now).dump();
+        std::vector<Dragon*> cand;
+        for(auto& d:g.dragons) if(habitat_compatible(find_species(d.species),e)) cand.push_back(&d);
+        std::sort(cand.begin(),cand.end(),[&](Dragon* a,Dragon* b){
+          return dragon_income_potential45(*a,e)>dragon_income_potential45(*b,e);});
+        int cap=habitat_capacity(g.habitats[e]), placed=0;
+        for(auto& d:g.dragons) if(d.habitat==e) d.habitat=-1;
+        for(Dragon* d:cand){ if(placed>=cap) break; d->habitat=e; placed++; }
+        bump45("habitat_best"); gain_player_xp(15);
+        std::string m=fmt::format("🌿 Habitat {} : {} meilleur(s) producteur(s) placé(s), {} or/min, {} or/heure",
+          kElements[e].name,placed,habitat_income_min(e),habitat_income_min(e)*60);
+        journal45_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="v45_wild_capture"){
+        int idx=std::clamp(cmd.value("index",0),0,7);
+        int64_t day=now/86400;
+        const Species& sp=catalog()[size_t(hash64(uint64_t(day*1009+idx*9176+45))%catalog().size())];
+        int lvl=std::max(1,g.player_level+int(hash64(uint64_t(day+idx*131))%9)-2);
+        int chance=std::clamp(72-lvl/2-sp.rarity*3,25,88);
+        bump45("wild_try"); g.wild45_visits++;
+        if(rng_int(100)<chance){
+          Dragon d; d.id=g.next_id++; d.species=sp.id; d.name=sp.name;
+          d.level=lvl; d.stage=std::min(2,lvl/10); d.bond=55;
+          if(g.habitats[sp.element]>0&&housed_count(sp.element)<habitat_capacity(g.habitats[sp.element]))
+            d.habitat=sp.element;
+          g.dragons.push_back(d); g.captures++; g.wild45_captures++;
+          discover_species(sp.id); gain_player_xp(40); event_bump("capture",now);
+          std::string m=fmt::format("✨ Village 5D : {} niveau {} capturé par amitié ({}% annoncé), aucun pet perdu",sp.name,lvl,chance);
+          journal45_push(m); return respond(true,m,now).dump();
+        }
+        g.food+=30;
+        std::string m=fmt::format("🍃 {} s'éloigne vers le pont ({}% annoncé) : +30 nourriture, réessaie, aucun pet perdu",sp.name,chance);
+        journal45_push(m); return respond(false,m,now).dump();
+      }
+      if(op=="v45_arena_open"){
+        bump45("arena_open"); g.wild45_visits+=0;
+        return respond(true,"🃏 Arène Élixir Leaf : tes pets possédés, élixir, tours et couronnes",now).dump();
+      }
+      return respond(false,"Opération 45 inconnue",now).dump();
     }
     if(op.rfind("dim43_",0)==0){ // 43 dimensions : menu 2D, MMO 4D, sauvage 5D, jeux, style
       auto bump43=[&](const std::string& k){ g.counts43[k]++; };
@@ -9142,6 +9445,8 @@ std::string handle_command_inner33(const std::string& command_json) {
         if(rarity>best_rarity){best_rarity=rarity;best_name=sp->name;}
       }
       if(g.egg_history.size()>60) g.egg_history.erase(g.egg_history.begin(),g.egg_history.end()-60);
+      g.menu45_element=std::clamp(e.element,0,9); g.menu45_egg_id=e.id; g.menu45_source="egg";
+      g.counts45["egg_theme"]++;
       gain_player_xp(10*count);
       return respond(true,fmt::format("{} x{} ouvert{} ! Meilleur pet : {} ({}) — voir l'inventaire deck et l'index",e.name,count,count>1?"s":"",best_name,rarity_name(best_rarity)),now).dump();
     }
@@ -9305,14 +9610,15 @@ std::string handle_command_inner33(const std::string& command_json) {
       if(g.sim_journal.size()>80)g.sim_journal.erase(g.sim_journal.begin(),g.sim_journal.end()-80);
       return respond(true,fmt::format("Simulation hors ligne avancée de {} jour(s) : royaumes, guildes, boss, tournois et classement ont évolué",days),now).dump();}
     if(op=="raid25_finish"){
-      const BotInfo* bot=find_bot(cmd.value("bot_id",std::string("lina")));
+      std::string bid45=cmd.value("bot_id",std::string("lina"));
+      const BotInfo* bot=find_bot(bid45.substr(0,bid45.find('#')));
       if(!bot)return respond(false,"Royaume ennemi simulé introuvable",now).dump();
       int destruction=std::clamp(cmd.value("destruction",0),0,100);
       int town_hall=std::clamp(cmd.value("town_hall",0),0,1);
       int seconds=std::clamp(cmd.value("seconds",0),0,600);
       int deployed=std::clamp(cmd.value("deployed",0),0,80);
       int stars=destruction>=100?3:(destruction>=50&&town_hall)?2:(destruction>=50||town_hall)?1:0;
-      int lv=bot_level(*bot,now);
+      int lv=std::clamp(cmd.value("target_level",bot_level(*bot,now)),1,100);
       int64_t loot_gold=(900+lv*180)*destruction/100;
       int64_t loot_gems=destruction>=50?(3+lv/3):0;
       int64_t loot_fragments=(12+lv*2)*destruction/100;
@@ -9336,7 +9642,7 @@ std::string handle_command_inner33(const std::string& command_json) {
       if(eggs>0){const Species& sp=catalog()[rng_int(int(catalog().size()))];Egg e;e.id=g.next_id++;e.species=sp.id;e.shiny=rng_chance(5);e.total=egg_seconds(&sp);e.ready_at=now+e.total;g.eggs.push_back(e);discover_species(sp.id);}
       std::string line=fmt::format("Raid cartes contre {} ({}) : {}% détruit, hôtel de ville {}, {} carte(s) déployée(s), {}s, {} étoile(s), butin {} or, {} gemmes, {} fragments, {} carte(s), {} œuf(s) (simulé hors ligne).",
         bot->name,bot->guild,destruction,town_hall?"détruit":"debout",deployed,seconds,stars,loot_gold,loot_gems,loot_fragments,cards,eggs);
-      g.raid25_last_target=bot->id;g.raid25_last_result=line;
+      g.raid25_last_target=bid45;g.raid25_last_result=line;
       g.raid25_replays.push_back(line);g.raid25_journal.push_back(line);
       g.battle_replay.push_back(line);g.raid_history.push_back(line);g.replays15.push_back(line);
       if(g.raid25_replays.size()>30)g.raid25_replays.erase(g.raid25_replays.begin(),g.raid25_replays.end()-30);

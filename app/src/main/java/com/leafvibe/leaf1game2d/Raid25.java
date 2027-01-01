@@ -28,6 +28,8 @@ public final class Raid25 {
         public int art, cost, level, hp, dps, count;
         public boolean ultimate, spell, siege, hero, flying;
         public String petName = "", glbLineage = "", species = ""; public int petStage = -1, glbStage = 0, petId = -1, visualIndex = 0, element = 2;
+        public String skill45 = "Compétence Leaf"; public double skillPower45 = 2.0;
+        public int skillKind45 = 0; public float deployDelay45 = 2.5f;
         CardDef(JSONObject j, int fallbackArt) {
             id = j.optString("id", "card" + fallbackArt);
             name = j.optString("name", "Carte Leaf");
@@ -45,6 +47,11 @@ public final class Raid25 {
             flying = art == 1 || art == 4 || art == 7;
             petName = j.optString("pet_name", ""); glbLineage = j.optString("glb_lineage", ""); species = j.optString("species", ""); petId = j.optInt("pet_id", -1); visualIndex = j.optInt("visual_index", art); element = j.optInt("element", 2); art = visualIndex;
             petStage = j.optInt("pet_stage", -1); glbStage = j.optInt("glb_stage", 0);
+            skill45 = j.optString("skill45", "Compétence Leaf");
+            skillPower45 = j.optDouble("skill_power45", 2.0);
+            skillKind45 = j.optInt("skill_kind45", 0);
+            deployDelay45 = (float) j.optDouble("deploy_delay45", 2.5);
+            if (petId >= 0) hero = true; // 45 chaque pet équipé a sa compétence
         }
     }
 
@@ -64,6 +71,8 @@ public final class Raid25 {
         public int cardArt, element, petStage, petId; public String glbLineage = ""; public int glbStage = 0;
         public String name;
         public float x, z, hp, maxHp, dps, speed, range, cooldown, phase, ultimate;
+        public float deployDelay45 = 0f, skillCooldown45 = 0f, shield45 = 0f, rage45 = 0f;
+        public String skill45 = ""; public double skillPower45 = 2.0; public int skillKind45 = 0;
         public Building targetBuilding;
         public Unit targetUnit;
         public boolean alive = true;
@@ -137,6 +146,10 @@ public final class Raid25 {
             replay.add("Reconnaissance de " + targetName + " — biome " + biomeName() + ", défense simulée hors ligne.");
         }
 
+        public String shapeName45() {
+            return new String[]{"Losange","Carré","Rectangle","Croix","Anneau","Spirale",
+                "Îlots défensifs","Couloirs croisés","Étoile","Triangle","Fer à cheval","Labyrinthe"}[layout];
+        }
         public String biomeName() {
             return new String[]{"Citadelle Obsidienne","Forteresse Magma","Sanctuaire Abyssal","Royaume Engrenages"}[biome];
         }
@@ -147,10 +160,10 @@ public final class Raid25 {
         }
 
         private void buildBase() {
-            layout = Math.floorMod(target.optInt("layout", 0), 4);
+            layout = Math.floorMod(target.optInt("layout", 0), 12); // 45 douze formes
             addBuilding(0, "Citadelle du Roi Dragon", 0, -5.5f, 3.2f, 5200, 0, 0);
             float[][] towers = {{-10,-11},{10,-11},{-13,-1},{13,-1},{0,-13.5f},{-7,4},{7,4}};
-            int towerCount = Math.max(3, Math.min(5, target.optInt("towers", 4))); // 37 base simple
+            int towerCount = Math.max(3, Math.min(7, target.optInt("towers", 4))); // 45 selon niveau
             String[] towerNames = {"Tour Foudre","Canon Magma","Tour Cristal","Tour Abyssale","Tour Engrenage","Tour Phénix","Tour Obsidienne"};
             for (int i = 0; i < towerCount; i++)
                 addBuilding(1, towerNames[i], towers[i][0], towers[i][1], 1.55f, 1900 + i * 160, 105 + i * 14, 8.2f);
@@ -159,18 +172,11 @@ public final class Raid25 {
             addBuilding(3, "Habitat des pets gardiens", -10.5f, 5.5f, 2.1f, 1800, 0, 0);
             addBuilding(4, "Autel des héros ennemis", -4.5f, -11.5f, 1.7f, 1800, 35, 6.5f);
             addBuilding(6, "Portail de guilde", 0, -15f, 2.0f, 2100, 45, 7f);
-            // Murs selon disposition : anneau, couloirs, îlots ou spirale.
-            for (int i = 0; i < 16; i++) {
-                float x, z;
-                // 43 murs en losange (carré tourné, Castle Clash) pour la disposition 0.
-                if (layout == 0) { float t = i / 16f * 4f; int edge = (int) t; float f = t - edge;
-                    float[][] pts = {{0,-15.5f},{15.5f,-5f},{0,5.5f},{-15.5f,-5f},{0,-15.5f}};
-                    x = pts[edge][0] + (pts[edge+1][0] - pts[edge][0]) * f;
-                    z = pts[edge][1] + (pts[edge+1][1] - pts[edge][1]) * f; }
-                else if (layout == 1) { x = -15 + (i % 8) * 4.3f; z = i < 8 ? 7.5f : -14.5f; if (Math.abs(x) < 2) x += 3; }
-                else if (layout == 2) { x = (i % 2 == 0 ? -1 : 1) * (5 + (i / 2 % 3) * 4.5f); z = -13 + (i / 6) * 6.5f; }
-                else { double a = i * 0.62; float r = 6 + i * 0.45f; x = (float)Math.cos(a) * r; z = -5f + (float)Math.sin(a) * r * 0.68f; }
-                addBuilding(7, "Mur obsidienne", x, z, 1.05f, 1250, 0, 0);
+            // 45 murs selon la forme du royaume (12 formes, pas que losange).
+            int wallCount = Math.max(16, Math.min(28, target.optInt("walls", 20)));
+            for (int i = 0; i < wallCount; i++) {
+                float[] pt = shapeWallPoint45(i, wallCount);
+                addBuilding(7, "Mur " + shapeName45(), pt[0], pt[1], 1.05f, 1250, 0, 0);
             }
             int baseTier = Math.max(1, Math.min(5, 1 + target.optInt("level", 5) / 6));
             for (Building b : buildings) b.tier = b.townHall ? Math.min(5, baseTier + 1) : baseTier;
@@ -178,6 +184,46 @@ public final class Raid25 {
             for (int i = 0; i < 4; i++) spawnDefender(i);
         }
 
+        private float[] shapeWallPoint45(int i, int n) {
+            float t = i / (float) n;
+            double a = t * Math.PI * 2;
+            float x = 0, z = -5;
+            switch (layout) {
+                case 0: { float tt = t * 4f; int e = Math.min(3, (int) tt); float f = tt - e;
+                    float[][] pts = {{0,-15.5f},{15.5f,-5f},{0,5.5f},{-15.5f,-5f},{0,-15.5f}};
+                    x = pts[e][0] + (pts[e+1][0]-pts[e][0])*f;
+                    z = pts[e][1] + (pts[e+1][1]-pts[e][1])*f; break; }
+                case 1: { float tt = t * 4f; int e = Math.min(3, (int) tt); float f = tt - e;
+                    float[][] pts = {{-13,-16},{13,-16},{13,6},{-13,6},{-13,-16}};
+                    x = pts[e][0] + (pts[e+1][0]-pts[e][0])*f;
+                    z = pts[e][1] + (pts[e+1][1]-pts[e][1])*f; break; }
+                case 2: { float tt = t * 4f; int e = Math.min(3, (int) tt); float f = tt - e;
+                    float[][] pts = {{-17,-13},{17,-13},{17,3},{-17,3},{-17,-13}};
+                    x = pts[e][0] + (pts[e+1][0]-pts[e][0])*f;
+                    z = pts[e][1] + (pts[e+1][1]-pts[e][1])*f; break; }
+                case 3: x = (i % 2 == 0) ? -4 + (i % 8) * 1.15f : -15 + (i % 10) * 3.3f;
+                    z = (i % 2 == 0) ? -15 + i * 0.85f : -5 + ((i / 10) % 2 == 0 ? -3.5f : 3.5f); break;
+                case 4: x = (float) Math.cos(a) * 14.5f; z = -5f + (float) Math.sin(a) * 10.5f; break;
+                case 5: { double aa = i * 0.55; float r = 4.5f + i * 0.42f;
+                    x = (float) Math.cos(aa) * r; z = -5f + (float) Math.sin(aa) * r * 0.68f; break; }
+                case 6: { int isle = i % 4; float[][] c = {{-10,-11},{10,-11},{-10,2},{10,2}};
+                    double aa = (i / 4) / Math.max(1f, n / 4f) * Math.PI * 2;
+                    x = c[isle][0] + (float) Math.cos(aa) * 4.6f;
+                    z = c[isle][1] + (float) Math.sin(aa) * 3.6f; break; }
+                case 7: x = -16 + (i % 9) * 4f; z = -14 + (i / 9) * 8.5f; if (Math.abs(x) < 2) x += 3; break;
+                case 8: { float r = (i % 2 == 0) ? 15f : 8.5f;
+                    x = (float) Math.cos(a) * r; z = -5f + (float) Math.sin(a) * r * 0.72f; break; }
+                case 9: { float tt = t * 3f; int e = Math.min(2, (int) tt); float f = tt - e;
+                    float[][] pts = {{0,-16},{15,5},{-15,5},{0,-16}};
+                    x = pts[e][0] + (pts[e+1][0]-pts[e][0])*f;
+                    z = pts[e][1] + (pts[e+1][1]-pts[e][1])*f; break; }
+                case 10: { double aa = Math.PI * (0.15 + t * 1.7);
+                    x = (float) Math.cos(aa) * 14.5f; z = -5f + (float) Math.sin(aa) * 10.5f; break; }
+                default: x = -15 + (i % 8) * 4.3f; z = -14.5f + (i / 8) * 6.2f;
+                    if ((i / 8) % 2 == 1) x = 15 - (i % 8) * 4.3f; break;
+            }
+            return new float[]{Math.max(-19f, Math.min(19f, x)), Math.max(-16.5f, Math.min(7.5f, z))};
+        }
         private void spawnDefender(int i) {
             Unit u = new Unit();
             u.friendly = false; u.hero = i == 0; u.flying = i == 2;
@@ -211,10 +257,21 @@ public final class Raid25 {
             return total <= 0f ? 0f : got / total;
         }
         public boolean deployZoneOk(float x, float z) {
-            // 43 base en LOSANGE (carré tourné, Castle Clash) : déploiement
-            // à l'extérieur du losange |x|/19 + |z+5|/13 >= 1, dans le terrain.
+            // 45 zone selon la forme réelle du royaume adverse.
             if (x < -21f || x > 21f || z < -17f || z > 16f) return false;
-            return Math.abs(x) / 19f + Math.abs(z + 5f) / 13f >= 1f;
+            float nx = x / 17f, nz = (z + 5f) / 12f;
+            float r = (float) Math.sqrt(nx * nx + nz * nz);
+            double a = Math.atan2(nz, nx);
+            switch (layout) {
+                case 0: return Math.abs(x) / 19f + Math.abs(z + 5f) / 13f >= 1f;
+                case 1: return Math.abs(x) >= 14.5f || z <= -17f || z >= 7.5f;
+                case 2: return Math.abs(x) >= 18.5f || z <= -14.5f || z >= 4.5f;
+                case 3: return r >= 0.92f && !(Math.abs(x) < 5.5f && z > -16f && z < 6f);
+                case 8: return r >= 0.72f + 0.28f * Math.abs(Math.sin(a * 2.5));
+                case 9: return z >= 6.5f || Math.abs(x) >= 16f - Math.max(0f, z + 5f) * 0.55f || z <= -16f;
+                case 10: return r >= 1.02f || (z > 2f && Math.abs(x) < 7f);
+                default: return r >= 1.0f;
+            }
         }
         public boolean townHallDown() {
             for (Building b : buildings) if (b.townHall) return !b.alive;
@@ -232,7 +289,7 @@ public final class Raid25 {
             if (mana < card.cost) { message = "Mana insuffisant pour " + card.name + " (" + card.cost + ")."; return false; }
             x = Math.max(-21f, Math.min(21f, x)); z = Math.max(-17f, Math.min(16f, z));
             if (!card.spell && !deployZoneOk(x, z)) {
-                message = "Déploie sur le losange cyan autour de la base (les 4 côtés).";
+                message = "Déploie sur le périmètre cyan autour de ce royaume " + shapeName45() + ".";
                 return false;
             }
             mana -= card.cost; started = true; deployed++;
@@ -250,10 +307,13 @@ public final class Raid25 {
                     u.speed = card.siege ? 1.05f : card.flying ? 2.55f : card.hero ? 1.85f : 2.05f;
                     u.range = card.siege ? 6.8f : card.flying ? 3.4f : 1.45f;
                     u.phase = rng.nextFloat() * 6.28f;
+                    u.deployDelay45 = card.deployDelay45;
+                    u.skill45 = card.skill45; u.skillPower45 = card.skillPower45;
+                    u.skillKind45 = card.skillKind45; u.skillCooldown45 = 4f;
                     units.add(u);
                 }
                 effects.add(new Effect(x, z, 3.2f, 0.9f, 15, 0xFF22D3EE));
-                message = card.name + " déployé dans le royaume ennemi !";
+                message = card.name + " arrive dans " + String.format(java.util.Locale.FRANCE, "%.1f", card.deployDelay45) + " s, puis sa compétence " + card.skill45 + " se chargera.";
                 replay.add(Math.round(elapsed) + "s — " + card.name + " déployé sur le périmètre de la base.");
                 if (listener != null) listener.onRaidSound("deploy");
             }
@@ -283,18 +343,46 @@ public final class Raid25 {
             message = card.name + " frappe la base ennemie !";
         }
 
-        public boolean useUltimate() {
+        public boolean useSkill45(int petId) {
             Unit hero = null;
-            for (Unit u : units) if (u.alive && u.friendly && u.hero && u.ultimate >= 100f) { hero = u; break; }
-            if (hero == null) { message = "Ultime pas encore chargé : laisse ton héros combattre."; return false; }
-            hero.ultimate = 0;
+            for (Unit u : units) if (u.alive && u.friendly && u.petId == petId) { hero = u; break; }
+            if (hero == null) { message = "Ce pet n'est pas encore déployé."; return false; }
+            if (hero.deployDelay45 > 0) {
+                message = hero.name + " arrive dans " + String.format(java.util.Locale.FRANCE, "%.1f", hero.deployDelay45) + " s.";
+                return false;
+            }
+            if (hero.skillCooldown45 > 0) {
+                message = hero.skill45 + " de " + hero.name + " prête dans "
+                        + String.format(java.util.Locale.FRANCE, "%.1f", hero.skillCooldown45) + " s.";
+                return false;
+            }
+            hero.skillCooldown45 = 12f; hero.ultimate = 0;
+            float power = (float) hero.skillPower45;
             effects.add(new Effect(hero.x, hero.z, 7f, 1.5f, 14, 0xFFFF7043));
-            for (Building b : buildings) if (b.alive && dist(b.x, b.z, hero.x, hero.z) < 8f) damageBuilding(b, 950);
-            for (Unit u : units) if (u.alive && !u.friendly && dist(u.x, u.z, hero.x, hero.z) < 8f) damageUnit(u, 850);
-            message = "ULTIME de " + hero.name + " !";
-            replay.add(Math.round(elapsed) + "s — Ultime de " + hero.name + ".");
+            if (hero.skillKind45 == 1) {
+                for (Unit u : units) if (u.alive && u.friendly)
+                    u.hp = Math.min(u.maxHp, u.hp + 260f * power);
+            } else if (hero.skillKind45 == 2) {
+                for (Unit u : units) if (u.alive && u.friendly) u.shield45 = 5f;
+            } else if (hero.skillKind45 == 3) {
+                hero.rage45 = 6f;
+                for (Unit u : units) if (u.alive && u.friendly) u.rage45 = Math.max(u.rage45, 4f);
+            } else {
+                for (Building b : buildings) if (b.alive && dist(b.x, b.z, hero.x, hero.z) < 8.5f)
+                    damageBuilding(b, 330f * power);
+                for (Unit u : units) if (u.alive && !u.friendly && dist(u.x, u.z, hero.x, hero.z) < 8.5f)
+                    damageUnit(u, 300f * power);
+            }
+            message = "✦ " + hero.skill45 + " de " + hero.name + " !";
+            replay.add(Math.round(elapsed) + "s — " + hero.skill45 + " (" + hero.name + ").");
             if (listener != null) listener.onRaidSound("ultimate");
             return true;
+        }
+        public boolean useUltimate() {
+            for (Unit u : units) if (u.alive && u.friendly && u.deployDelay45 <= 0
+                    && u.skillCooldown45 <= 0) return useSkill45(u.petId);
+            message = "Compétences en charge : attends la fin du délai de tes pets.";
+            return false;
         }
 
         private static float dist(float ax, float az, float bx, float bz) {
@@ -311,7 +399,8 @@ public final class Raid25 {
             }
         }
         private void damageUnit(Unit u, float dmg) {
-            if (!u.alive) return;
+            if (!u.alive || u.deployDelay45 > 0) return;
+            if (u.shield45 > 0) dmg *= 0.35f;
             u.hp -= dmg;
             if (u.hp <= 0) { u.hp = 0; u.alive = false; effects.add(new Effect(u.x, u.z, 2.2f, 0.7f, 12, 0xFFAB47BC)); }
         }
@@ -332,7 +421,7 @@ public final class Raid25 {
                 if (!b.alive || b.dps <= 0) continue;
                 b.cooldown -= dt;
                 Unit best = null; float bd = 999;
-                for (Unit u : units) if (u.alive && u.friendly) {
+                for (Unit u : units) if (u.alive && u.friendly && u.deployDelay45 <= 0) {
                     float d = dist(b.x, b.z, u.x, u.z);
                     if (d < b.range && d < bd) { bd = d; best = u; }
                 }
@@ -349,7 +438,12 @@ public final class Raid25 {
             for (Unit u : units) {
                 if (!u.alive) continue;
                 u.cooldown -= dt; u.phase += dt * 7f;
-                if (u.hero && u.friendly) u.ultimate = Math.min(100f, u.ultimate + dt * 7f);
+                if (u.deployDelay45 > 0) { u.deployDelay45 -= dt; continue; }
+                if (u.skillCooldown45 > 0) u.skillCooldown45 -= dt;
+                if (u.shield45 > 0) u.shield45 -= dt;
+                if (u.rage45 > 0) u.rage45 -= dt;
+                if (u.friendly) u.ultimate = u.skillCooldown45 <= 0 ? 100f
+                        : Math.min(99f, (1f - u.skillCooldown45 / 12f) * 100f);
                 if (u.friendly) {
                     Unit enemy = nearestEnemy(u, u.siege ? 0f : 7.5f);
                     if (enemy != null) { fightUnit(u, enemy, dt); continue; }
@@ -360,7 +454,7 @@ public final class Raid25 {
                     else if (u.cooldown <= 0) {
                         u.cooldown = u.siege ? 1.5f : 0.8f;
                         if (u.siege || u.flying) fire(u, b, null, u.dps * (u.siege ? 1.6f : 0.85f));
-                        else damageBuilding(b, u.dps * 0.8f);
+                        else damageBuilding(b, u.dps * 0.8f * (u.rage45 > 0 ? 1.6f : 1f));
                         if (u.hero) u.ultimate = Math.min(100f, u.ultimate + 9f);
                     }
                 } else {
@@ -432,7 +526,7 @@ public final class Raid25 {
             else if (u.cooldown <= 0) {
                 u.cooldown = 0.8f;
                 if (u.flying || u.siege) fire(u, null, enemy, u.dps * 0.85f);
-                else damageUnit(enemy, u.dps * 0.8f);
+                else damageUnit(enemy, u.dps * 0.8f * (u.rage45 > 0 ? 1.6f : 1f));
                 if (u.hero && u.friendly) u.ultimate = Math.min(100f, u.ultimate + 11f);
             }
         }

@@ -2477,3 +2477,51 @@ TEST_CASE("44 choix explicite pet et adversaires progression") {
   { auto sv = json::parse(save); sv["v44"] = "corrompu";
     REQUIRE(import_save(sv.dump())); }
 }
+
+TEST_CASE("45 formes niveaux batiments habitats oeufs village") {
+  auto s = cmd("state", 3000)["state"];
+  auto tg = s["raid25"]["targets"];
+  REQUIRE(tg.size() == 120);
+  std::set<int> layouts, levels;
+  for (auto& t : tg) { layouts.insert(t["layout"].get<int>()); levels.insert(t["level"].get<int>()); }
+  REQUIRE(layouts.size() == 12);
+  REQUIRE(levels.size() >= 40);
+  REQUIRE(*levels.begin() <= 5);
+  REQUIRE(*levels.rbegin() >= 90);
+  auto cards = s["raid25"]["cards"];
+  REQUIRE(!cards.empty());
+  for (auto& card : cards) {
+    REQUIRE(card["pet_id"].get<int>() >= 0);
+    REQUIRE(card["exact_pet45"] == true);
+    REQUIRE(card.contains("skill45"));
+    REQUIRE(card["deploy_delay45"].get<double>() > 0);
+  }
+  auto m45 = s["modes45"];
+  REQUIRE(m45["shape_count"] == 12);
+  REQUIRE(m45["building_count"] == 38);
+  REQUIRE(m45["habitats"].size() == 10);
+  REQUIRE(m45["wild_spots"].size() == 8);
+  std::set<std::string> roles, skills;
+  for (auto& b : m45["buildings"]) {
+    roles.insert(b["role"].get<std::string>());
+    skills.insert(b["skill"].get<std::string>());
+    REQUIRE(b.contains("stats")); REQUIRE(b.contains("next_stats"));
+    REQUIRE(b.contains("pets_inside"));
+  }
+  REQUIRE(roles.size() == 38);
+  REQUIRE(skills.size() == 38);
+  int id = s["dragons"][0]["id"];
+  auto as = cmd("v45_building_assign", 3000, {{"id","hotel_ville"},{"dragon_id",id}});
+  REQUIRE(as["ok"] == true);
+  REQUIRE(as["state"]["modes45"]["buildings"][0]["assigned_dragon_id"] == id);
+  REQUIRE(cmd("v45_building_assign", 3000, {{"id","inconnu"},{"dragon_id",id}})["ok"] == false);
+  auto th = cmd("v45_menu_theme", 3000, {{"source","pet"}});
+  REQUIRE(th["ok"] == true);
+  auto wc = cmd("v45_wild_capture", 3000, {{"index",0}});
+  REQUIRE(wc.contains("ok"));
+  std::string save = export_save();
+  REQUIRE(save.find("\"v45\"") != std::string::npos);
+  REQUIRE(import_save(save));
+  { auto sv = json::parse(save); sv.erase("v45"); REQUIRE(import_save(sv.dump())); }
+  { auto sv = json::parse(save); sv["v45"] = "corrompu"; REQUIRE(import_save(sv.dump())); }
+}

@@ -38,6 +38,16 @@ public final class Arena27 {
     // 28.0 sprites détourés fournis par MainActivity (background eraser).
     public Bitmap[] petSprites, buildingSprites, cardSprites, iconSprites;
     public Bitmap bgAnime; // 34 fond arène peint IA anime
+    // 45 cartes joueur = pets possédés exacts de Pierre (nom/niveau/stade/art).
+    public String[] ownedNames45 = new String[0];
+    public int[] ownedArt45 = new int[0], ownedLevel45 = new int[0], ownedStage45 = new int[0];
+    public Bitmap[] ownedSprites45;
+    private boolean owned45(int cardIdx) {
+        return ownedNames45 != null && ownedNames45.length > 0 && cardIdx < 6;
+    }
+    private String ownedName45(int cardIdx) {
+        return owned45(cardIdx) ? ownedNames45[cardIdx % ownedNames45.length] : DECK[cardIdx].name;
+    }
     private Bitmap sprite(Bitmap[] arr, int idx) {
         return arr == null || arr.length == 0 ? null : arr[Math.floorMod(idx, arr.length)];
     }
@@ -950,7 +960,9 @@ public final class Arena27 {
         c.drawOval(new RectF(cx - r * 0.8f, fy(f, un.y) + r * 0.55f,
                 cx + r * 0.8f, fy(f, un.y) + r * 0.95f), p);
         circleOutline(c, cx, fy(f, un.y) + r * 0.72f, r * 0.85f, teamColor, Math.max(2.5f, cell * 0.14f));
-        Bitmap petSprite = sprite(petSprites, un.card * 4 + (un.team == 0 ? 1 : 17));
+        Bitmap petSprite = un.team == 0 && owned45(un.card)
+                ? sprite(ownedSprites45, un.card)
+                : sprite(petSprites, un.card * 4 + (un.team == 0 ? 1 : 17));
         if (petSprite != null) {
             drawSprite(c, petSprite, cx, cy, r * 3.1f, un.team != 0);
             if (un.stun > 0f) text(c, "★ ★", cx, cy - r * 1.8f, u * 0.04f, 0xFF29B6F6, Paint.Align.CENTER, true);
@@ -1065,7 +1077,8 @@ public final class Arena27 {
         c.drawRoundRect(art, rad * 0.7f, rad * 0.7f, p);
         p.setShader(null);
         int deckIdx = 0; for (int i = 0; i < DECK.length; i++) if (DECK[i] == card) deckIdx = i;
-        Bitmap cardSprite = sprite(cardSprites, deckIdx * 2);
+        Bitmap cardSprite = owned45(deckIdx) ? sprite(ownedSprites45, deckIdx)
+                : sprite(cardSprites, deckIdx * 2);
         if (cardSprite != null) {
             c.save(); c.clipRect(art);
             drawSprite(c, cardSprite, art.centerX(), art.centerY(), Math.max(art.width(), art.height()) * 1.05f, false);
@@ -1099,9 +1112,13 @@ public final class Arena27 {
                 dr * 1.25f, 0xFFFFFFFF, Paint.Align.CENTER, true);
         // name + kind
         float nameSize = u * (mini ? 0.026f : 0.034f);
-        text(c, card.name, r.centerX(), r.top + r.height() * 0.78f, nameSize,
+        text(c, owned45(deckIdx) ? ownedName45(deckIdx) : card.name,
+                r.centerX(), r.top + r.height() * 0.78f, nameSize,
                 0xFF263238, Paint.Align.CENTER, true);
-        text(c, card.kind + (card.count > 1 ? " ×" + card.count : ""), r.centerX(),
+        text(c, owned45(deckIdx)
+                        ? "Ton pet Niv." + (deckIdx < ownedLevel45.length ? ownedLevel45[deckIdx] : 1)
+                        + " stade " + ((deckIdx < ownedStage45.length ? ownedStage45[deckIdx] : 0) + 1)
+                        : card.kind + (card.count > 1 ? " ×" + card.count : ""), r.centerX(),
                 r.top + r.height() * 0.93f, u * (mini ? 0.024f : 0.030f),
                 0xFF6A1B9A, Paint.Align.CENTER, true);
     }
