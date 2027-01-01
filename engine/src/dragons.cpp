@@ -3667,10 +3667,11 @@ json raid25_json(int64_t now){
   for(auto& d:g.dragons) if(d.deck_slot>=0) deck_pets.push_back(&d);
   std::sort(deck_pets.begin(),deck_pets.end(),[](const Dragon* a,const Dragon* b){return a->deck_slot<b->deck_slot;});
   std::vector<const Dragon*> rest;
-  for(auto& d:g.dragons) if(d.deck_slot<0) rest.push_back(&d);
+  // 41 si Pierre a choisi ses pets, seuls ceux-ci partent (aucun ajout).
+  if(deck_pets.empty()) for(auto& d:g.dragons) if(d.deck_slot<0) rest.push_back(&d);
   std::sort(rest.begin(),rest.end(),[](const Dragon* a,const Dragon* b){return dragon_power(*a)>dragon_power(*b);});
   for(auto* d:rest){ if(deck_pets.size()>=8) break; deck_pets.push_back(d); }
-  if(deck_pets.size()>8) deck_pets.resize(8);
+  if(deck_pets.size()>6) deck_pets.resize(6);
   json cards=json::array();
   for(size_t i=0;i<deck_pets.size();++i){
     const Dragon* pet=deck_pets[i]; const Species* sp=find_species(pet->species);
@@ -5491,7 +5492,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}};
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}};
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},

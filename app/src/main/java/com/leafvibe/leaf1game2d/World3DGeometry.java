@@ -306,9 +306,10 @@ public final class World3DGeometry {
             float h11=terrainHeight(x1,z1,theme), h01=terrainHeight(x0,z1,theme);
             float avg=(h00+h10+h11+h01)/4f;
             if (Math.hypot((x0+x1)/2,(z0+z1)/2) > islandRadius(iRing)) continue;
-            float n=hash(i*73+j*131+theme);
-            // Prairie joyeuse en damier doux, plage crème, hauts menthe/neige rosée.
-            float[] grass = ((i+j)%2==0) ? col(0.42f,0.83f,0.40f) : col(0.52f,0.87f,0.44f);
+            float n=0.5f+0.5f*(float)Math.sin((x0+z0)*0.16+theme)*0.5f
+                    +0.25f*(float)Math.cos((x0-z0)*0.11-theme);
+            // 41 prairie continue simple, aucun damier.
+            float[] grass = mix(col(0.43f,0.82f,0.42f), col(0.56f,0.89f,0.47f), Math.max(0f,Math.min(1f,n)));
             float[] c = avg < -1.02f ? mix(col(0.96f,0.84f,0.58f),col(1.00f,0.92f,0.70f),n)
                     : avg < -0.35f ? mix(col(0.55f,0.90f,0.72f),col(0.98f,0.88f,0.62f),0.45f)
                     : mix(grass, ELEMENT[theme%10], 0.05f+0.07f*n);
@@ -336,34 +337,13 @@ public final class World3DGeometry {
         for(int i=0;i<(q==0?10:26);i++){double a=hash(i*41+theme)*6.283f;float r=islandRadius(iRing)+4f+hash(i*67)*15f;
             disc(b,(float)Math.cos(a)*r,-0.60f,(float)Math.sin(a)*r,1.5f,0.42f,cola(0.85f,0.96f,1f,0.58f),6f,8);}
         float cy=terrainHeight(0,0,theme);
-        disc(b,0,cy+0.10f,0,7.6f,6.4f,INK,0,28);
-        disc(b,0,cy+0.14f,0,7.25f,6.10f,CORAL,0,28);
-        disc(b,0,cy+0.17f,0,6.5f,5.45f,CREAM,0,28);
-        disc(b,0,cy+0.20f,0,5.2f,4.35f,mix(EMERALD,CREAM,0.35f),0,28);
-        disc(b,0,cy+0.22f,0,2.15f,1.80f,GOLD,5f,24);
         for(int i=0;i<12;i++){double a=i*Math.PI/6;
             disc(b,(float)Math.cos(a)*5.85f,cy+0.20f,(float)Math.sin(a)*4.9f,0.42f,0.42f,i%2==0?GOLD:ELEMENT[(theme+i)%10],5f,10);}
         // 29.0 : ni nuages-sphères, ni soleil-boule, ni îles-cônes.
         particles(b,0,cy+1.6f,0,GOLD,q==0?10:28,9f,4242);
         particles(b,0,cy+2.2f,0,col(0.55f,1f,0.72f),q==0?8:22,12f,777);
-        for (int i = 0; i < 22; i++) {
-            float t=i/21f, x=-24+48*t, z=(float)Math.sin(t*6.28)*4.5f;
-            disc(b,x,terrainHeight(x,z,theme)+0.07f,z,1.15f,0.82f,i%2==0?CREAM:mix(CREAM,CORAL,0.22f),0,9);
-            float z2=-22+44*t, x2=(float)Math.cos(t*5.5)*5f;
-            disc(b,x2,terrainHeight(x2,z2,theme)+0.07f,z2,0.95f,1.1f,i%2==0?mix(CREAM,GOLD,0.25f):CREAM,0,9);
-        }
         // 15.1 fleurs, touffes et pierres de chemin bornées par qualité.
-        int flora=q==0?10:q==1?22:28;
-        for(int i=0;i<flora;i++){
-            float a=hash(i*41+theme)*6.283f,r=7f+hash(i*67+theme)*27f;
-            float x=(float)Math.cos(a)*r,z=(float)Math.sin(a)*r*0.92f,y=terrainHeight(x,z,theme);
-            // 29.0 parterres plats (fleurs/tofu) : aucun cône dressé.
-            disc(b,x,y+0.06f,z,0.62f,0.48f,mix(CREAM,CANDY[(theme+i)%6],0.38f),0,8);
-            disc(b,x,y+0.09f,z,0.34f,0.27f,mix(LEAF,CANDY[(theme+i)%6],0.30f),0,7);
-        }
-        plazaGround(b, theme, q);
-        districts(b, districtsUnlocked, theme, q);
-        expansionRings(b, iRing, theme, q);
+        // 41 aucun disque décoratif préplacé : seuls tes placements comptent.
         // Nature + entités en chunks quadrants (culling distance).
         int nature = q == 0 ? 5 : q == 1 ? 11 : 12;
         for (int quad = 0; quad < 4; quad++) {
@@ -379,17 +359,12 @@ public final class World3DGeometry {
                 // 29.0 bosquet = parterre plat + ombre douce (pas d'arbre-cône).
                 float y = terrainHeight(x, z, theme);
                 disc(b, x, y + 0.05f, z, 1.7f, 1.3f, cola(0, 0, 0, 0.16f), 0, 12);
-                disc(b, x, y + 0.08f, z, 1.35f, 1.05f,
-                        i % 4 == 3 ? mix(OBSIDIAN, CREAM, 0.35f)
-                                   : mix(LEAF, CANDY[(theme + i) % 6], 0.22f), 0, 12);
-                disc(b, x, y + 0.11f, z, 0.7f, 0.55f,
-                        mix(CREAM, CANDY[(theme + i + 2) % 6], 0.45f), 0, 10);
             }
             for (Entity e : entities) {
                 if ((e.x < 0) != (qx < 0) || (e.z < 0) != (qz < 0)) continue;
                 entityGround(b, e, theme, e.uid == selectedUid);
             }
-            quadrantGround(b, theme, q, qx, qz);
+            // 41 aucun quartier géométrique.
             // Dresseurs simulés : ombre au sol, sprite héros via fillSprites.
             for (int i = 0; i < 5; i++) {
                 float a=i*1.27f+theme;

@@ -195,7 +195,7 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
         // Tablier du biome jusqu'aux bords de l'écran (aucun vide générique).
         for (int x = -36; x < 36; x += 6) for (int z = -30; z < 24; z += 6)
             mesh.quad(x, -0.06f, z, x + 6, -0.06f, z, x + 6, -0.06f, z + 6, x, -0.06f, z + 6,
-                    ((x + z) / 6 & 1) == 0 ? apron : apronB);
+                    apron);
         // Détails de sol du biome, déterministes par graine du défenseur :
         // mares/lave/éclats plats, jamais de formes dressées.
         for (int i = 0; i < 30; i++) {
@@ -205,32 +205,8 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
             float r = 0.8f + hash(seed + i * 7) * 1.7f;
             mesh.disc(x, -0.03f, z, r, r * 0.62f, withAlpha(accent, 0x30), 10);
         }
-        // Plateforme de la base ennemie (damier doux du biome).
-        for (int x = -11; x < 11; x += 2) for (int z = -9; z < 4; z += 2)
-            mesh.quad(x * 2f, 0, z * 2f, x * 2f + 4, 0, z * 2f, x * 2f + 4, 0, z * 2f + 4, x * 2f, 0, z * 2f + 4,
-                    ((x + z) & 2) == 0 ? groundA : groundB);
-        // Compartiments au sol : cour du donjon, quartiers ressources/habitats.
-        mesh.disc(0, 0.03f, -5.5f, 9.5f, 6.8f, withAlpha(plaza, 0xB8), 26);
-        mesh.ring(0, 0.05f, -5.5f, 9.5f, withAlpha(accent, 0x66), 0f);
-        mesh.disc(-6.5f, 0.03f, -6.5f, 4.4f, 3.4f, withAlpha(0xFFFFD54F, 0x2E), 18);
-        mesh.disc(6.5f, 0.03f, -6.5f, 4.4f, 3.4f, withAlpha(0xFF22D3EE, 0x2E), 18);
-        mesh.disc(-10.5f, 0.03f, 5.5f, 5.2f, 3.6f, withAlpha(0xFF22C55E, 0x2E), 18);
-        mesh.disc(10.5f, 0.03f, 5.5f, 5.2f, 3.6f, withAlpha(0xFF22C55E, 0x2E), 18);
-        mesh.disc(0, 0.03f, -13.5f, 8.5f, 3.6f, withAlpha(accent, 0x2A), 20);
-        // Allées : de la zone de déploiement vers la citadelle et les habitats.
-        mesh.ribbon(0, 16, 0, -5.5f, 2.4f, 0.04f, withAlpha(path, 0x8C));
-        mesh.ribbon(0, 5.5f, -10.5f, 5.5f, 1.6f, 0.04f, withAlpha(path, 0x66));
-        mesh.ribbon(0, 5.5f, 10.5f, 5.5f, 1.6f, 0.04f, withAlpha(path, 0x66));
-        mesh.ribbon(-13, -1, 13, -1, 1.4f, 0.035f, withAlpha(path, 0x4D));
-        // Ligne de compartiment reliant les murs dans l'ordre du layout
-        // (anneau/couloirs/îlots/spirale) : ruban plat sous les sprites murs.
-        Raid25.Building prevWall = null;
-        for (Raid25.Building b : battle.buildings) {
-            if (b.kind != 7) continue;
-            if (prevWall != null && b.alive && prevWall.alive)
-                mesh.ribbon(prevWall.x, prevWall.z, b.x, b.z, 0.85f, 0.045f, withAlpha(accent, 0x59));
-            prevWall = b;
-        }
+        // 41 base simple continue, aucun damier/compartiment/allée géométrique.
+        mesh.quad(-22, 0, -18, 22, 0, -18, 22, 0, 8, -22, 0, 8, groundA);
         // Socles, portées de tours, ombres de contact, décombres plats.
         for (Raid25.Building b : battle.buildings) {
             if (!b.alive) {
