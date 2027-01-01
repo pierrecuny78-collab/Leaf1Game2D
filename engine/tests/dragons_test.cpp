@@ -2312,3 +2312,78 @@ TEST_CASE("40 interactions menu duel 1v1 sauvegarde v40") {
   exported["v40"] = {{"interactions", "beaucoup"}}; REQUIRE(import_save(exported.dump()));
   REQUIRE(cmd("state", 970009)["state"]["dragons"].size() >= 1);
 }
+
+TEST_CASE("42 sanctuaire tribus amitie invocation combat cartes sauvegarde v42") {
+  reset_game(); cmd("new_game", 980000); cmd("tick", 980000 + 12 * 3600);
+  auto s = cmd("state", 980001)["state"];
+  auto m = s["modes42"];
+  REQUIRE(m["heroes"].size() == 6);
+  REQUIRE(m["cards"].size() == 10);
+  int magic = 0, traps = 0;
+  for (auto& card : m["cards"]) (card["kind"] == "Magie" ? magic : traps)++;
+  REQUIRE(magic == 5); REQUIRE(traps == 5);
+  REQUIRE(m["rates"].get<std::string>().find("Aucun achat") != std::string::npos);
+  // Radar + amitié : offre refusée sans esprit, scan puis offre/mini-jeu.
+  REQUIRE(cmd("hybrid42_friend", 980002, {{"action", "offer"}})["ok"] == false);
+  REQUIRE(cmd("hybrid42_radar", 980003, {{"action", "scan"}})["ok"] == true);
+  s = cmd("state", 980004)["state"];
+  REQUIRE(!s["modes42"]["radar"]["name"].get<std::string>().empty());
+  REQUIRE(s["modes42"]["radar"]["chance_pct"].get<int>() >= 5);
+  auto rich = json::parse(export_save());
+  rich["gold"] = 100000; rich["gems"] = 5000; rich["food"] = 100000;
+  import_save(rich.dump());
+  REQUIRE(cmd("hybrid42_friend", 980005, {{"action", "offer"}})["ok"] == true);
+  REQUIRE(cmd("hybrid42_friend", 980006, {{"action", "minigame"}, {"quality", 100}})["ok"] == true);
+  REQUIRE(cmd("hybrid42_radar", 980007, {{"action", "seal"}})["ok"] == true);
+  REQUIRE(cmd("hybrid42_radar", 980008, {{"action", "boss"}})["ok"] == true);
+  size_t n0 = cmd("state", 980009)["state"]["dragons"].size();
+  auto cap = cmd("hybrid42_friend", 980010, {{"action", "capture"}});
+  REQUIRE(cap["ok"] == true); // capture ou échec avec amitié conservée, aucun pet perdu
+  REQUIRE(cmd("state", 980011)["state"]["dragons"].size() >= n0);
+  // Invocation : pitié, fragments, garantie x10, refus sans gemmes.
+  auto poor = json::parse(export_save()); poor["gems"] = 0; import_save(poor.dump());
+  REQUIRE(cmd("hybrid42_summon", 980012, {{"count", 10}})["ok"] == false);
+  rich = json::parse(export_save()); rich["gems"] = 5000; import_save(rich.dump());
+  n0 = cmd("state", 980013)["state"]["dragons"].size();
+  REQUIRE(cmd("hybrid42_summon", 980014, {{"count", 1}})["ok"] == true);
+  REQUIRE(cmd("hybrid42_summon", 980015, {{"count", 10}})["ok"] == true);
+  s = cmd("state", 980016)["state"];
+  REQUIRE(s["dragons"].size() == n0 + 11);
+  REQUIRE(s["modes42"]["counts"]["summon"] == 11);
+  // Assignation sanctuaire + escouade auto de pets possédés + synergies.
+  REQUIRE(cmd("hybrid42_assign", 980017, {{"building", "forge"}})["ok"] == true);
+  REQUIRE(cmd("hybrid42_assign", 980018, {{"building", "inconnu"}})["ok"] == false);
+  REQUIRE(cmd("hybrid42_squad_auto", 980019)["ok"] == true);
+  s = cmd("state", 980020)["state"];
+  REQUIRE(s["modes42"]["synergy"]["members"].size() >= 3);
+  REQUIRE(s["modes42"]["synergy"]["members"].size() <= 6);
+  REQUIRE(s["modes42"]["sanctuary_bonus_pct"].get<int>() >= 3);
+  // Combat hybride : énergie partagée, main 3 cartes, carte, attaque, ultime, fuite.
+  REQUIRE(cmd("hybrid42_battle", 980021, {{"action", "attack"}})["ok"] == false);
+  REQUIRE(cmd("hybrid42_battle_start", 980022)["ok"] == true);
+  s = cmd("state", 980023)["state"];
+  REQUIRE(s["modes42"]["battle"]["active"] == true);
+  REQUIRE(s["modes42"]["battle"]["hand"].size() == 3);
+  REQUIRE(s["modes42"]["battle"]["energy"] == 35);
+  REQUIRE(cmd("hybrid42_battle", 980024, {{"action", "card"}, {"index", 0}})["ok"] == true);
+  REQUIRE(cmd("hybrid42_battle", 980025, {{"action", "attack"}})["ok"] == true);
+  s = cmd("state", 980026)["state"];
+  REQUIRE(s["modes42"]["battle"]["hand"].size() == 3);
+  REQUIRE(s["modes42"]["battle"]["turn"].get<int>() >= 2);
+  auto boost = json::parse(export_save());
+  boost["v42"]["enemy_max"] = 100000; boost["v42"]["enemy_hp"] = 100000;
+  boost["v42"]["energy"] = 80; import_save(boost.dump());
+  REQUIRE(cmd("hybrid42_battle", 980027, {{"action", "ult"}})["ok"] == true);
+  REQUIRE(cmd("hybrid42_battle", 980028, {{"action", "flee"}})["ok"] == true);
+  REQUIRE(cmd("state", 980029)["state"]["modes42"]["battle"]["active"] == false);
+  // Sauvegarde v42 roundtrip + absent/corrompu tolérés, schéma 17.
+  auto exported = json::parse(export_save());
+  REQUIRE(exported["schema"] == 17); REQUIRE(exported.contains("v42"));
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", 980030)["state"]["modes42"]["counts"]["battle"].get<int>() >= 1);
+  exported.erase("v42"); REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", 980031)["state"]["modes42"]["heroes"].size() == 6);
+  exported["v42"] = {{"counts", "pas-un-objet"}, {"battle", "beaucoup"}, {"pity", "x"}};
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", 980032)["state"]["dragons"].size() >= 3);
+}

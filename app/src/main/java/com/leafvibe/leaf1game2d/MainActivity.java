@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
             SCR_RAID25 = 31, SCR_RAID_BATTLE25 = 32, SCR_MODE26 = 33,
             SCR_ARENA27 = 34, SCR_CLAN27 = 35, SCR_SHEET27 = 36, SCR_KINGDOMS28 = 37,
             SCR_PLAY32 = 38, SCR_LEGEND33 = 39, SCR_ATELIER34 = 40, SCR_TITANS35 = 41,
-            SCR_WAR36 = 42, SCR_EVO_TREE38 = 43, SCR_DEVELOP38 = 44; // 38 arbre évolution + développement
+            SCR_WAR36 = 42, SCR_EVO_TREE38 = 43, SCR_DEVELOP38 = 44, SCR_HYBRID42 = 45; // 42 Sanctuaire des Tribus
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -202,6 +202,7 @@ public class MainActivity extends Activity {
     private final Anime34 anime34 = new Anime34(); // 34 tout IA anime
     private final Titans35 titans35 = new Titans35(); // 35 titans IA massifs
     private final War36 war36 = new War36(); // 36 guerre/base/guilde Castle Clash originale
+    private final Hybrid42 hybrid42 = new Hybrid42(); // 42 GDD hybride 5 piliers
     private String sheet27Item = "tour_cristal", sheet27Label = "Tour Cristal Leaf";
     private boolean raidResultShown = false;
     private boolean filamentFailed = false;
@@ -288,7 +289,7 @@ public class MainActivity extends Activity {
         {"boutique","0","🛍️","Boutique"},{"visiter","0","👀","Visiter / Scout"},
         {"ages","0","🏰","Âges & rivaux"},{"tours","0","🗼","Tours gardiennes"},
         {"personnaliser","0","🎨","Personnaliser"},
-        {"raid","1","🏰","Raid ennemi"},{"guerre","1","⚔️","Guerre"},
+        {"sanctuaire42","1","🏰","Sanctuaire 42"},{"raid","1","🏰","Raid ennemi"},{"guerre","1","⚔️","Guerre"},
         {"combat","1","⚔️","Combat & donjons"},{"arene","1","🃏","Arène cartes"},
         {"clan","1","🏆","Guerre de clan"},{"aventure","1","🗺️","Aventure"},
         {"guilde","1","🛡️","Guilde"},{"boss","1","👹","Boss par vagues"},
@@ -315,6 +316,7 @@ public class MainActivity extends Activity {
             case "ages": goScreen(SCR_AGES,"Âges & rivaux","Histoire, défense, raids et musée…","🏰"); break;
             case "tours": goScreen(SCR_TOWERS,"Tours gardiennes","Gardiens élémentaires…","🗼"); break;
             case "personnaliser": goScreen(SCR_CUSTOMIZE,"Personnaliser","Thème, sol, bannière, avatar…","🎨"); break;
+            case "sanctuaire42": openHybrid42(); break;
             case "raid": raidScope="world"; goScreen(SCR_RAID25,"Raid ennemi","Scout, tes pets GLB sur la base ennemie…","⚔️"); break;
             case "guerre": openWar36(); break;
             case "combat": goScreen(SCR_BATTLE,"Combat","Arènes, donjons, tournois…","⚔️"); break;
@@ -456,6 +458,17 @@ public class MainActivity extends Activity {
         war36.open();
         goScreen(SCR_WAR36, "Guerre", "Base, héros cartes, raid, guilde, boss, donjons, arène…", "⚔️");
     }
+    // 42.0 : Sanctuaire des Tribus — GDD hybride, 5 piliers, vue fixe.
+    private void openHybrid42() {
+        hybrid42.setContext(this);
+        hybrid42.setState(state == null ? null : state.optJSONObject("modes42"));
+        hybrid42.setCallback((op, extra) -> {
+            command(op, extra, true);
+            hybrid42.setState(state == null ? null : state.optJSONObject("modes42"));
+        });
+        hybrid42.open();
+        goScreen(SCR_HYBRID42, "Sanctuaire 42", "Amitié, tribus, cartes, sanctuaire, radar…", "🏰");
+    }
     private void goScreen(int target, String title, String subtitle, String icon) {
         saveScroll(); showTransition(title, subtitle, icon, () -> { screen = target; scroll = scrollFor(target); if (target == SCR_EXPLORE) syncAvatarFromState(); });
     }
@@ -500,7 +513,7 @@ public class MainActivity extends Activity {
                     boolean overlayAnim = nowMs < transitionUntil || nowMs < toastUntil
                             || !cineKind.isEmpty() || nowMs < rewardBurstUntil;
                     boolean realtime = screen == SCR_RAID_BATTLE25 || screen == SCR_ARENA27
-                            || screen == SCR_CLAN27 || screen == SCR_PLAY32 || screen == SCR_TITANS35 || screen == SCR_WAR36
+                            || screen == SCR_CLAN27 || screen == SCR_PLAY32 || screen == SCR_TITANS35 || screen == SCR_WAR36 || screen == SCR_HYBRID42
                             || screen == SCR_ATELIER34 || screen == SCR_WORLD3D || screen == SCR_EXPLORE;
                     boolean animated = overlayAnim || realtime || screen == SCR_MENU
                             || screen == SCR_KINGDOM || screen == SCR_LEGEND33 || screen == SCR_BATTLE
@@ -1089,6 +1102,7 @@ public class MainActivity extends Activity {
             case SCR_ATELIER34: return "Atelier Anime";
             case SCR_TITANS35: return "Titans";
             case SCR_WAR36: return "Guerre";
+            case SCR_HYBRID42: return "Sanctuaire 42";
             default: return "Leaf of Legend";
         }
     }
@@ -4283,6 +4297,18 @@ public class MainActivity extends Activity {
                 war36.setState(state == null ? null : state.optJSONObject("modes36"));
                 c.save(); c.translate(-ox(), 0); // 36 pleine largeur/hauteur au-dessus nav
                 war36.draw(c, w, h - 9f * u(), System.currentTimeMillis());
+                c.restore();
+                drawNav(c); drawCinematicOverlay(c);
+                drawToast(c, h / u() - 9);
+                if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
+                flushGL(true); c.restore(); return;
+            }
+            if (screen == SCR_HYBRID42) {
+                suppressGLFrame = true;
+                hybrid42.setContext(getContext());
+                hybrid42.setState(state == null ? null : state.optJSONObject("modes42"));
+                c.save(); c.translate(-ox(), 0); // 42 pleine largeur/hauteur au-dessus nav
+                hybrid42.draw(c, w, h - 9f * u(), System.currentTimeMillis());
                 c.restore();
                 drawNav(c); drawCinematicOverlay(c);
                 drawToast(c, h / u() - 9);
@@ -11233,7 +11259,7 @@ public class MainActivity extends Activity {
 
         private boolean isHubScreen36() {
             return screen == SCR_PLAY32 || screen == SCR_LEGEND33 || screen == SCR_ATELIER34
-                    || screen == SCR_TITANS35 || screen == SCR_WAR36 || screen == SCR_ARENA27 || screen == SCR_CLAN27
+                    || screen == SCR_TITANS35 || screen == SCR_WAR36 || screen == SCR_HYBRID42 || screen == SCR_ARENA27 || screen == SCR_CLAN27
                     || screen == SCR_SHEET27 || screen == SCR_RAID_BATTLE25 || screen == SCR_WORLD3D;
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
@@ -11345,6 +11371,11 @@ public class MainActivity extends Activity {
                         }
                         if (screen == SCR_WAR36 && y < getHeight() - 9*u()) {
                             war36.touch(x, y, getWidth(), getHeight() - 9f * u(),
+                                    System.currentTimeMillis());
+                            invalidate(); return true;
+                        }
+                        if (screen == SCR_HYBRID42 && y < getHeight() - 9*u()) {
+                            hybrid42.touch(x, y, getWidth(), getHeight() - 9f * u(),
                                     System.currentTimeMillis());
                             invalidate(); return true;
                         }

@@ -659,6 +659,14 @@ struct Game {
   double cam38_yaw=-0.62, cam38_pitch=0.84, cam38_dist=46.0;
   double cam38_panx=0.0, cam38_panz=-2.0; int cam38_uses=0, coevo38_count=0;
   int interact40_count=0, duel40_wins=0, duel40_played=0; std::map<std::string,int> interact40_kinds;
+  // Leaf of Legend 42.0 (schéma 17, bloc additif "v42") : GDD hybride,
+  // 5 piliers capture-amitié/invocation, tribus, combat cartes, sanctuaire, radar.
+  std::map<std::string,int> counts42; std::vector<std::string> journal42;
+  std::map<std::string,int> assign42; // bâtiment -> dragon_id (pets qui travaillent)
+  int pity42=0; std::string radar42_species; int radar42_level=1, radar42_friend=0, radar42_step=0;
+  bool battle42_active=false; int battle42_enemy_hp=0,battle42_enemy_max=0,battle42_turn=0;
+  int battle42_energy=0,battle42_shield=0,battle42_trap=-1,battle42_enemy_ult=0;
+  std::vector<int> hand42; std::string battle42_log;
 };
 
 Game g;
@@ -3924,6 +3932,13 @@ json save_json() {
     {"direction","Castle Clash + Yo-kai Watch + Pokemon, aucun Elvenar"}};
   j["v40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},
     {"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played}};
+  j["v42"]={{"counts",g.counts42},{"journal",g.journal42},{"assign",g.assign42},
+    {"pity",g.pity42},{"radar_species",g.radar42_species},{"radar_level",g.radar42_level},
+    {"radar_friend",g.radar42_friend},{"radar_step",g.radar42_step},
+    {"battle_active",g.battle42_active},{"enemy_hp",g.battle42_enemy_hp},
+    {"enemy_max",g.battle42_enemy_max},{"turn",g.battle42_turn},{"energy",g.battle42_energy},
+    {"shield",g.battle42_shield},{"trap",g.battle42_trap},{"enemy_ult",g.battle42_enemy_ult},
+    {"hand",g.hand42},{"battle_log",g.battle42_log}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -4496,6 +4511,7 @@ bool load_json(const json& j) {
       ng.cam38_panz=std::clamp(v.value("panz",-2.0),-18.0,12.0);
       ng.cam38_uses=std::clamp(v.value("uses",0),0,1000000);
       ng.coevo38_count=std::clamp(v.value("coevo",0),0,1000000);
+    }catch(...){ /* champs 38.0 corrompus : défauts, partie gardée */ }
     try{ auto v=j.value("v40",json::object()); // 40 additif schéma 17
       ng.interact40_count=std::clamp(v.value("interactions",0),0,100000000);
       ng.interact40_kinds=v.value("kinds",std::map<std::string,int>{});
@@ -4503,7 +4519,32 @@ bool load_json(const json& j) {
       ng.duel40_played=std::clamp(v.value("duel_played",0),0,100000000);
       for(auto& kv:ng.interact40_kinds) kv.second=std::clamp(kv.second,0,1000000);
     }catch(...){ /* v40 corrompu : défauts, sauvegarde gardée */ }
-    }catch(...){ /* champs 38.0 corrompus : défauts, partie gardée */ }
+    try{ auto v=j.value("v42",json::object()); // 42 additif schéma 17
+      ng.counts42=v.value("counts",std::map<std::string,int>{});
+      for(auto& kv:ng.counts42) kv.second=std::clamp(kv.second,0,1000000);
+      ng.journal42=v.value("journal",std::vector<std::string>{});
+      if(ng.journal42.size()>40) ng.journal42.erase(ng.journal42.begin(),ng.journal42.end()-40);
+      ng.assign42=v.value("assign",std::map<std::string,int>{});
+      ng.pity42=std::clamp(v.value("pity",0),0,1000);
+      ng.radar42_species=v.value("radar_species",std::string(""));
+      ng.radar42_level=std::clamp(v.value("radar_level",1),1,200);
+      ng.radar42_friend=std::clamp(v.value("radar_friend",0),0,100);
+      ng.radar42_step=std::clamp(v.value("radar_step",0),0,3);
+      ng.battle42_active=v.value("battle_active",false);
+      ng.battle42_enemy_max=std::clamp(v.value("enemy_max",0),0,100000000);
+      ng.battle42_enemy_hp=std::clamp(v.value("enemy_hp",0),0,ng.battle42_enemy_max);
+      ng.battle42_turn=std::clamp(v.value("turn",0),0,100000);
+      ng.battle42_energy=std::clamp(v.value("energy",0),0,100);
+      ng.battle42_shield=std::clamp(v.value("shield",0),0,1000000);
+      ng.battle42_trap=std::clamp(v.value("trap",-1),-1,9);
+      ng.battle42_enemy_ult=std::clamp(v.value("enemy_ult",0),0,100);
+      ng.hand42=v.value("hand",std::vector<int>{});
+      ng.hand42.erase(std::remove_if(ng.hand42.begin(),ng.hand42.end(),
+        [](int c){return c<0||c>9;}),ng.hand42.end());
+      if(ng.hand42.size()>3) ng.hand42.resize(3);
+      ng.battle42_log=v.value("battle_log",std::string(""));
+      if(ng.battle42_enemy_hp<=0) ng.battle42_active=false;
+    }catch(...){ /* v42 corrompu : défauts, sauvegarde gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -4873,6 +4914,125 @@ json fighter_json(const Fighter& f) {
 
 // ---- Leaf of Legend 37.0 : consolidation 5 hubs + errants + tiers ----
 // Aucun contenu retiré : chaque ancien écran/mode est rangé sous UN hub.
+
+// ---- 42.0 GDD hybride : tribus, synergies, cartes, sanctuaire, radar ----
+const char* tribe42_of_element(int e){
+  static const char* t[]={"Guerrier","Mystique","Sauvage","Ancien","Guerrier",
+    "Mystique","Céleste","Ombre","Ancien","Mystique"};
+  return t[std::clamp(e,0,9)];
+}
+struct Hero42{const char* name;const char* tribe;const char* element;const char* role;
+  const char* stages;const char* ult;const char* building;};
+constexpr std::array<Hero42,6> kHeroes42={{
+ {"Tonacatl","Ancien","Terre","Tank","Galet éveillé → Gardien aztèque → Titan solaire runique",
+  "Jugement du Calendrier","Mine d'énergie : +production, +défense des murs"},
+ {"Rosegivre","Mystique","Glace-Plante","Contrôle","Bourgeon de givre → Serpent de roses → Reine des ronces écarlates",
+  "Jardin de Givre Écarlate","Serre : +nourriture, soin des pets"},
+ {"Vesperion","Guerrier","Ombre-Feu","DPS mêlée","Écuyer cendreux → Chevalier sombre → Seigneur de la lame flamboyante",
+  "Sentence de Vesper","Forge runique : +équipements, +dégâts défenseurs"},
+ {"Nebulith","Céleste","Cosmos","Mage","Poussière d'étoile → Dragon de nébuleuse → Souverain des orbites",
+  "Alignement des Mondes","Observatoire/portail : +rencontres rares au radar"},
+ {"Sylvarok","Sauvage","Nature","Combattant","Petit fauve moussu → Bête des bois → Colosse de la forêt-mère",
+  "Colère de la Forêt-Mère","Habitat Nature : +production, pets errants visibles"},
+ {"Hikari & Yami","Mystique","Lumière-Feu","Soutien","Deux renardeaux → Duo yin-yang → Gardiens de l'aube et du crépuscule",
+  "Équilibre des Deux Soleils","Sanctuaire : +lien, soin, défense spirituelle"},
+}};
+struct Card42{const char* name;const char* kind;const char* desc;int energy;};
+constexpr std::array<Card42,10> kCards42={{
+ {"Orbe de Sève","Magie","Soigne l'escouade et purifie une brûlure",20},
+ {"Cristal d'Énergie","Magie","+35 énergie partagée immédiate",0},
+ {"Bannière de Tribu","Magie","Renforce le Lien de Tribu ce combat",25},
+ {"Fusion Élémentaire","Magie","Réaction des deux éléments du front",30},
+ {"Porte de Renfort","Magie","Esprit temporaire qui attire les attaques",35},
+ {"Bouclier Miroir","Piège","Renvoie une partie du prochain ultime ennemi",15},
+ {"Ronces Dormantes","Piège","Immobilise le premier ennemi qui charge",15},
+ {"Cloche du Silence","Piège","Retarde l'ultime ennemi",15},
+ {"Contre-Spirale","Piège","Annule un contrôle et rend de l'énergie",10},
+ {"Gardien de Pierre","Piège","Une statue encaisse le prochain coup fatal",25},
+}};
+std::vector<Dragon*> squad42(){
+  std::vector<Dragon*> out; std::vector<int> seen;
+  for(int id:g.formation_dragons){ Dragon* d=find_dragon(id);
+    if(d&&std::find(seen.begin(),seen.end(),id)==seen.end()){out.push_back(d);seen.push_back(id);} }
+  if(out.empty()) for(auto* d:deck_dragons()) out.push_back(const_cast<Dragon*>(d));
+  if(out.empty()){ std::vector<Dragon*> all; for(auto& d:g.dragons) all.push_back(&d);
+    std::sort(all.begin(),all.end(),[](Dragon* a,Dragon* b){return dragon_power(*a)>dragon_power(*b);});
+    for(size_t i=0;i<std::min<size_t>(6,all.size());++i) out.push_back(all[i]); }
+  if(out.size()>6) out.resize(6);
+  return out;
+}
+json synergy42_json(){
+  auto sq=squad42(); std::map<std::string,int> tribes; std::vector<int> elems;
+  json members=json::array(); int power=0;
+  for(size_t i=0;i<sq.size();++i){ Dragon* d=sq[i]; const Species* sp=find_species(d->species);
+    int e=sp?sp->element:0; std::string tr=tribe42_of_element(e); tribes[tr]++;
+    if(std::find(elems.begin(),elems.end(),e)==elems.end()) elems.push_back(e);
+    power+=dragon_power(*d);
+    members.push_back({{"slot",int(i)},{"dragon_id",d->id},{"name",d->name},
+      {"species",d->species},{"level",d->level},{"stage",d->stage},
+      {"element",kElements[e].name},{"tribe",tr},{"power",dragon_power(*d)},
+      {"visual_index",sp?std::clamp(sp->catalog_index,0,1999):0}}); }
+  json links=json::array(); int bonus=0;
+  for(auto& kv:tribes) if(kv.second>=2){ int b=6+(kv.second-2)*4; bonus+=b;
+    links.push_back({{"tribe",kv.first},{"count",kv.second},{"bonus_pct",b},
+      {"label",fmt::format("Lien {} x{} : +{}%",kv.first,kv.second,b)}}); }
+  json reactions=json::array();
+  auto has=[&](int e){return std::find(elems.begin(),elems.end(),e)!=elems.end();};
+  struct R{int a,b;const char* name;};
+  static const R rs[]={{5,2,"Ronces de givre"},{0,7,"Braise maudite"},{6,0,"Aube solaire"},
+    {1,4,"Tempête des marées"},{3,8,"Rempart runique"},{9,6,"Chœur des esprits"}};
+  for(auto& r:rs) if(has(r.a)&&has(r.b)){ bonus+=8;
+    reactions.push_back({{"name",r.name},{"a",kElements[r.a].name},{"b",kElements[r.b].name},
+      {"bonus_pct",8}}); }
+  return {{"members",members},{"links",links},{"reactions",reactions},
+    {"bonus_pct",bonus},{"power",power},{"effective_power",power*(100+bonus)/100}};
+}
+int sanctuary42_bonus(){
+  int n=0; for(auto& kv:g.assign42) if(find_dragon(kv.second)) n++;
+  return n*4;
+}
+json modes42_json(int64_t now){
+  (void)now;
+  json heroes=json::array();
+  for(int i=0;i<6;++i){ auto& h=kHeroes42[i];
+    heroes.push_back({{"index",i},{"name",h.name},{"tribe",h.tribe},{"element",h.element},
+      {"role",h.role},{"stages",h.stages},{"ult",h.ult},{"building",h.building}}); }
+  json cards=json::array();
+  for(int i=0;i<10;++i){ auto& c=kCards42[i];
+    cards.push_back({{"index",i},{"name",c.name},{"kind",c.kind},{"desc",c.desc},
+      {"energy",c.energy}}); }
+  json hand=json::array(); for(int c:g.hand42) hand.push_back(c);
+  json assign=json::array();
+  static const char* builds[]={"forge","mine","tour","habitat","portail","sanctuaire"};
+  static const char* build_names[]={"Forge runique","Mine d'énergie","Tour de défense",
+    "Habitat vivant","Portail","Sanctuaire"};
+  for(int i=0;i<6;++i){ int did=g.assign42.count(builds[i])?g.assign42[builds[i]]:-1;
+    Dragon* d=find_dragon(did);
+    assign.push_back({{"id",builds[i]},{"name",build_names[i]},{"dragon_id",did},
+      {"dragon_name",d?d->name:"— aucun pet —"},{"bonus_pct",d?4:0}}); }
+  const Species* rsp=g.radar42_species.empty()?nullptr:find_species(g.radar42_species);
+  int chance=rsp?std::clamp(35+g.radar42_friend/2+(g.radar42_step>=2?20:0),5,95):0;
+  return {{"artifact","Grimoire-Radar Leaf"},{"heroes",heroes},{"cards",cards},
+    {"synergy",synergy42_json()},{"counts",g.counts42},{"journal",g.journal42},
+    {"pity",g.pity42},{"pity_max",10},
+    {"rates","Commun 34% • Peu commun 28% • Rare 20% • Épique 12% • Légendaire 6% • garantie Épique+ en x10 • Aucun achat réel"},
+    {"radar",{{"species",g.radar42_species},{"name",rsp?rsp->name:""},
+      {"level",g.radar42_level},{"friend",g.radar42_friend},{"step",g.radar42_step},
+      {"chance_pct",chance},{"element",rsp?kElements[rsp->element].name:""},
+      {"tribe",rsp?tribe42_of_element(rsp->element):""}}},
+    {"battle",{{"active",g.battle42_active},{"enemy_hp",g.battle42_enemy_hp},
+      {"enemy_max",g.battle42_enemy_max},{"turn",g.battle42_turn},
+      {"energy",g.battle42_energy},{"shield",g.battle42_shield},
+      {"trap",g.battle42_trap},{"enemy_ult",g.battle42_enemy_ult},
+      {"hand",hand},{"log",g.battle42_log}}},
+    {"assign",assign},{"sanctuary_bonus_pct",sanctuary42_bonus()},
+    {"pillars",json::array({"Capture-amitié + invocation","Tribus et synergies",
+      "Combat escouade + cartes","Sanctuaire vivant","Expédition radar"})}};
+}
+void journal42_push(const std::string& msg){
+  g.journal42.push_back(msg);
+  if(g.journal42.size()>40) g.journal42.erase(g.journal42.begin(),g.journal42.end()-40);
+}
 json modes37_json(int64_t now){
   struct Hub{const char* id;const char* name;const char* desc;std::vector<const char*> entries;};
   static const std::vector<Hub> hubs={
@@ -5492,7 +5652,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}};
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -8128,6 +8288,218 @@ std::string handle_command_inner33(const std::string& command_json) {
       return respond(true,msg,now).dump();
     }
 
+
+    if(op.rfind("hybrid42_",0)==0){ // 42 GDD hybride, 5 piliers, aucun achat réel
+      auto bump42=[&](const std::string& k){ g.counts42[k]++; };
+      if(op=="hybrid42_radar"){
+        std::string action=cmd.value("action",std::string("scan"));
+        if(action=="scan"){
+          const Species& sp=catalog()[rng_int(int(catalog().size()))];
+          g.radar42_species=sp.id; g.radar42_level=std::max(1,g.player_level+rng_int(7)-2);
+          g.radar42_friend=10+rng_int(20); g.radar42_step=1; discover_species(sp.id);
+          bump42("radar"); gain_player_xp(12);
+          std::string m=fmt::format("📡 Grimoire-Radar : {} caché détecté ({} • tribu {}), amitié {}/100",
+            sp.name,kElements[sp.element].name,tribe42_of_element(sp.element),g.radar42_friend);
+          journal42_push(m); return respond(true,m,now).dump();
+        }
+        if(action=="seal"){
+          if(g.radar42_species.empty()) return respond(false,"Scanne d'abord avec le Grimoire-Radar",now).dump();
+          g.radar42_step=std::max(g.radar42_step,2); g.radar42_friend=std::min(100,g.radar42_friend+25);
+          bump42("seal"); gain_player_xp(18);
+          std::string m=fmt::format("🔏 Sceau ancien résolu : amitié {}/100, capture plus sûre",g.radar42_friend);
+          journal42_push(m); return respond(true,m,now).dump();
+        }
+        if(action=="boss"){
+          auto sq=squad42(); if(sq.empty()) return respond(false,"Aucun pet possédé pour le boss coopératif simulé",now).dump();
+          int power=synergy42_json().value("effective_power",0);
+          int win=std::clamp(55+(power-600)/25,10,96);
+          bump42("boss"); gain_player_xp(35);
+          if(rng_int(100)<win){ int64_t gold=500+g.player_level*25; g.gold+=gold; g.gems+=3;
+            g.universal_fragments+=6;
+            std::string m=fmt::format("👹 Boss géant vaincu en coopération simulée ({}% annoncé) : +{} or, +3 gemmes gagnables, +6 fragments",win,gold);
+            journal42_push(m); return respond(true,m,now).dump(); }
+          std::string m=fmt::format("👹 Boss géant repoussé ({}% annoncé) : aucun pet perdu, réessaie avec de meilleures synergies",win);
+          journal42_push(m); return respond(false,m,now).dump();
+        }
+        return respond(false,"Radar 42 : scan, seal ou boss",now).dump();
+      }
+      if(op=="hybrid42_friend"){
+        std::string action=cmd.value("action",std::string("offer"));
+        const Species* sp=g.radar42_species.empty()?nullptr:find_species(g.radar42_species);
+        if(!sp) return respond(false,"Aucun esprit au radar : scanne d'abord",now).dump();
+        if(action=="offer"){
+          if(g.food<20) return respond(false,"Il faut 20 nourriture pour l'offrande — rien payé",now).dump();
+          g.food-=20; g.radar42_friend=std::min(100,g.radar42_friend+30);
+          g.radar42_step=std::max(g.radar42_step,2); bump42("offer");
+          std::string m=fmt::format("🍖 Offrande acceptée par {} : amitié {}/100",sp->name,g.radar42_friend);
+          journal42_push(m); return respond(true,m,now).dump();
+        }
+        if(action=="minigame"){
+          int quality=std::clamp(cmd.value("quality",60),0,100);
+          int gain=15+quality/4; g.radar42_friend=std::min(100,g.radar42_friend+gain);
+          g.radar42_step=std::max(g.radar42_step,2); bump42("minigame");
+          std::string m=fmt::format("🎵 Mini-jeu d'amitié réussi ({}/100) : {} amitié {}/100",quality,sp->name,g.radar42_friend);
+          journal42_push(m); return respond(true,m,now).dump();
+        }
+        if(action=="capture"){
+          int chance=std::clamp(35+g.radar42_friend/2+(g.radar42_step>=2?20:0),5,95);
+          bump42("capture_try");
+          if(rng_int(100)<chance){
+            Dragon d; d.id=g.next_id++; d.species=sp->id; d.name=sp->name;
+            d.level=g.radar42_level; d.stage=std::min(4,g.radar42_level/12);
+            d.habitat=-1; d.bond=std::max(45,g.radar42_friend);
+            g.dragons.push_back(d); g.captures++; discover_species(sp->id);
+            std::string nm=sp->name; g.radar42_species=""; g.radar42_friend=0; g.radar42_step=0;
+            bump42("capture"); gain_player_xp(45); event_bump("capture",now);
+            std::string m=fmt::format("✨ Capture-amitié réussie ({}% annoncé) : {} rejoint ton sanctuaire",chance,nm);
+            journal42_push(m); return respond(true,m,now).dump();
+          }
+          g.radar42_friend=std::min(100,g.radar42_friend+10);
+          std::string m=fmt::format("🌿 {} hésite ({}% annoncé) : amitié +10, aucun pet perdu, réessaie",sp->name,chance);
+          journal42_push(m); return respond(false,m,now).dump();
+        }
+        return respond(false,"Amitié 42 : offer, minigame ou capture",now).dump();
+      }
+      if(op=="hybrid42_summon"){
+        int count=cmd.value("count",1);
+        if(count!=1&&count!=10) return respond(false,"Portail 42 : invocation x1 ou x10",now).dump();
+        int64_t cost=count==1?12:100;
+        if(g.gems<cost) return respond(false,fmt::format("Il faut {} gemmes gagnables — aucun achat réel, rien payé",cost),now).dump();
+        g.gems-=cost; std::string got; bool guaranteed=false;
+        for(int i=0;i<count;++i){
+          int roll=rng_int(100);
+          int want=roll<34?0:roll<62?1:roll<82?2:roll<94?3:4;
+          if(g.pity42>=9) want=std::max(want,3);
+          if(count==10&&i==count-1&&!guaranteed) want=std::max(want,3);
+          const Species* chosen=&catalog()[rng_int(int(catalog().size()))];
+          for(int t=0;t<500;++t){ const Species& c=catalog()[rng_int(int(catalog().size()))];
+            if(c.rarity==want){ chosen=&c; break; } }
+          if(chosen->rarity>=3){ guaranteed=true; g.pity42=0; } else g.pity42++;
+          Dragon d; d.id=g.next_id++; d.species=chosen->id; d.name=chosen->name;
+          d.level=std::max(1,g.player_level/2); d.stage=1; d.habitat=-1; d.bond=45;
+          g.dragons.push_back(d); discover_species(chosen->id);
+          got+=(got.empty()?"":", ")+chosen->name; bump42("summon");
+        }
+        g.universal_fragments+=count; gain_player_xp(25*count);
+        std::string m=fmt::format("🌀 Portail x{} : {}{} • pitié {}/10 • +{} fragments de consolation",
+          count,got,count==10?" (garantie Épique+ incluse)":"",g.pity42,count);
+        journal42_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="hybrid42_assign"){
+        std::string building=cmd.value("building",std::string("forge"));
+        static const char* builds[]={"forge","mine","tour","habitat","portail","sanctuaire"};
+        bool ok=false; for(auto b:builds) ok=ok||building==b;
+        if(!ok) return respond(false,"Bâtiment du sanctuaire inconnu",now).dump();
+        int did=cmd.value("dragon_id",-1);
+        Dragon* d=find_dragon(did);
+        if(!d){ // choisir le pet possédé le plus fort non assigné ailleurs
+          for(auto& cand:g.dragons){ bool used=false;
+            for(auto& kv:g.assign42) used=used||(kv.second==cand.id&&kv.first!=building);
+            if(!used&&(!d||dragon_power(cand)>dragon_power(*d))) d=&cand; }
+        }
+        if(!d) return respond(false,"Aucun pet possédé disponible pour ce bâtiment",now).dump();
+        for(auto it=g.assign42.begin();it!=g.assign42.end();){
+          if(it->second==d->id&&it->first!=building) it=g.assign42.erase(it); else ++it; }
+        g.assign42[building]=d->id; bump42("assign"); gain_player_xp(10);
+        std::string m=fmt::format("🏰 {} travaille au sanctuaire ({}) : bonus sanctuaire +{}%, défense renforcée",
+          d->name,building,sanctuary42_bonus());
+        journal42_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="hybrid42_squad_auto"){
+        std::vector<Dragon*> all; for(auto& d:g.dragons) all.push_back(&d);
+        if(all.empty()) return respond(false,"Aucun pet possédé pour l'escouade",now).dump();
+        std::sort(all.begin(),all.end(),[](Dragon* a,Dragon* b){
+          return dragon_power(*a)>dragon_power(*b); });
+        g.formation_dragons.fill(-1);
+        for(size_t i=0;i<std::min<size_t>(6,all.size());++i) g.formation_dragons[i]=all[i]->id;
+        bump42("squad");
+        auto syn=synergy42_json();
+        std::string m=fmt::format("🐉 Escouade de {} pets possédés prête : synergies +{}%, puissance {}",
+          int(syn["members"].size()),syn.value("bonus_pct",0),syn.value("effective_power",0));
+        journal42_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="hybrid42_battle_start"){
+        auto sq=squad42(); if(sq.empty()) return respond(false,"Aucun pet possédé pour combattre",now).dump();
+        g.battle42_active=true; g.battle42_turn=1; g.battle42_energy=35;
+        g.battle42_shield=sanctuary42_bonus()*8; g.battle42_trap=-1; g.battle42_enemy_ult=20;
+        g.battle42_enemy_max=900+g.player_level*120+int(sq.size())*180;
+        g.battle42_enemy_hp=g.battle42_enemy_max;
+        g.hand42.clear(); for(int i=0;i<3;++i) g.hand42.push_back(rng_int(10));
+        g.battle42_log="Escouade déployée : attaques automatiques, à toi les ultimes et les cartes.";
+        bump42("battle");
+        return respond(true,"⚔️ Combat hybride commencé : vue fixe, énergie partagée, main de 3 cartes",now).dump();
+      }
+      if(op=="hybrid42_battle"){
+        if(!g.battle42_active) return respond(false,"Aucun combat hybride en cours : lance-le d'abord",now).dump();
+        std::string action=cmd.value("action",std::string("attack"));
+        if(action=="flee"){ g.battle42_active=false; g.battle42_log="Retraite propre, aucun pet perdu.";
+          return respond(true,"🏳️ Retraite propre : aucun pet perdu",now).dump(); }
+        auto syn=synergy42_json(); int power=syn.value("effective_power",0);
+        int dmg=0; std::string m;
+        if(action=="attack"){
+          dmg=120+power/18+rng_int(80); g.battle42_energy=std::min(100,g.battle42_energy+22);
+          m=fmt::format("⚔️ Escouade automatique : -{} PV, énergie {}/100",dmg,g.battle42_energy);
+        } else if(action=="ult"){
+          if(g.battle42_energy<50) return respond(false,"Ultime : il faut 50 énergie partagée",now).dump();
+          g.battle42_energy-=50; dmg=420+power/8+rng_int(160); bump42("ult");
+          m=fmt::format("🌟 ULTIME du front : -{} PV, synergies +{}%",dmg,syn.value("bonus_pct",0));
+        } else if(action=="card"){
+          int idx=cmd.value("index",-1);
+          if(idx<0||idx>=int(g.hand42.size())) return respond(false,"Carte introuvable dans ta main de 3",now).dump();
+          int card=g.hand42[idx]; const Card42& c=kCards42[card];
+          if(g.battle42_energy<c.energy)
+            return respond(false,fmt::format("{} : il faut {} énergie",c.name,c.energy),now).dump();
+          g.battle42_energy-=c.energy; bump42("card");
+          if(card==0){ g.battle42_shield+=220; m="🃏 Orbe de Sève : soin et bouclier +220"; }
+          else if(card==1){ g.battle42_energy=std::min(100,g.battle42_energy+35);
+            m=fmt::format("🃏 Cristal d'Énergie : énergie {}/100",g.battle42_energy); }
+          else if(card==2){ dmg=180+syn.value("bonus_pct",0)*8;
+            m=fmt::format("🃏 Bannière de Tribu : -{} PV grâce aux liens",dmg); }
+          else if(card==3){ dmg=320+int(syn["reactions"].size())*90;
+            m=fmt::format("🃏 Fusion Élémentaire : -{} PV",dmg); }
+          else if(card==4){ g.battle42_shield+=320; dmg=140;
+            m="🃏 Porte de Renfort : esprit temporaire, bouclier +320, -140 PV"; }
+          else { g.battle42_trap=card;
+            m=fmt::format("🪤 Piège posé : {} attend l'ultime ennemi",c.name); }
+          g.hand42.erase(g.hand42.begin()+idx);
+          g.hand42.push_back(rng_int(10)); // pioche : toujours 3 cartes visibles
+        } else return respond(false,"Combat 42 : attack, ult, card ou flee",now).dump();
+        g.battle42_enemy_hp=std::max(0,g.battle42_enemy_hp-dmg);
+        if(g.battle42_enemy_hp<=0){
+          g.battle42_active=false; int64_t gold=450+g.player_level*30;
+          g.gold+=gold; g.food+=80; g.gems+=2; bump42("battle_win"); gain_player_xp(50);
+          m+=fmt::format(" • 🏆 Bastion vaincu : +{} or, +80 nourriture, +2 gemmes gagnables",gold);
+          g.battle42_log=m; journal42_push(m); return respond(true,m,now).dump();
+        }
+        g.battle42_enemy_ult=std::min(100,g.battle42_enemy_ult+28);
+        if(g.battle42_enemy_ult>=100){
+          g.battle42_enemy_ult=0;
+          if(g.battle42_trap>=5){
+            int trap=g.battle42_trap; g.battle42_trap=-1; bump42("trap_trigger");
+            if(trap==5){ int back=260; g.battle42_enemy_hp=std::max(0,g.battle42_enemy_hp-back);
+              m+=fmt::format(" • 🪤 Bouclier Miroir : ultime ennemi renvoyé, -{} PV",back); }
+            else if(trap==6){ m+=" • 🪤 Ronces Dormantes : charge ennemie immobilisée"; }
+            else if(trap==7){ g.battle42_enemy_ult=35; m+=" • 🪤 Cloche du Silence : ultime retardé"; }
+            else if(trap==8){ g.battle42_energy=std::min(100,g.battle42_energy+30);
+              m+=" • 🪤 Contre-Spirale : contrôle annulé, +30 énergie"; }
+            else { g.battle42_shield+=400; m+=" • 🪤 Gardien de Pierre : coup fatal encaissé, bouclier +400"; }
+          } else {
+            int hit=180+rng_int(120);
+            int absorbed=std::min(g.battle42_shield,hit); g.battle42_shield-=absorbed;
+            m+=fmt::format(" • 💥 Ultime ennemi : {} dégâts, {} absorbés par le bouclier",hit,absorbed);
+          }
+        } else {
+          int hit=60+rng_int(70); int absorbed=std::min(g.battle42_shield,hit);
+          g.battle42_shield-=absorbed;
+          m+=fmt::format(" • Ennemi -{} ({} absorbés), ultime ennemi {}/100",hit,absorbed,g.battle42_enemy_ult);
+        }
+        g.battle42_turn++; g.battle42_log=m; journal42_push(m);
+        if(g.battle42_enemy_hp<=0){ g.battle42_active=false; g.gold+=450; g.gems+=2;
+          m+=" • 🏆 Bastion vaincu par le piège : +450 or, +2 gemmes gagnables"; }
+        return respond(true,m,now).dump();
+      }
+      return respond(false,"Commande hybride 42 inconnue",now).dump();
+    }
     if(op=="hub37"){ g.hub37_last=std::clamp(cmd.value("hub",0),0,4);
       return respond(true,"",now).dump(); }
     if(op=="camera38"){ // 38 caméra raid mémorisée (bornée, yaw 360°)

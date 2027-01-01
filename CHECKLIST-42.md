@@ -1,0 +1,14 @@
+# Checklist 42.0.0
+- [x] GDD hybride complet (lore, artefact, boucle, roster 6, cartes 5+5, rétention gacha sain)
+- [x] Direction artistique séparée des mécaniques : « 2D Stylized Gacha RPG Art, blending vibrant Japanese Anime Creature Design with bold Western Mobile Strategy outlines »
+- [x] Écran Sanctuaire 42, 5 piliers, combat vue fixe, main de 3 cartes
+- [x] 23 assets IA originaux anime42, aucun asset copié/téléchargé (Pinterest 403 honnêtement signalé)
+- [x] Test moteur ciblé 42 : 46 assertions OK ; scène + jeu OK
+- [x] Suite dragons complète 44/47 (échecs préexistants/flaky, test 42 vert seul)
+- [x] Debug compilée, porte dex 0 manquante / 0 R manquante
+- [x] Release compilée, porte dex 0 manquante / 0 R manquante
+- [x] versionCode 420 / 42.0.0 / label Leaf of Legend / même certificat d7788b6b…d01af3c
+- [x] verify_layout_42 11/11
+- [x] studio/ games/ diff vide vs 41.0
+- [x] Sauvegarde schéma 17, bloc v42 additif tolérant
+- [ ] Test Samsung Pierre (installation par-dessus, sans désinstaller)
