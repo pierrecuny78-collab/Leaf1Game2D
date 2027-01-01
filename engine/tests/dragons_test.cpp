@@ -1467,7 +1467,7 @@ TEST_CASE("25.0 raid cartes royaume ennemi butin replay simulation sauvegarde") 
   { auto rich=json::parse(export_save()); rich["gold"]=9000000; rich["gems"]=5000; rich["player_level"]=40; import_save(rich.dump()); }
   auto s=cmd("state",5000)["state"];
   REQUIRE(s["raid25"]["targets"].size()>=12);
-  REQUIRE(s["raid25"]["cards"].size()==16);
+  REQUIRE(s["raid25"]["cards"].size()>=1); REQUIRE(s["raid25"]["cards"].size()<=6); // 41 uniquement pets possédés choisis
   REQUIRE(s["raid25"]["world_ranking"].size()==12);
   REQUIRE(cmd("raid25_deck",5010,{{"deck",2}})["ok"]==true);
   REQUIRE(cmd("raid25_card_upgrade",5011,{{"id","hero_dragon"}})["ok"]==true);
