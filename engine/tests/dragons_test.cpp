@@ -2450,3 +2450,30 @@ TEST_CASE("43 nourrir jusqu'a l'evolution aux hauts niveaux (bug corrige)") {
   REQUIRE(r3["state"]["food"].get<int64_t>() == 100);
   REQUIRE(r3["msg"].get<std::string>().find("rien payé") != std::string::npos);
 }
+
+TEST_CASE("44 choix explicite pet et adversaires progression") {
+  auto s = cmd("state", 2000)["state"];
+  int id = s["dragons"][0]["id"];
+  auto pk = cmd("pick44", 2000, {{"context","menu"},{"dragon_id",id}});
+  REQUIRE(pk["ok"] == true);
+  REQUIRE(pk["state"]["modes44"]["chosen"]["menu"] == id);
+  REQUIRE(pk["state"]["modes43"]["menu_pet"] == id);
+  REQUIRE(cmd("pick44", 2000, {{"context","combat"},{"dragon_id",999999}})["ok"] == false);
+  REQUIRE(cmd("pick44", 2000, {{"context","hasard"},{"dragon_id",id}})["ok"] == false);
+  auto tg = s["raid25"]["targets"][0];
+  REQUIRE(tg.contains("league")); REQUIRE(tg.contains("progression"));
+  REQUIRE(tg.contains("power")); REQUIRE(tg.contains("buildings"));
+  std::string bid = tg["bot_id"];
+  auto op = cmd("opponent44", 2000, {{"bot_id",bid},{"action","visit"}});
+  REQUIRE(op["ok"] == true);
+  REQUIRE(op["state"]["modes44"]["opponent_history"][bid] >= 1);
+  REQUIRE(cmd("opponent44", 2000, {{"bot_id","inconnu"},{"action","visit"}})["ok"] == false);
+  std::string save = export_save();
+  REQUIRE(save.find("\"v44\"") != std::string::npos);
+  REQUIRE(import_save(save));
+  REQUIRE(cmd("state", 2200)["state"]["modes44"]["chosen"]["menu"] == id);
+  { auto sv = json::parse(save); sv.erase("v44");
+    REQUIRE(import_save(sv.dump())); }
+  { auto sv = json::parse(save); sv["v44"] = "corrompu";
+    REQUIRE(import_save(sv.dump())); }
+}

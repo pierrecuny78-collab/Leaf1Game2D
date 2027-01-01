@@ -673,6 +673,11 @@ struct Game {
   std::map<std::string,int> counts43, wins43;
   std::map<std::string,std::string> style43; // dragon_id -> "aura|accessoire|palette|traînée"
   std::vector<std::string> journal43;
+  // Leaf of Legend 44.0 (schéma 17, bloc additif "v44") : choix explicite
+  // du pet par contexte (jamais aléatoire), adversaires progression/visite.
+  std::map<std::string,int> chosen44; // menu/combat/raid/breed_a/breed_b/team/dev/style
+  std::map<std::string,int> opponent44; // bot_id -> visites+scouts+revanches
+  std::vector<std::string> journal44;
 };
 
 Game g;
@@ -3669,6 +3674,14 @@ json raid25_json(int64_t now){
       {"towers",4+int(i%5)},{"walls",18+int(i%13)},{"heroes",1+int(i%3)},
       {"pets",3+int(i%6)},{"loot_gold",900+lv*180},{"loot_gems",3+lv/3},
       {"loot_fragments",12+lv*2},{"shield_active",((now/3600+int(i))%17)==0},
+      {"league",league_name13(400+lv*90+int(i%9)*160)},
+      {"league_points",400+lv*90+int(i%9)*160},
+      {"power",900+lv*140+int(i%7)*120},
+      {"buildings",10+int(i%9)+lv/4},
+      {"progression",std::clamp(12+lv*2+int(i%11),5,98)},
+      {"trend",int(i%3)-1},
+      {"history",g.opponent44.count(b.id)?g.opponent44.at(b.id):0},
+      {"last_result",g.raid25_last_target==std::string(b.id)?g.raid25_last_result:std::string("")},
       {"revenge",std::find(g.revenge_targets.begin(),g.revenge_targets.end(),std::string(b.id))!=g.revenge_targets.end()},
       {"simulated",true}});}
   // 39 deck raid = uniquement les pets possédés de Pierre, uniques :
@@ -3948,6 +3961,7 @@ json save_json() {
   j["v43"]={{"menu_x",g.menu43_x},{"menu_pet",g.menu43_pet},{"layer",g.layer43},
     {"biome",g.biome43},{"counts",g.counts43},{"wins",g.wins43},
     {"style",g.style43},{"journal",g.journal43}};
+  j["v44"]={{"chosen",g.chosen44},{"opponent",g.opponent44},{"journal",g.journal44}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -4567,6 +4581,13 @@ bool load_json(const json& j) {
       ng.journal43=v.value("journal",std::vector<std::string>{});
       if(ng.journal43.size()>40) ng.journal43.erase(ng.journal43.begin(),ng.journal43.end()-40);
     }catch(...){ /* v43 absent/corrompu : défauts, sauvegarde gardée */ }
+    try{ auto v=j.value("v44",json::object()); // 44 additif schéma 17
+      ng.chosen44=v.value("chosen",std::map<std::string,int>{});
+      ng.opponent44=v.value("opponent",std::map<std::string,int>{});
+      for(auto& kv:ng.opponent44) kv.second=std::clamp(kv.second,0,1000000);
+      ng.journal44=v.value("journal",std::vector<std::string>{});
+      if(ng.journal44.size()>40) ng.journal44.erase(ng.journal44.begin(),ng.journal44.end()-40);
+    }catch(...){ /* v44 absent/corrompu : défauts, sauvegarde gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -5104,6 +5125,15 @@ json modes43_json(int64_t now){
     {"palettes",json::array({"Naturelle","Pastel","Néon","Crépuscule","Glacier","Bonbon","Obsidienne","Aurore"})},
     {"trails",json::array({"Aucune","Étoiles","Bulles","Feuilles","Notes","Cristaux","Cœurs","Comètes"})},
     {"note","MMO 4D et guildes simulés hors ligne : aucun vrai multijoueur, aucun achat réel."}};
+}
+json modes44_json(int64_t now){
+  (void)now;
+  json chosen=json::object();
+  for(auto& kv:g.chosen44) chosen[kv.first]=kv.second;
+  return {{"chosen",chosen},{"opponent_history",g.opponent44},
+    {"journal",g.journal44},
+    {"contexts",json::array({"menu","combat","raid","breed_a","breed_b","team","dev","style"})},
+    {"note","44 : tu choisis ton pet toi-même, aucun remplacement aléatoire. Adversaires simulés hors ligne."}};
 }
 json modes37_json(int64_t now){
   struct Hub{const char* id;const char* name;const char* desc;std::vector<const char*> entries;};
@@ -5724,7 +5754,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -8361,6 +8391,35 @@ std::string handle_command_inner33(const std::string& command_json) {
     }
 
 
+    if(op=="pick44"||op=="opponent44"){ // 44 choix explicite + adversaires
+      if(op=="pick44"){
+        std::string ctx=cmd.value("context",std::string("menu"));
+        static const char* ctxs[]={"menu","combat","raid","breed_a","breed_b","team","dev","style"};
+        bool ok=false; for(auto* x:ctxs) if(ctx==x) ok=true;
+        if(!ok) return respond(false,"Contexte de choix inconnu",now).dump();
+        int pid=cmd.value("dragon_id",-1); Dragon* d=find_dragon(pid);
+        if(!d) return respond(false,"Choisis un pet que tu possèdes",now).dump();
+        g.chosen44[ctx]=pid;
+        if(ctx=="menu") g.menu43_pet=pid;
+        std::string m=fmt::format("✅ {} choisi par toi pour {} (aucun hasard)",d->name,ctx);
+        g.journal44.push_back(m);
+        if(g.journal44.size()>40) g.journal44.erase(g.journal44.begin(),g.journal44.end()-40);
+        return respond(true,m,now).dump();
+      }
+      std::string bid=cmd.value("bot_id",std::string(""));
+      std::string action=cmd.value("action",std::string("visit"));
+      bool found=false; std::string bname;
+      for(auto& b:bot_catalog()) if(bid==b.id){found=true;bname=b.name;}
+      if(!found) return respond(false,"Adversaire inconnu",now).dump();
+      if(action!="visit"&&action!="scout"&&action!="revenge")
+        return respond(false,"Action adversaire inconnue",now).dump();
+      g.opponent44[bid]++; gain_player_xp(6);
+      std::string m=fmt::format("👀 {} : {} enregistré ({} fois, royaume 3D simulé hors ligne)",
+        bname,action,g.opponent44[bid]);
+      g.journal44.push_back(m);
+      if(g.journal44.size()>40) g.journal44.erase(g.journal44.begin(),g.journal44.end()-40);
+      return respond(true,m,now).dump();
+    }
     if(op.rfind("dim43_",0)==0){ // 43 dimensions : menu 2D, MMO 4D, sauvage 5D, jeux, style
       auto bump43=[&](const std::string& k){ g.counts43[k]++; };
       if(op=="dim43_move"){

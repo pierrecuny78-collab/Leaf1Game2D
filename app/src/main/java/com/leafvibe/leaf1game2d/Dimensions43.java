@@ -36,7 +36,7 @@ public final class Dimensions43 {
     private Context ctx;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private float u = 10f, dw = 100f;
-    private int tab = 0;           // 0 Mondes, 1 Combat, 2 Élevage, 3 Style
+    private int tab = 0;           // 44: 0 MMO 4D, 1 Sauvage 5D, 2 Combat, 3 Élevage, 4 Style
     private int petIdx = 0;
     private int aura = 1, accessory = 1, palette = 1, trail = 1;
     private final Map<String, Bitmap> cache = new LinkedHashMap<String, Bitmap>() {
@@ -44,8 +44,8 @@ public final class Dimensions43 {
             return size() > 16;
         }
     };
-    private static final String[] TABS = {"🌍 Mondes 4D/5D", "⚔️ Combat & jeux",
-            "🥚 Élevage & équipes", "🎨 Style du pet"};
+    private static final String[] TABS = {"🕰️ MMO 4D", "🌌 Sauvage 5D",
+            "⚔️ Combat & jeux", "🥚 Élevage & équipes", "🎨 Style du pet"};
 
     private static final class Btn {
         RectF r; Runnable act;
@@ -58,7 +58,9 @@ public final class Dimensions43 {
     public void setContext(Context c) { ctx = c; }
     public void setCallback(Callback c) { cb = c; }
     public void setState(JSONObject m, JSONArray owned) { modes = m; dragons = owned; }
-    public void open(int t) { tab = Math.max(0, Math.min(3, t)); }
+    public void open(int t) { tab = Math.max(0, Math.min(4, t)); }
+    public void setChosenPet44(int id) { chosenPet44 = id; }
+    private int chosenPet44 = -1;
 
     private Bitmap load(String path, int maxDim) {
         Bitmap b = cache.get(path);
@@ -142,26 +144,34 @@ public final class Dimensions43 {
         u = heightPx / 64f; dw = widthPx / u;
         if (dw < 100f) { u = widthPx / 100f; dw = 100f; }
         String bg = tab == 0 ? "anime43/mmo4d.webp"
-                : tab == 1 ? "anime43/combat.webp" : "anime43/menu2d.webp";
+                : tab == 1 ? "anime43/wild5d.webp"
+                : tab == 2 ? "anime43/combat.webp" : "anime43/menu2d.webp";
         cover(c, load(bg, 1600), 0, 0, dw, 64f);
         p.setColor(0x5905030D); c.drawRect(0, 0, widthPx, heightPx, p);
-        text(c, "🌌 DIMENSIONS 43 — menu 2D • royaume 3D • MMO 4D • sauvage 5D",
-                2, 5.4f, 3.9f, Color.WHITE, Paint.Align.LEFT, true);
-        float tw = (dw - 4f) / 4f;
-        for (int i = 0; i < 4; i++) {
+        text(c, tab == 0 ? "🕰️ MONDE MMO 4D — couches de temps"
+                : tab == 1 ? "🌌 MONDE SAUVAGE 5D — dimensions"
+                : "🌌 DIMENSIONS — menu 2D • royaume 3D • MMO 4D • sauvage 5D",
+                2, 5.4f, 4.2f, Color.WHITE, Paint.Align.LEFT, true);
+        btn(c, dw - 24, 1.2f, 22, 6.4f, "↩️ Menu 2D", 0xE6312E81, () -> act("route:menu"));
+        float tw = (dw - 4f) / 5f;
+        for (int i = 0; i < 5; i++) {
             final int t = i;
             btn(c, 2 + i * tw, 7, tw - 1, 7, TABS[i],
                     tab == i ? 0xE6AD1457 : 0xCC17082E, () -> tab = t);
         }
-        if (tab == 0) drawMondes(c);
-        else if (tab == 1) drawCombat(c);
-        else if (tab == 2) drawElevage(c);
+        if (tab == 0) drawMmo4d(c);
+        else if (tab == 1) drawWild5d(c);
+        else if (tab == 2) drawCombat(c);
+        else if (tab == 3) drawElevage(c);
         else drawStyle(c);
     }
 
-    private void drawMondes(Canvas c) {
+    private void drawMmo4d(Canvas c) { drawWorld44(c, true); }
+    private void drawWild5d(Canvas c) { drawWorld44(c, false); }
+    private void drawWorld44(Canvas c, boolean mmo) {
         // --- MMO 4D : couches de temps ---
-        float w2 = (dw - 6f) / 2f;
+        float w2 = dw - 4f;
+        if (mmo) {
         panel(c, 2, 15.5f, w2, 46, 0xB317082E);
         cover(c, load("anime43/mmo4d.webp", 1200), 3, 16.5f, w2 - 2, 15);
         text(c, "🕰️ MONDE MMO 4D", 4, 35, 3.8f, 0xFFFFE58A, Paint.Align.LEFT, true);
@@ -184,8 +194,15 @@ public final class Dimensions43 {
                 () -> act("dim43_echo"));
         btn(c, 3 + w2 / 2f, 56.8f, w2 / 2f - 1.4f, 6.4f, "🌀 Portail temporel", 0xE60891B2,
                 () -> act("dim43_portal"));
+        }
+        if (mmo) {
+            btn(c, 3, 63.6f - 0f, w2 / 2f - 1.4f, 0.1f, "", 0x00000000, () -> {});
+            btn(c, dw / 2f + 1, 56.8f, w2 / 2f - 4f, 6.4f, "👀 Adversaires & progression",
+                    0xE61565C0, () -> act("route:adversaires"));
+            return;
+        }
         // --- Sauvage 5D : dimensions / biomes ---
-        float x2 = 4 + w2;
+        float x2 = 2;
         panel(c, x2, 15.5f, w2, 46, 0xB317082E);
         cover(c, load("anime43/wild5d.webp", 1200), x2 + 1, 16.5f, w2 - 2, 15);
         text(c, "🌌 MONDE SAUVAGE 5D", x2 + 2, 35, 3.8f, 0xFFFFE58A, Paint.Align.LEFT, true);
@@ -268,6 +285,10 @@ public final class Dimensions43 {
 
     private JSONObject pet() {
         if (dragons == null || dragons.length() == 0) return null;
+        if (chosenPet44 > 0) for (int i = 0; i < dragons.length(); i++) {
+            JSONObject d = dragons.optJSONObject(i);
+            if (d != null && d.optInt("id") == chosenPet44) { petIdx = i; return d; }
+        }
         petIdx = Math.floorMod(petIdx, dragons.length());
         return dragons.optJSONObject(petIdx);
     }
@@ -281,8 +302,8 @@ public final class Dimensions43 {
         text(c, "Personnalisation Leaf originale : aura, accessoire, palette, traînée.",
                 2, 18.4f, 3.1f, 0xFFFFE58A, Paint.Align.LEFT, true);
         panel(c, 2, 20, dw - 4, 13, 0xCC17082E);
-        btn(c, 3, 22.5f, 10, 8, "◀ Pet", 0xE63949AB, () -> petIdx--);
-        btn(c, dw - 13, 22.5f, 10, 8, "Pet ▶", 0xE63949AB, () -> petIdx++);
+        btn(c, 3, 22.5f, 16, 8, "🐉 Choisir pet", 0xE63949AB, () -> act("route:pickstyle"));
+        btn(c, dw - 19, 22.5f, 16, 8, "↩️ Menu 2D", 0xE6312E81, () -> act("route:menu"));
         if (d == null) {
             text(c, "Aucun pet possédé pour l'instant.", dw / 2, 27.5f, 3.6f,
                     Color.WHITE, Paint.Align.CENTER, true);

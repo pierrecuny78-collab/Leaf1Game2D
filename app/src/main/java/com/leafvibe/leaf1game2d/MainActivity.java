@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
             SCR_ARENA27 = 34, SCR_CLAN27 = 35, SCR_SHEET27 = 36, SCR_KINGDOMS28 = 37,
             SCR_PLAY32 = 38, SCR_LEGEND33 = 39, SCR_ATELIER34 = 40, SCR_TITANS35 = 41,
             SCR_WAR36 = 42, SCR_EVO_TREE38 = 43, SCR_DEVELOP38 = 44, SCR_HYBRID42 = 45,
-            SCR_DIM43 = 46; // 43 Dimensions : menu 2D, MMO 4D, sauvage 5D, combat-jeux
+            SCR_DIM43 = 46, SCR_PICK44 = 47, SCR_OPP44 = 48; // 44 choix pet + adversaires
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -207,6 +207,9 @@ public class MainActivity extends Activity {
     private final Dimensions43 dimensions43 = new Dimensions43(); // 43 dimensions
     private float menu43Pos = -1f, menu43Target = -1f; private boolean menu43Flip = false;
     private boolean menuSummon43 = false;
+    private String pick44Context = "menu"; private int pick44Return = SCR_MENU;
+    private String pick44Query = ""; private int pick44Filter = 0, pick44Sort = 0;
+    private JSONObject opp44Target; private boolean scout44 = false;
     private String sheet27Item = "tour_cristal", sheet27Label = "Tour Cristal Leaf";
     private boolean raidResultShown = false;
     private boolean filamentFailed = false;
@@ -293,6 +296,8 @@ public class MainActivity extends Activity {
         {"boutique","0","🛍️","Boutique"},{"visiter","0","👀","Visiter / Scout"},
         {"ages","0","🏰","Âges & rivaux"},{"tours","0","🗼","Tours gardiennes"},
         {"personnaliser","0","🎨","Personnaliser"},
+        {"mmo4d44","1","🕰️","Monde MMO 4D"},{"wild5d44","1","🌌","Monde sauvage 5D"},
+        {"adversaires44","1","👀","Adversaires & royaumes"},
         {"dimensions43","1","🌌","Dimensions 43"},{"sanctuaire42","1","🏰","Sanctuaire 42"},{"raid","1","🏰","Raid ennemi"},{"guerre","1","⚔️","Guerre"},
         {"combat","1","⚔️","Combat & donjons"},{"arene","1","🃏","Arène cartes"},
         {"clan","1","🏆","Guerre de clan"},{"aventure","1","🗺️","Aventure"},
@@ -316,10 +321,13 @@ public class MainActivity extends Activity {
             case "batiments": goScreen(SCR_KINGDOM16,"Bâtiments","Liste unique, paliers visibles…","🧱"); break;
             case "placement": goScreen(SCR_STRUCTURES,"Placement","Pose bâtiments, habitats, tours et décors…","🏗️"); break;
             case "boutique": goScreen(SCR_SHOP,"Boutique","Pets, bâtiments, décor et cartes…","🛍️"); break;
-            case "visiter": goScreen(SCR_KINGDOMS28,"Royaumes","Visiter, scout puis attaquer…","👀"); break;
+            case "visiter": goScreen(SCR_OPP44,"Adversaires","Progression, niveau et royaume 3D…","👀"); break;
             case "ages": goScreen(SCR_AGES,"Âges & rivaux","Histoire, défense, raids et musée…","🏰"); break;
             case "tours": goScreen(SCR_TOWERS,"Tours gardiennes","Gardiens élémentaires…","🗼"); break;
             case "personnaliser": goScreen(SCR_CUSTOMIZE,"Personnaliser","Thème, sol, bannière, avatar…","🎨"); break;
+            case "mmo4d44": openDimensions43(0); break;
+            case "wild5d44": openDimensions43(1); break;
+            case "adversaires44": goScreen(SCR_OPP44,"Adversaires","Progression, niveau et royaume 3D…","👀"); break;
             case "dimensions43": openDimensions43(0); break;
             case "sanctuaire42": openHybrid42(); break;
             case "raid": raidScope="world"; goScreen(SCR_RAID25,"Raid ennemi","Scout, tes pets GLB sur la base ennemie…","⚔️"); break;
@@ -521,6 +529,9 @@ public class MainActivity extends Activity {
                     case "equipes": openRoute37("equipe"); break;
                     case "trade": openRoute37("trade"); break;
                     case "summon": screen = SCR_MENU; menuSummon43 = true; if (view != null) view.invalidate(); break;
+                    case "menu": screen = SCR_MENU; scroll = 0; if (view != null) view.invalidate(); break;
+                    case "adversaires": goScreen(SCR_OPP44,"Adversaires","Progression, niveau et royaume 3D…","👀"); break;
+                    case "pickstyle": openPick44("style", SCR_DIM43); break;
                     case "sanctuaire": openHybrid42(); break;
                     default: break;
                 }
@@ -531,7 +542,48 @@ public class MainActivity extends Activity {
             if (view != null) view.invalidate();
         });
         dimensions43.open(tab);
-        goScreen(SCR_DIM43, "Dimensions 43", "MMO 4D, sauvage 5D, combat et jeux…", "🌌");
+        goScreen(SCR_DIM43, tab == 0 ? "Monde MMO 4D" : tab == 1 ? "Monde sauvage 5D" : "Dimensions", "MMO 4D, sauvage 5D, combat et jeux…", "🌌");
+    }
+    // 44 choix explicite du pet : aucun remplacement aléatoire, jamais.
+    private void openPick44(String context, int returnScreen) {
+        pick44Context = context; pick44Return = returnScreen; pick44Query = "";
+        goScreen(SCR_PICK44, "Choisir mon pet", "Recherche, filtres, favoris — tu choisis toi-même…", "🐉");
+    }
+    private int chosen44(String context) {
+        JSONObject m = state == null ? null : state.optJSONObject("modes44");
+        JSONObject ch = m == null ? null : m.optJSONObject("chosen");
+        return ch == null ? -1 : ch.optInt(context, -1);
+    }
+    private void applyPick44(JSONObject d) {
+        if (d == null) return;
+        int id = d.optInt("id");
+        command("pick44", extra("context", pick44Context, "dragon_id", id), false);
+        switch (pick44Context) {
+            case "menu": case "combat": menuPet40Id = id; selectedDragon = id; break;
+            case "raid": case "team":
+                if (d.optInt("deck_slot", -1) < 0)
+                    command("deck_toggle", extra("dragon_id", id), true);
+                break;
+            case "breed_a": breedA = id; if (breedB == id) breedB = -1; breedPreviewKey = ""; break;
+            case "breed_b": breedB = id; if (breedA == id) breedA = -1; breedPreviewKey = ""; break;
+            case "dev": detailDragonId = id; detailSpeciesId = d.optString("species");
+                selectedDragon = id; break;
+            case "style": dimensions43.setChosenPet44(id); break;
+            default: selectedDragon = id; break;
+        }
+        toastMsg = "✅ " + d.optString("name") + " choisi par toi";
+        toastUntil = System.currentTimeMillis() + 2600;
+        screen = pick44Return; scroll = scrollFor(screen);
+        if (view != null) view.invalidate();
+    }
+    private void visitOpponent44(JSONObject t, String action) {
+        if (t == null) return;
+        opp44Target = t; visit28Target = t;
+        command("opponent44", extra("bot_id", t.optString("bot_id"), "action", action), false);
+        scout44 = true;
+        startRaid25(t, t.optBoolean("revenge") ? "revenge" : "world");
+        if (raidBattle != null) { raidBattle.paused = true;
+            raidBattle.message = "🔭 VISITE 3D — tourne, zoome, puis Attaquer ou Retour adversaires"; }
     }
     private void goScreen(int target, String title, String subtitle, String icon) {
         saveScroll(); showTransition(title, subtitle, icon, () -> { screen = target; scroll = scrollFor(target); if (target == SCR_EXPLORE) syncAvatarFromState(); });
@@ -1167,7 +1219,9 @@ public class MainActivity extends Activity {
             case SCR_TITANS35: return "Titans";
             case SCR_WAR36: return "Guerre";
             case SCR_HYBRID42: return "Sanctuaire 42";
-            case SCR_DIM43: return "Dimensions 43";
+            case SCR_DIM43: return "Mondes 4D/5D";
+            case SCR_PICK44: return "Choisir mon pet";
+            case SCR_OPP44: return "Adversaires";
             default: return "Leaf of Legend";
         }
     }
@@ -3244,6 +3298,8 @@ public class MainActivity extends Activity {
             String[] branches = {"Voie principale","Voie élémentaire","Voie secrète"};
             int[] need = {1,4,8,14,22,32,44,58,75};
             button(c, 2, y, 20, 8.5f, "◀ Fiche pet", 0xFF6D28D9, () -> { screen = SCR_PET_DETAIL; scroll = 0; invalidate(); });
+            button(c, 78, y, 20, 8.5f, "🐉 Choisir pet", 0xFF3949AB,
+                    () -> openPick44("dev", SCR_DEVELOP38));
             textCenterFit(c, "🌿 Arbre d'évolution — " + sp.optString("name"), 58, y + 6, 4.6f, Color.WHITE, true, 72);
             y += 11;
             // 39 lignée IA originale simple -> superbe (9 stades, même famille).
@@ -3457,6 +3513,144 @@ public class MainActivity extends Activity {
                 scroll = 0; screen = SCR_EVO_TREE38; invalidate(); });
             return y + 13;
         }
+        // 44 sélecteur unique : recherche, filtres, tri, favoris, choix explicite.
+        private float drawPick44(Canvas c, float y) {
+            String ctxLabel = "menu".equals(pick44Context) ? "le menu 2D"
+                    : "combat".equals(pick44Context) ? "le combat"
+                    : "raid".equals(pick44Context) ? "le raid (équipé)"
+                    : "breed_a".equals(pick44Context) ? "le parent A"
+                    : "breed_b".equals(pick44Context) ? "le parent B"
+                    : "team".equals(pick44Context) ? "l'équipe (équipé)"
+                    : "dev".equals(pick44Context) ? "le développement"
+                    : "style".equals(pick44Context) ? "le style" : pick44Context;
+            text(c, "🐉 Choisis ton pet pour " + ctxLabel, 3, y + 5, 5.0f, Color.WHITE, true); y += 8;
+            text(c, "Touche exactement le pet que tu veux — aucun remplacement aléatoire.",
+                    3, y + 4, 3.3f, 0xFFD8B4FE, false); y += 7;
+            button(c, 3, y, 30, 8.5f, "🔍 " + (pick44Query.isEmpty() ? "Chercher" : trunc(pick44Query, 14)),
+                    0xFF0891B2, () -> textDialog("Chercher un pet", pick44Query,
+                            v -> { pick44Query = v; scroll = 0; invalidate(); }));
+            String[] filters = {"Tous", "♥ Favoris", "Équipe", "✨ Shiny"};
+            for (int i = 0; i < 4; i++) {
+                final int fi = i;
+                button(c, 35 + i * 16.2f, y, 15.4f, 8.5f, filters[i],
+                        pick44Filter == i ? 0xFFAD1457 : 0xFF312E81,
+                        () -> { pick44Filter = fi; scroll = 0; invalidate(); });
+            }
+            y += 10.5f;
+            String[] sorts = {"Tri : Puissance", "Tri : Niveau", "Tri : Nom", "Tri : Lien ♥"};
+            for (int i = 0; i < 4; i++) {
+                final int si = i;
+                button(c, 3 + i * 24.2f, y, 23.4f, 7.5f, sorts[i],
+                        pick44Sort == i ? 0xFF065F46 : 0xFF37474F,
+                        () -> { pick44Sort = si; scroll = 0; invalidate(); });
+            }
+            y += 10;
+            java.util.List<JSONObject> owned = new ArrayList<>();
+            JSONArray all = arr("dragons");
+            String q = pick44Query.toLowerCase(Locale.FRANCE);
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject d = all.optJSONObject(i); if (d == null) continue;
+                if (pick44Filter == 1 && !d.optBoolean("fav")) continue;
+                if (pick44Filter == 2 && d.optInt("deck_slot", -1) < 0) continue;
+                if (pick44Filter == 3 && !d.optBoolean("shiny")) continue;
+                JSONObject sp = speciesOf(d.optString("species"));
+                String hay = (d.optString("name") + " " + (sp == null ? "" : sp.optString("name")))
+                        .toLowerCase(Locale.FRANCE);
+                if (!q.isEmpty() && !hay.contains(q)) continue;
+                owned.add(d);
+            }
+            Collections.sort(owned, (a, b) -> {
+                if (pick44Sort == 1) return Integer.compare(b.optInt("level"), a.optInt("level"));
+                if (pick44Sort == 2) return a.optString("name").compareToIgnoreCase(b.optString("name"));
+                if (pick44Sort == 3) return Integer.compare(b.optInt("bond"), a.optInt("bond"));
+                return Integer.compare(b.optInt("power"), a.optInt("power"));
+            });
+            int current = chosen44(pick44Context);
+            text(c, owned.size() + " pet(s) possédé(s) — touche pour choisir",
+                    3, y + 4, 3.4f, 0xFFFFE58A, true); y += 7;
+            if (owned.isEmpty()) {
+                text(c, "Aucun pet ne correspond. Change la recherche ou le filtre.",
+                        3, y + 6, 3.8f, Color.WHITE, false);
+                return y + 14;
+            }
+            for (int i = 0; i < owned.size(); i++) {
+                JSONObject d = owned.get(i);
+                float x = 2 + (i % 6) * 16.2f; if (i % 6 == 0 && i > 0) y += 23;
+                boolean sel = d.optInt("id") == current;
+                card(c, x, y, 15.4f, 21.5f, sel ? 0xFFAD1457 : 0xE617082E);
+                JSONObject sp = speciesOf(d.optString("species"));
+                if (sp != null) drawDragonEx(c, x + 7.7f, y + 7.6f, 6.4f, sp,
+                        d.optInt("stage"), false, d);
+                textCenterFit(c, (sel ? "✓ " : "") + (d.optBoolean("fav") ? "♥ " : "")
+                                + d.optString("name"),
+                        x + 7.7f, y + 16.2f, 2.55f, Color.WHITE, true, 15);
+                textCenter(c, "Niv." + d.optInt("level") + " • ⚔️" + d.optInt("power")
+                                + " • ♥" + d.optInt("bond"),
+                        x + 7.7f, y + 19.6f, 2.35f, 0xFF67E8F9, false);
+                final JSONObject fd = d;
+                touch(x, y, 15.4f, 21.5f, () -> applyPick44(fd));
+            }
+            return y + 26;
+        }
+        // 44 adversaires : progression, niveau, ligue, défense, historique, visite 3D.
+        private float drawOpponents44(Canvas c, float y) {
+            JSONObject raid = state.optJSONObject("raid25");
+            if (raid == null) raid = new JSONObject();
+            text(c, "👀 Adversaires — progression et royaumes 3D", 3, y + 5, 5.0f, Color.WHITE, true); y += 8;
+            text(c, "Niveau, ligue, puissance, bâtiments, défense et historique. Visite leur royaume en 3D (caméra libre), scout, raid ou revanche. Simulés hors ligne.",
+                    3, y + 4, 3.2f, 0xFFD8B4FE, false); y += 8;
+            JSONArray targets = raid.optJSONArray("targets");
+            java.util.List<JSONObject> list = new ArrayList<>();
+            if (targets != null) for (int i = 0; i < targets.length(); i++) {
+                JSONObject t = targets.optJSONObject(i); if (t != null) list.add(t);
+            }
+            Collections.sort(list, (a, b) -> Integer.compare(b.optInt("level"), a.optInt("level")));
+            if (list.isEmpty()) {
+                text(c, "Aucun adversaire pour l'instant.", 3, y + 6, 3.8f, Color.WHITE, false);
+                return y + 14;
+            }
+            for (int i = 0; i < list.size(); i++) {
+                JSONObject t = list.get(i);
+                float x = 3 + (i % 2) * 48; if (i % 2 == 0 && i > 0) y += 37;
+                card(c, x, y, 46, 35, t.optBoolean("revenge") ? 0xE64A1026 : 0xCC17082E);
+                drawRaidAsset25(c, "buildings", Math.floorMod(t.optInt("layout", i) * 3 + i, 12),
+                        x + 1, y + 1, 13, 14);
+                drawRaidAsset25(c, "pets_hd", Math.floorMod(t.optInt("seed", i) + i * 5, 32),
+                        x + 12, y + 5, 10, 10);
+                text(c, trunc(t.optString("owner", t.optString("name")), 22),
+                        x + 23, y + 5.5f, 3.8f, Color.WHITE, true);
+                text(c, "Niv." + t.optInt("level") + " • " + trunc(t.optString("guild"), 16),
+                        x + 23, y + 10, 3.0f, 0xFFD8B4FE, false);
+                text(c, "🏆 " + t.optString("league", "Bronze Leaf") + " • "
+                                + t.optInt("league_points") + " pts",
+                        x + 23, y + 14, 3.0f, 0xFFFFE58A, false);
+                bar(c, x + 2, y + 16.5f, 30, 3.2f,
+                        Math.max(0f, Math.min(1f, t.optInt("progression") / 100f)), 0xFF22C55E);
+                text(c, t.optInt("progression") + "% " + (t.optInt("trend") > 0 ? "▲"
+                                : t.optInt("trend") < 0 ? "▼" : "■"),
+                        x + 33.5f, y + 19.4f, 3.0f, 0xFFA7F3D0, true);
+                text(c, "⚔️" + t.optInt("power") + " 🛡️" + t.optInt("defense_power")
+                                + " 🏠" + t.optInt("buildings") + " 🧱" + t.optInt("walls")
+                                + " 🗼" + t.optInt("towers") + " 🐉" + t.optInt("pets"),
+                        x + 2, y + 23.5f, 2.95f, Color.WHITE, false);
+                text(c, "Historique : " + t.optInt("history") + " visite(s)/scout(s)"
+                                + (t.optBoolean("revenge") ? " • ↩️ revanche dispo" : "")
+                                + (t.optBoolean("shield_active") ? " • 🛡️ bouclier" : ""),
+                        x + 2, y + 27, 2.85f, 0xFF67E8F9, false);
+                final JSONObject ft = t;
+                button(c, x + 1.5f, y + 28.5f, 14, 5.8f, "👀 Visiter 3D", 0xFF1565C0,
+                        () -> visitOpponent44(ft, "visit"));
+                button(c, x + 16.5f, y + 28.5f, 13, 5.8f, "🔭 Scout", 0xFF312E81,
+                        () -> visitOpponent44(ft, "scout"));
+                button(c, x + 30.5f, y + 28.5f, 14, 5.8f,
+                        t.optBoolean("revenge") ? "↩️ Revanche" : "⚔️ Raid", 0xFFB91C1C,
+                        () -> { scout44 = false;
+                            command("opponent44", extra("bot_id", ft.optString("bot_id"),
+                                    "action", ft.optBoolean("revenge") ? "revenge" : "visit"), false);
+                            startRaid25(ft, ft.optBoolean("revenge") ? "revenge" : "world"); });
+            }
+            return y + 40;
+        }
         private void drawModeTile26(Canvas c, float x, float y, float w, float h, int mode,
                                     String title, String sub, String group, int art, int color) {
             card(c,x,y,w,h,color);
@@ -3492,20 +3686,37 @@ public class MainActivity extends Activity {
             textCenterFit(c, "🪙" + compactNum(state.optLong("gold")) + "   💎" + compactNum(state.optLong("gems"))
                     + "   🍖" + compactNum(state.optLong("food")) + "   🔮" + compactNum(state.optLong("orbs")),
                     right - 23.5f, 8.8f, 3.0f, 0xFFFFD54F, true, 39);
-            // Entrées des mondes, une seule rangée rassemblée.
+            // 44 PORTAILS ÉNORMES 4D/5D : impossibles à manquer, écrans
+            // distincts (pas le royaume 3D). Petite rangée rassemblée dessous.
+            float portalW = (W - 5.2f) / 2f;
+            drawAnime43Cover(c, "mmo4d", left + 2, 11.2f, portalW, 15.5f);
+            card(c, left + 2, 11.2f, portalW, 15.5f, 0x3317082E);
+            textCenterFit(c, "🕰️ MONDE MMO 4D", left + 2 + portalW / 2, 19.5f, 5.6f,
+                    0xFFFFE58A, true, portalW - 3);
+            textCenterFit(c, "4 couches de temps • échos • portails • guilde simulée",
+                    left + 2 + portalW / 2, 24.6f, 2.9f, Color.WHITE, true, portalW - 3);
+            touch(left + 2, 11.2f, portalW, 15.5f, () -> openDimensions43(0));
+            drawAnime43Cover(c, "wild5d", left + 3.2f + portalW, 11.2f, portalW, 15.5f);
+            card(c, left + 3.2f + portalW, 11.2f, portalW, 15.5f, 0x3317082E);
+            textCenterFit(c, "🌌 MONDE SAUVAGE 5D", left + 3.2f + portalW * 1.5f, 19.5f, 5.6f,
+                    0xFFA7F3D0, true, portalW - 3);
+            textCenterFit(c, "5 dimensions • radar d'esprits • capture-amitié",
+                    left + 3.2f + portalW * 1.5f, 24.6f, 2.9f, Color.WHITE, true, portalW - 3);
+            touch(left + 3.2f + portalW, 11.2f, portalW, 15.5f, () -> openDimensions43(1));
             String[][] worlds43 = {
                 {"🏰 Royaume 3D", "royaume"}, {"◆ Raid losange", "raid"},
-                {"🕰️ MMO 4D", "mmo4d"}, {"🌌 Sauvage 5D", "wild5d"},
-                {"⚔️ Combat & jeux", "combat"}, {"🥚 Œufs (Index)", "oeufs"}};
-            float chipW43 = (W - 4f - 5 * 1.2f) / 6f;
+                {"👀 Adversaires", "adversaires"}, {"⚔️ Combat & jeux", "combat"},
+                {"🥚 Œufs (Index)", "oeufs"}};
+            float chipW43 = (W - 4f - 4 * 1.2f) / 5f;
             for (int i = 0; i < worlds43.length; i++) {
                 final String wid = worlds43[i][1];
-                button(c, left + 2 + i * (chipW43 + 1.2f), 11.5f, chipW43, 8f, worlds43[i][0],
+                button(c, left + 2 + i * (chipW43 + 1.2f), 27.8f, chipW43, 7.4f, worlds43[i][0],
                         i % 2 == 0 ? 0xE67C3AED : 0xE6AD1457, () -> {
                             if ("royaume".equals(wid)) openRoute37("royaume");
                             else if ("raid".equals(wid)) openRoute37("raid");
-                            else if ("mmo4d".equals(wid) || "wild5d".equals(wid)) openDimensions43(0);
-                            else if ("combat".equals(wid)) openDimensions43(1);
+                            else if ("adversaires".equals(wid))
+                                goScreen(SCR_OPP44, "Adversaires", "Progression, niveau et royaume 3D…", "👀");
+                            else if ("combat".equals(wid)) openDimensions43(2);
                             else openRoute37("oeufs");
                         });
             }
@@ -3519,7 +3730,9 @@ public class MainActivity extends Activity {
                     owned43.add(d);
                 }
             JSONObject modes43 = state.optJSONObject("modes43");
-            if (dragonById(menuPet40Id) == null && modes43 != null)
+            int chosenMenu44 = chosen44("menu");
+            if (dragonById(chosenMenu44) != null) menuPet40Id = chosenMenu44;
+            else if (dragonById(menuPet40Id) == null && modes43 != null)
                 menuPet40Id = modes43.optInt("menu_pet", -1);
             if (dragonById(menuPet40Id) == null && !owned43.isEmpty())
                 menuPet40Id = owned43.get(0).optInt("id");
@@ -3578,16 +3791,8 @@ public class MainActivity extends Activity {
                 command("dim43_move", extra("x", (int) menu43Target, "pet_id", menuPet40Id), false);
                 invalidate();
             });
-            button(c, left + 30.4f, by43, 15, 7.6f, "🔁 Changer de pet", 0xE63949AB, () -> {
-                if (!owned43.isEmpty()) {
-                    int idx = 0;
-                    for (int i = 0; i < owned43.size(); i++)
-                        if (owned43.get(i).optInt("id") == menuPet40Id) idx = i;
-                    menuPet40Id = owned43.get((idx + 1) % owned43.size()).optInt("id");
-                    command("dim43_move", extra("x", (int) menu43Target, "pet_id", menuPet40Id), false);
-                }
-                invalidate();
-            });
+            button(c, left + 30.4f, by43, 17, 7.6f, "🐉 Choisir mon pet", 0xE63949AB,
+                    () -> openPick44("menu", SCR_MENU));
             if (pet43 != null) {
                 final JSONObject fp43 = pet43;
                 button(c, right - 47.4f, by43, 14.6f, 7.6f, "⚽ Jouer", 0xE617082E,
@@ -3598,20 +3803,20 @@ public class MainActivity extends Activity {
                         () -> startDuel40(fp43));
             }
             // Rangée du haut du chemin : invocation, élevage, style, tout.
-            float ty43 = 21f;
+            float ty43 = 36.4f;
             button(c, left + 2, ty43, 22, 7.6f, "✦ Invocation", 0xE6B45309,
                     () -> { menuSummon43 = !menuSummon43; invalidate(); });
             button(c, left + 25.2f, ty43, 24, 7.6f, "🥚 Élevage & équipes", 0xE6065F46,
-                    () -> openDimensions43(2));
-            button(c, left + 50.4f, ty43, 20, 7.6f, "🎨 Style du pet", 0xE68E24AA,
                     () -> openDimensions43(3));
+            button(c, left + 50.4f, ty43, 20, 7.6f, "🎨 Style du pet", 0xE68E24AA,
+                    () -> openDimensions43(4));
             button(c, right - 24, ty43, 22, 7.6f, menuAll41 ? "－ Fermer" : "☰ Tout le reste",
                     0xE6312E81, () -> { menuAll41 = !menuAll41; invalidate(); });
-            textCenterFit(c, "Touche le chemin ou ◀ ▶ : ton pet marche dans le village 2D",
-                    left + W / 2, ty43 + 12.4f, 2.9f, Color.WHITE, true, W - 8);
+            textCenterFit(c, "Touche le chemin ou ◀ ▶ : ton pet choisi marche dans le village 2D",
+                    left + W / 2, ty43 + 10.6f, 2.9f, Color.WHITE, true, W - 8);
             // Panneau Summon Showcase (taux réels + garantie, comme avant).
             if (menuSummon43) {
-                float pw = Math.min(64f, W - 8f), px = left + (W - pw) / 2f, py = 34f;
+                float pw = Math.min(64f, W - 8f), px = left + (W - pw) / 2f, py = 46f;
                 card(c, px, py, pw, 25, 0xF217082E);
                 textCenterFit(c, "✦ SUMMON SHOWCASE — événement de la semaine ✦",
                         px + pw / 2, py + 5f, 3.6f, 0xFFFFE58A, true, pw - 4);
@@ -3629,7 +3834,7 @@ public class MainActivity extends Activity {
             // Panneau "Tout le reste" : 5 catégories + routes, aucun contenu perdu.
             if (menuAll41) {
                 if (hubCat37 < 0) hubCat37 = 0;
-                float pw = W - 4f, px = left + 2f, py = 30f;
+                float pw = W - 4f, px = left + 2f, py = 44f;
                 float ph = navTop - py - 10f;
                 card(c, px, py, pw, ph, 0xF217082E);
                 float catW = (pw - 4f - 4 * 1.2f) / 5f;
@@ -4545,6 +4750,8 @@ public class MainActivity extends Activity {
                 case SCR_DEVELOP38: y = drawDevelop38(c, y); break;
                 case SCR_RAID25: y = drawRaid25(c, y); break;
                 case SCR_KINGDOMS28: y = drawKingdoms28(c, y); break;
+                case SCR_PICK44: y = drawPick44(c, y); break;
+                case SCR_OPP44: y = drawOpponents44(c, y); break;
                 case SCR_MODE26: y = drawMode26(c, y); break;
                 default: y = drawMore(c, y); break;
             }
@@ -7911,6 +8118,11 @@ public class MainActivity extends Activity {
                 textCenter(c, trunc("Parent 2 : " + topB.optString("name"), 28), 75, y + 26, 3.6f, Color.WHITE, true); }
             else textCenter(c, "Parent 2 : choisis ci-dessous", 75, y + 16, 3.8f, Color.WHITE, true);
             y += 33;
+            button(c, 3, y, 44, 9, "🐉 Choisir le parent A précis", 0xFF3949AB,
+                    () -> openPick44("breed_a", SCR_BREED));
+            button(c, 53, y, 44, 9, "🐉 Choisir le parent B précis", 0xFF6D28D9,
+                    () -> openPick44("breed_b", SCR_BREED));
+            y += 11;
             button(c, 3, y, 23, 10, "👶 Résultats possibles", breedShowResults ? 0xFFAD1457 : 0xFF312E81,
                     () -> { breedShowResults = !breedShowResults; invalidate(); });
             button(c, 27, y, 16, 10, "↻ Relancer", 0xFFEF6C00,
@@ -8444,6 +8656,8 @@ public class MainActivity extends Activity {
                 y += 12;
             }
             text(c, "🃏 Choisis tes pets de raid — touche pour équiper / retirer (6 max)", 3, y + 5, 4.4f, Color.WHITE, true);
+            button(c, 62, y - 1, 35, 8, "🐉 Choisir un pet précis", 0xFF3949AB,
+                    () -> openPick44("raid", SCR_RAID25));
             y += 8;
             java.util.List<JSONObject> owned41 = new ArrayList<>();
             JSONArray all41 = arr("dragons");
@@ -8469,6 +8683,8 @@ public class MainActivity extends Activity {
             }
             if (!owned41.isEmpty()) y += 23;
             text(c, "🎯 Cibles ennemies", 3, y + 5, 4.8f, Color.WHITE, true);
+            button(c, 58, y - 1, 39, 8, "👀 Adversaires & progression", 0xFF1565C0,
+                    () -> goScreen(SCR_OPP44, "Adversaires", "Progression, niveau et royaume 3D…", "👀"));
             y += 8;
             JSONArray targets = raid.optJSONArray("targets");
             if (targets != null) for (int i = 0; i < Math.min(12, targets.length()); i++) {
@@ -8603,6 +8819,16 @@ public class MainActivity extends Activity {
                 if (unit.alive && unit.friendly && unit.hero) ult = Math.max(ult, unit.ultimate);
             button(c, 1, 12.7f, 15.5f, 7.2f, ult >= 100 ? "✨ ULTIME !" : "✨ " + Math.round(ult) + "%",
                     ult >= 100 ? 0xFFB45309 : 0xFF312E81, () -> { raidBattle.useUltimate(); invalidate(); });
+            if (scout44 && !raidBattle.finished) {
+                button(c, 18, 20.5f, 31, 8, "⚔️ Attaquer ce royaume", 0xFFB91C1C,
+                        () -> { scout44 = false; raidBattle.paused = false;
+                            raidBattle.message = "⚔️ Raid lancé : déploie tes cartes sur le périmètre cyan"; invalidate(); });
+                button(c, 51, 20.5f, 31, 8, "↩️ Retour adversaires", 0xFF312E81,
+                        () -> { scout44 = false; saveRaidCamera38();
+                            if (raid3DView != null) raid3DView.setActive(false);
+                            if (raidFilamentView != null) raidFilamentView.setActive(false);
+                            goScreen(SCR_OPP44, "Adversaires", "Progression, niveau et royaume 3D…", "👀"); });
+            }
             button(c, 83.5f, 12.7f, 15.5f, 7.2f, raidBattle.finished ? "↩️ Retour" : "🏳️ Retraite", 0xFF7F1D1D,
                     () -> { if (raidBattle.finished) leaveRaid25(); else raidBattle.surrender(); invalidate(); });
             if (!raidBattle.effects.isEmpty()) {
@@ -8675,7 +8901,14 @@ public class MainActivity extends Activity {
                 touch(3,y,94,17,()->openMode26(6));
                 y += 19;
                 // 37 : plus de hub doublon ici (Jeux/Arène/Clan/Guerre = registre Guerre).
-                textCenter(c, "Ton équipe : tes 3 dragons les plus puissants", 50, y + 5, 4, 0xFFD8B4FE, false);
+                JSONObject chosenCombat44 = dragonById(chosen44("combat"));
+                textCenter(c, chosenCombat44 == null
+                        ? "Ton équipe : choisis ton pet de combat toi-même"
+                        : "Pet de combat choisi par toi : " + chosenCombat44.optString("name")
+                                + " Niv." + chosenCombat44.optInt("level"),
+                        50, y + 5, 4, 0xFFD8B4FE, false);
+                button(c, 30, y + 7, 40, 8, "🐉 Choisir mon pet de combat", 0xFF3949AB,
+                        () -> openPick44("combat", SCR_BATTLE)); y += 9;
                 y += 9;
                 List<JSONObject> list = filteredDragons();
                 for (int i = 0; i < Math.min(3, list.size()); i++) {
@@ -8688,7 +8921,8 @@ public class MainActivity extends Activity {
                 y += 29;
                 // 41 quelques grandes entrées, le reste rassemblé dans Plus.
                 button(c, 3, y, 45, 11, "⚔️ DUEL 1 VS 1 plein écran", 0xFFB91C1C,
-                        () -> startDuel40(list.isEmpty() ? null : list.get(0)));
+                        () -> { JSONObject cp = dragonById(chosen44("combat"));
+                            startDuel40(cp != null ? cp : (list.isEmpty() ? null : list.get(0))); });
                 button(c, 50, y, 47, 11, "🏆 Arène 3v3 — " + state.optString("arena_league")
                                 + " (" + state.optInt("arena_points") + " pts)", 0xFFEF6C00,
                         () -> command("battle_start", extra("mode", "arene", "level", 0), true));
@@ -10447,8 +10681,8 @@ public class MainActivity extends Activity {
                     18, by + 13, 3.5f, 0xFFD8B4FE, false);
             by += 20;
             button(c, 15, by, 27, 10, "✨ Meilleur deck auto", 0xFF6A1B9A, () -> command("deck_auto", null, true));
-            button(c, 43, by, 27, 10, "🎒 Choisir mes pets", 0xFFAD1457,
-                    () -> goScreen(SCR_INVENTORY, "Inventaire deck", "Tes pets en grandes cartes…", "🎒"));
+            button(c, 43, by, 27, 10, "🐉 Choisir un pet précis", 0xFFAD1457,
+                    () -> openPick44("team", SCR_TEAM));
             button(c, 71, by, 28, 10, "🥚 Ouvrir des œufs", 0xFFEF6C00,
                     () -> goScreen(SCR_EGGS, "Boutique d'œufs", "Chances exactes et éclosion…", "🥚"));
             by += 13;
