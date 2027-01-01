@@ -649,6 +649,15 @@ struct Game {
   std::map<std::string,int> counts36, best36, daily36, values36;
   std::vector<std::string> journal36;
   int total36=0, wins36=0, war36=0; // war36 = puissance de guerre branchée
+  // Leaf of Legend 37.0 (schéma 17, champs additifs "v37") : 5 hubs,
+  // évolution par nourriture, îles directes, pets errants, tiers visuels.
+  int hub37_last=0, feed_evolutions37=0, islands_direct37=0;
+  int wander_seen37=0, building_tier_ups37=0;
+  std::vector<std::string> journal37;
+  // Leaf of Legend 38.0 (schéma 17, champs additifs "v38") : caméra raid
+  // Castle Clash 360°/zoom/pan mémorisée dans la sauvegarde du jeu.
+  double cam38_yaw=-0.62, cam38_pitch=0.84, cam38_dist=46.0;
+  double cam38_panx=0.0, cam38_panz=-2.0; int cam38_uses=0, coevo38_count=0;
 };
 
 Game g;
@@ -772,6 +781,27 @@ int building_tier(int level){ return level<=0?0:level<3?1:level<6?2:level<10?3:l
 const char* building_tier_name(int level){
   static const char* n[]={"Terrain","Bois","Pierre","Marbre coloré","Cristal royal","Légende dorée"};
   return n[building_tier(level)];
+}
+// 37.0 évolution UNIQUEMENT par nourriture : seuils de niveau du pet
+// (jamais niveau joueur/royaume), déclenchée dès le seuil atteint.
+constexpr std::array<int,8> kEvoNeed37{{4,8,14,22,32,44,58,75}};
+constexpr std::array<const char*,10> kStageNames37{{"Œuf","Bébé","Enfant","Jeune","Adolescent","Adulte","Alpha","Ancien","Légendaire","Transcendant"}};
+int evo_next_level37(const Dragon& d){ return d.stage>=8?0:kEvoNeed37[std::clamp(d.stage,0,7)]; }
+// Applique toutes les évolutions dues (rattrapage anciennes saves incluse).
+// Retourne le nombre de paliers franchis. Aucun coût or/nourriture en plus :
+// la nourriture déjà donnée pour monter de niveau EST le déclencheur.
+int apply_feed_evolution37(Dragon& d){
+  int n=0;
+  while(d.stage<8 && d.level>=kEvoNeed37[std::clamp(d.stage,0,7)]){
+    ++d.stage; ++n; ++g.feed_evolutions37;
+    d.evolution_history.push_back(fmt::format("37: évolution par nourriture au niveau {} -> {}",
+        d.level,kStageNames37[std::min(9,d.stage+1)]));
+    if(d.evolution_history.size()>20) d.evolution_history.erase(d.evolution_history.begin());
+  }
+  if(n>0){ g.evo16_species=d.species; g.evo16_stage=d.stage;
+    g.journal37.push_back(fmt::format("{} évolue en nourrissant (niveau {})",d.name,d.level));
+    if(g.journal37.size()>12) g.journal37.erase(g.journal37.begin()); }
+  return n;
 }
 int construction_seconds(int level){ return 30+std::min(3600,level*level*20+level*45); }
 int worker_count(){ return std::clamp(2+kingdom_level("hotel_ville")/5,2,5); }
@@ -1842,24 +1872,25 @@ std::string feature35_command(const json& cmd,int64_t now){
     if(did>=0){ target=find_dragon(did);
       if(!target) return respond(false,"Pet d'évolution introuvable — rien payé",now).dump();
       if(target->stage>=8) return respond(false,fmt::format("{} est déjà transcendant — rien payé",target->name),now).dump();
-      if(target->level<need_levels[target->stage])
-        return respond(false,fmt::format("{} doit être niveau {} pour évoluer (actuel {}) — rien payé, aucune récompense",
+      if(target->level<need_levels[target->stage] && target->stage<1)
+        return respond(false,fmt::format("Nourris {} jusqu'au niveau {} : il évoluera en mangeant, puis l'épreuve donnera son bonus (actuel {}) — rien payé",
           target->name,need_levels[target->stage],target->level),now).dump();
+      apply_feed_evolution37(*target); // rattrapage ancienne save, voie unique
     } else {
-      for(auto& d:g.dragons) if(d.stage<8&&d.level>=need_levels[d.stage])
+      for(auto& d:g.dragons) if(d.stage>=1)
         if(!target||dragon_power(d)>dragon_power(*target)) target=&d;
-      if(!target) return respond(false,"Aucun pet éligible : nourris un pet jusqu'au niveau requis (4/8/14/22…) — rien payé, aucune récompense",now).dump();
+      if(!target) return respond(false,"Aucun pet éligible : nourris un pet jusqu'au niveau 4, il évoluera en mangeant — rien payé, aucune récompense",now).dump();
     }
     if(quality<45) return respond(false,fmt::format("Timing {} /100 insuffisant pour « {} » (45 requis) — rien payé, réessaie le geste",quality,kEvoCond35[cond]),now).dump();
-    if(g.food<80) return respond(false,"Il faut 80 nourriture pour l'épreuve d'évolution — rien payé",now).dump();
-    g.food-=80; g.evo_cond35=cond;
+    // 37 voie unique : l'épreuve ne fait plus évoluer en parallèle.
+    // Elle célèbre/bonus l'évolution déjà gagnée en nourrissant.
+    g.evo_cond35=cond;
     std::string name=target->name; int old_stage=target->stage;
-    target->stage++; target->evolution_history.push_back(kEvoCond35[cond]);
     g.evo16_species=target->species; g.evo16_stage=target->stage;
     bool bonus=quality>=70;
     if(bonus){ g.orbs+=3; g.universal_fragments+=6; }
-    return done(true,fmt::format("🌟 {} évolue réellement (stade {} -> {}) par « {} »{}",
-      name,old_stage,target->stage,kEvoCond35[cond],
+    return done(true,fmt::format("🌟 Épreuve « {} » réussie pour {} (forme {}/9, évolution par nourriture)",
+      kEvoCond35[cond],name,target->stage+1,
       bonus?" • bonus timing : +3 orbes, +6 fragments":" • pas de bonus timing (70 requis)")); }
   if(id=="rune_set"){
     int set=std::clamp(choice,0,4);
@@ -3364,7 +3395,7 @@ json openworld15_json(int64_t now){
   for(int i=0;i<25;++i){bool owned=false;for(auto& isl:g.islands)if(isl.id==i)owned=true;
     islands.push_back({{"id",i},{"name",island_name_for(i)},{"owned",owned},
       {"next",i==next_id},{"cost_gems",island_gem_cost(i)},
-      {"req_level",1+i*2},{"theme",island_info(i).theme}});}
+      {"req_level",0},{"buyable_direct",!owned},{"theme",island_info(i).theme}});} // 37 direct
   return {{"wild_species",g.wild_species},{"wild_name",wild?wild->name:"Aucun pet sauvage"},
     {"wild_element",wild?wild->element:-1},{"wild_level",g.wild_level},
     {"wild_hp",g.wild_hp},{"wild_max_hp",g.wild_max_hp},
@@ -3620,11 +3651,33 @@ json raid25_json(int64_t now){
   static const char* card_ids[]={"hero_dragon","hero_phoenix","golem_cristal","loup_foudre","serpent_abysse","chevalier_engrenage","canon_dragon","forteresse_volante","meteore","prison_glace","soin_feuille","tempete","dome_bouclier","fleur_poison","gravite","resurrection"};
   static const char* card_names[]={"Héros Dragon Obsidienne","Héros Phénix Solaire","Golems Cristal","Meute Foudre","Serpent des Abysses","Chevalier Engrenage","Canon-Dragon de siège","Forteresse volante","Météore Leaf","Prison de glace","Soin de feuille","Tempête céleste","Dôme bouclier","Fleur poison","Gravité orbitale","Résurrection phénix"};
   static const char* kinds[]={"Héros","Héros","Troupe","Troupe","Pet","Troupe","Siège","Siège","Sort","Sort","Sort","Sort","Sort","Sort","Sort","Sort"};
+  // 37 cartes non-sort = tes vrais pets (deck d'abord, puis puissance) :
+  // espèce/plan corporel -> lignée GLB, stade moteur 0..8 -> GLB 1..5.
+  static const char* glb_by_plan[]={"lunadragon","leafwyvern","pyrofang","kryscrab",
+    "umbrastinger","hydroserpent","terratortoise","voltwing","luxlantern","umbrashark",
+    "terragolem","sylstag","solfin","rubyspider","pyroape","lunafox"};
+  std::vector<const Dragon*> deck_pets;
+  for(auto& d:g.dragons) if(d.deck_slot>=0) deck_pets.push_back(&d);
+  std::sort(deck_pets.begin(),deck_pets.end(),[](const Dragon* a,const Dragon* b){return a->deck_slot<b->deck_slot;});
+  if(deck_pets.empty()){ for(auto& d:g.dragons) deck_pets.push_back(&d);
+    std::sort(deck_pets.begin(),deck_pets.end(),[](const Dragon* a,const Dragon* b){return dragon_power(*a)>dragon_power(*b);}); }
   json cards=json::array();
   for(int i=0;i<16;++i){int lvl=g.raid25_card_levels.count(card_ids[i])?g.raid25_card_levels.at(card_ids[i]):1;
-    cards.push_back({{"id",card_ids[i]},{"name",card_names[i]},{"kind",kinds[i]},{"art",i},
+    json card={{"id",card_ids[i]},{"name",card_names[i]},{"kind",kinds[i]},{"art",i},
       {"cost",2+(i%5)},{"level",lvl},{"hp",420+i*95+lvl*45},{"dps",55+i*13+lvl*8},
-      {"count",i==2?3:i==3?5:1},{"ultimate",i<2},{"upgrade_cost",250*lvl*lvl}});}
+      {"count",i==2?3:i==3?5:1},{"ultimate",i<2},{"upgrade_cost",250*lvl*lvl}};
+    if(i<8 && !deck_pets.empty()){
+      const Dragon* pet=deck_pets[i%int(deck_pets.size())];
+      const Species* sp=find_species(pet->species);
+      int plan=sp?std::clamp(sp->body_plan,0,15):0;
+      card["pet_id"]=pet->id; card["pet_name"]=pet->name;
+      card["species"]=pet->species; card["species_name"]=sp?sp->name:pet->name;
+      card["body_plan"]=plan; card["pet_stage"]=pet->stage; card["pet_level"]=pet->level;
+      card["glb_lineage"]=glb_by_plan[plan];
+      card["glb_stage"]=std::clamp(1+pet->stage/2,1,5);
+      card["name"]=fmt::format("{} ({})",pet->name,card_names[i]);
+    }
+    cards.push_back(card);}
   json world=json::array();
   for(int i=0;i<12;++i){const auto& b=bot_catalog()[i%bot_catalog().size()];
     world.push_back({{"rank",i+1},{"name",b.name},{"guild",b.guild},
@@ -3851,6 +3904,11 @@ json save_json() {
   j["v36"]={{"counts",g.counts36},{"best",g.best36},{"daily",g.daily36},
     {"values",g.values36},{"journal",g.journal36},{"total",g.total36},
     {"wins",g.wins36},{"war",g.war36}};
+  j["v37"]={{"hub_last",g.hub37_last},{"feed_evolutions",g.feed_evolutions37},
+    {"islands_direct",g.islands_direct37},{"wander_seen",g.wander_seen37},
+    {"building_tier_ups",g.building_tier_ups37},{"journal",g.journal37}};
+  j["v38"]={{"yaw",g.cam38_yaw},{"pitch",g.cam38_pitch},{"dist",g.cam38_dist},
+    {"panx",g.cam38_panx},{"panz",g.cam38_panz},{"uses",g.cam38_uses},{"coevo",g.coevo38_count}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -4404,6 +4462,26 @@ bool load_json(const json& j) {
       for(auto& kv:ng.values36) kv.second=std::clamp(kv.second,0,2);
       if(ng.journal36.size()>80) ng.journal36.erase(ng.journal36.begin(),ng.journal36.end()-80);
     }catch(...){ /* champs 36.0 corrompus : défauts, partie gardée */ }
+    try{ auto v=j.value("v37",json::object()); // 37.0 additif schéma 17
+      ng.hub37_last=std::clamp(v.value("hub_last",0),0,4);
+      ng.feed_evolutions37=std::clamp(v.value("feed_evolutions",0),0,1000000);
+      ng.islands_direct37=std::clamp(v.value("islands_direct",0),0,25);
+      ng.wander_seen37=std::clamp(v.value("wander_seen",0),0,1000000);
+      ng.building_tier_ups37=std::clamp(v.value("building_tier_ups",0),0,1000000);
+      ng.journal37=v.value("journal",std::vector<std::string>{});
+      if(ng.journal37.size()>80) ng.journal37.erase(ng.journal37.begin(),ng.journal37.end()-80);
+    }catch(...){ /* champs 37.0 corrompus : défauts, partie gardée */ }
+    try{ auto v=j.value("v38",json::object()); // 38.0 additif schéma 17
+      auto wrap=[](double a){ while(a>3.141592653589793)a-=6.283185307179586;
+        while(a<-3.141592653589793)a+=6.283185307179586; return a; };
+      ng.cam38_yaw=wrap(v.value("yaw",-0.62));
+      ng.cam38_pitch=std::clamp(v.value("pitch",0.84),0.34,1.30);
+      ng.cam38_dist=std::clamp(v.value("dist",46.0),20.0,74.0);
+      ng.cam38_panx=std::clamp(v.value("panx",0.0),-16.0,16.0);
+      ng.cam38_panz=std::clamp(v.value("panz",-2.0),-18.0,12.0);
+      ng.cam38_uses=std::clamp(v.value("uses",0),0,1000000);
+      ng.coevo38_count=std::clamp(v.value("coevo",0),0,1000000);
+    }catch(...){ /* champs 38.0 corrompus : défauts, partie gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -4770,6 +4848,83 @@ json fighter_json(const Fighter& f) {
           {"atk",f.atk},{"def",f.def},{"spd",f.spd},
           {"cooldowns",json::array({f.cooldowns[0],f.cooldowns[1],f.cooldowns[2],f.cooldowns[3]})}};
 }
+
+// ---- Leaf of Legend 37.0 : consolidation 5 hubs + errants + tiers ----
+// Aucun contenu retiré : chaque ancien écran/mode est rangé sous UN hub.
+json modes37_json(int64_t now){
+  struct Hub{const char* id;const char* name;const char* desc;std::vector<const char*> entries;};
+  static const std::vector<Hub> hubs={
+    {"royaume","Royaume","Ton île 3D, bâtiments qui grandissent par paliers, îles achetables directement, pets errants partout.",
+     {"Mon royaume 3D","Îles (achat direct)","Placement","Bâtiments & paliers","Boutique","Visiter / scout","Âges & rivaux","Tours gardiennes"}},
+    {"guerre","Guerre","Raid sur le territoire ennemi d'abord : cartes, pets 3D déployés, base simple à détruire.",
+     {"Raid ennemi","Guerre (base/guilde)","Combat & donjons","Arène cartes","Clan & ligues","Aventure","Route des îles","Guilde & boss"}},
+    {"pets","Pets","Nourris tes pets : dès le niveau seuil, ils évoluent. Tourne-les face/profil/dos.",
+     {"Œufs & Index","Mes pets","Nourrir & évoluer","Élevage","Équipe","Trade","Inventaire","Titres","Titans"}},
+    {"jeux","Jeux","Tous les mini-jeux et ateliers, sans boutons en double sur le menu.",
+     {"Jeux jouables","Atelier Anime","Village","Ville","Monde partagé","Campagne idle"}},
+    {"legende","Légende","Ton arbre, tes quêtes et tes réglages, au même endroit.",
+     {"Légende Vivante","Quêtes","Forge","Stratégie","Plus & réglages"}}};
+  json hj=json::array(); int total_entries=0;
+  for(size_t i=0;i<hubs.size();++i){ total_entries+=int(hubs[i].entries.size());
+    json es=json::array(); for(auto* e:hubs[i].entries) es.push_back(e);
+    hj.push_back({{"id",hubs[i].id},{"name",hubs[i].name},{"desc",hubs[i].desc},
+      {"entries",es},{"last",int(i)==g.hub37_last}}); }
+  // Pets errants sur TOUTES les îles (possédées ou non) : déterministes par
+  // île+jour, élément de l'île, positions libres. Summoners/Dragon City :
+  // on les voit errer avant même d'acheter l'île.
+  json wander=json::array(); int64_t day=now/86400;
+  for(int isl=0;isl<kIslandCount;++isl){
+    const IslandInfo& info=island_info(isl); bool owned=find_island(isl)!=nullptr;
+    json pets=json::array();
+    for(int k=0;k<3;++k){
+      uint64_t h=hash64(uint64_t(isl*1000003+k*9176+day*131+37));
+      // espèce de l'élément de l'île (recherche bornée dans le catalogue)
+      const Species* sp=&catalog()[h%catalog().size()];
+      for(size_t t=0;t<catalog().size();++t){
+        const Species& c=catalog()[(h+t*37)%catalog().size()];
+        if(c.element==info.theme){ sp=&c; break; } }
+      pets.push_back({{"species",sp->id},{"name",sp->name},{"element",sp->element},
+        {"rarity",sp->rarity},{"level",2+isl/2+int(h%6)},
+        {"fx",120+int(h%760)},{"fy",180+int((h/97)%620)},
+        {"phase",int(h%628)/100.0},{"owned_island",owned}});
+    }
+    wander.push_back({{"island_id",isl},{"name",island_name_for(isl)},
+      {"theme",info.theme},{"owned",owned},
+      {"cost_gems",owned?0:island_gem_cost(isl)},{"buyable_direct",!owned},
+      {"pets",pets}});
+  }
+  // Tiers visuels bâtiments : ce que l'écran doit montrer par palier.
+  json tiers=json::array();
+  static const char* tier_look[]={"Terrain nu","Bois + toit simple","Pierre + toit coloré",
+    "Marbre coloré + bannières","Cristal royal + éclats lumineux","Légende dorée + couronne de lumière"};
+  for(int t=0;t<=5;++t) tiers.push_back({{"tier",t},{"name",building_tier_name(t==0?0:t==1?1:t==2?3:t==3?6:t==4?10:15)},
+    {"look",tier_look[t]},{"scale_pct",82+t*17},{"height_pct",80+t*34},
+    {"banner",t>=3},{"crystals",t>=4},{"gold_crown",t>=5}});
+  json journal=json::array();
+  for(size_t i=g.journal37.size()>6?g.journal37.size()-6:0;i<g.journal37.size();++i)
+    journal.push_back(g.journal37[i]);
+  return {{"hubs",hj},{"hub_count",5},{"entry_count",total_entries},
+    {"hub_last",g.hub37_last},{"feed_evolutions",g.feed_evolutions37},
+    {"islands_direct_bought",g.islands_direct37},
+    {"building_tier_ups",g.building_tier_ups37},
+    {"evo_thresholds",json::array({4,8,14,22,32,44,58,75})},
+    {"evo_rule","Nourrir -> niveau du pet -> évolution immédiate au seuil. Jamais niveau joueur/royaume, aucun coût en plus."},
+    {"island_wanderers",wander},{"building_tiers",tiers},{"journal",journal},
+    {"note","37: 5 entrées, aucun mode retiré, doublons visibles supprimés."}};
+}
+
+// ---- Leaf of Legend 38.0 : caméra raid Castle Clash 360° ----
+json modes38_json(int64_t now){
+  (void)now;
+  return {{"yaw",g.cam38_yaw},{"pitch",g.cam38_pitch},{"dist",g.cam38_dist},
+    {"panx",g.cam38_panx},{"panz",g.cam38_panz},{"uses",g.cam38_uses},
+    {"yaw_deg",int(g.cam38_yaw*57.29577951308232)},
+    {"orbit_360",true},{"zoom_min",20},{"zoom_max",74},
+    {"gestures","1 doigt tourner gauche/droite + incliner, pincer zoomer, 2 doigts déplacer"},
+    {"buttons",json::array({"⟲","⟳","＋","－","◎"})},{"coevo_count",g.coevo38_count},
+    {"note","38: raid 3D rotatif/zoomable, pets GLB tous côtés, aucun rebuild au geste."}};
+}
+
 json snapshot(int64_t now, bool full=false) {
   ensure_quest_day(now);
   // Performance 7.0 : ensembles précalculés (2000 espèces sans recherche linéaire répétée).
@@ -4870,7 +5025,7 @@ json snapshot(int64_t now, bool full=false) {
                             {"grandparents",[&]{ json arr=json::array(); for(int pid:{d.parent_a,d.parent_b}){ const Dragon* pd=find_dragon(pid); if(!pd) continue; for(int gid:{pd->parent_a,pd->parent_b}){ const Dragon* gd=find_dragon(gid); if(gd) arr.push_back({{"id",gd->id},{"name",gd->name},{"species",gd->species},{"generation",gd->generation}}); } } return arr; }()},
                             {"children",[&]{ json arr=json::array(); for(auto& c:g.dragons) if(c.parent_a==d.id||c.parent_b==d.id) arr.push_back({{"id",c.id},{"name",c.name},{"species",c.species},{"generation",c.generation}}); return arr; }()},
                             {"feed_cost", 10 + d.level * 8},
-                            {"evolve_cost", d.stage >= 8 ? 0 : std::max(80,(d.stage+1)*160 - building_level("temple") * 20)},{"evolve_food_cost",d.stage>=8?0:5*(d.stage+1)*(d.stage+1)},{"evolve_required_level",d.stage>=8?0:std::array<int,8>{4,8,14,22,32,44,58,75}[std::clamp(d.stage,0,7)]},{"stage_max",8},{"stage_visual",d.stage+1},{"stage_count",10}});
+                            {"evolve_cost", d.stage >= 8 ? 0 : std::max(80,(d.stage+1)*160 - building_level("temple") * 20)},{"evolve_food_cost",d.stage>=8?0:5*(d.stage+1)*(d.stage+1)},{"evolve_required_level",evo_next_level37(d)},{"evo_by_food_only",true},{"evo_ready",d.stage<8&&d.level>=evo_next_level37(d)},{"stage_max",8},{"stage_visual",d.stage+1},{"stage_count",10}});
   }
   s["eggs"] = json::array();
   for (auto& e : g.eggs) {
@@ -4963,15 +5118,15 @@ json snapshot(int64_t now, bool full=false) {
     for(int id=0;id<kIslandCount;++id){
       const IslandInfo& info=island_info(id); Island* isl=find_island(id);
       bool owned=isl!=nullptr;
-      bool sequence_ok=owned||id==next_id;
-      bool level_ok=g.player_level>=info.required_level;
+      bool sequence_ok=true; // 37 achat direct : aucun ordre imposé
+      bool level_ok=true;    // 37 aucun niveau joueur/royaume requis
       json ij={{"id",id},{"name",owned?isl->name:std::string(info.name)},
         {"theme",info.theme},{"theme_name",info.theme_name},{"owned",owned},
         {"level",owned?isl->level:0},{"size",12},{"width",info.width},{"height",info.height},
         {"free_placement",true},{"cost",0},{"cost_gems",owned?0:island_gem_cost(id)},
         {"required_level",info.required_level},{"income_pct",info.income_pct},{"xp_pct",info.xp_pct},
-        {"unlockable",sequence_ok&&level_ok},{"next",id==next_id},
-        {"lock_reason",owned?"":!sequence_ok?"Achète d'abord l'île précédente":!level_ok?fmt::format("Niveau {} requis",info.required_level):""},
+        {"unlockable",!owned},{"buyable_direct",!owned},{"next",id==next_id},
+        {"lock_reason",""},
         {"seed",id*7919+13},{"placements",json::array()}};
       if(owned) for(auto& pl:isl->placements)
         ij["placements"].push_back({{"uid",pl.uid},{"kind",pl.kind},{"item",pl.item},
@@ -5099,7 +5254,7 @@ json snapshot(int64_t now, bool full=false) {
         {"current",id==g.current_island},{"next",id==next_id},
         {"required_level",info.required_level},{"cost_gems",owned?0:island_gem_cost(id)},
         {"travel_cost",owned?20+std::abs(id-g.current_island)*10:0},
-        {"lock_reason",owned?"":id!=next_id?"Achète d'abord l'île précédente":g.player_level<info.required_level?fmt::format("Niveau {} requis",info.required_level):""}});
+        {"lock_reason",""},{"buyable_direct",!owned}}); // 37 achat direct, sans ordre ni niveau joueur
     }
   }
   s["interior"]={{"active",g.interior_active},{"item",g.interior_item},{"label",g.interior_label},{"npc",g.interior_npc},
@@ -5315,7 +5470,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -5327,7 +5482,7 @@ json snapshot(int64_t now, bool full=false) {
   s["breed_preview"]=breed_preview_json(g.breed_preview_a,g.breed_preview_b);
   s["breed_suggestions"]=breed_suggestions_json();
   s["breed_history"]=g.breed_history;
-  s["nav15"]={{"bottom",json::array({"Menu","Royaume","Œufs (Index)","Combat"})},
+  s["nav15"]={{"bottom",json::array({"Menu","Royaume","Œufs (Index)","Combat"})},{"hubs37",true},
     {"bubble_taps_removed",true},{"islands_button_removed",true},
     {"habitats_button_removed",true},{"port_removed",true},{"view_2d_removed",true}};
   s["adventure15"]=adventure15_json();
@@ -5726,40 +5881,67 @@ std::string handle_command_inner33(const std::string& command_json) {
       d->habitat = e; d->habitat_slot = std::max(0, housed_count(e) - 1);
       return respond(true, fmt::format("{} vit maintenant dans l'habitat {}", d->name, kElements[e].name), now).dump();
     }
-    if (op == "feed") {
+    if (op == "feed" || op == "feed_batch") {
+      // 37 voie UNIQUE : nourrir -> niveau du pet -> évolution immédiate
+      // dès le seuil (4/8/14/22/32/44/58/75). Jamais niveau joueur/royaume,
+      // aucun coût d'évolution en plus. feed_batch = transaction unique,
+      // refus AVANT paiement si la nourriture ne suffit pas pour tout.
       Dragon* d = find_dragon(cmd.value("dragon_id", -1));
       if (!d) return respond(false, "Dragon introuvable", now).dump();
-      int cost = 10 + d->level * 8;
-      if (g.food < cost) return respond(false, fmt::format("Il faut {} nourriture (ferme !)", cost), now).dump();
-      g.food -= cost;
-      d->xp += 30;
-      bool leveled = false;
-      while (d->xp >= xp_for_level(d->level) && d->level < 100) {
-        d->xp -= xp_for_level(d->level); ++d->level; leveled = true;
+      int count = op == "feed" ? 1 : std::clamp(cmd.value("count", 1), 1, 200);
+      if (cmd.contains("until_stage") && (cmd["until_stage"].is_boolean() ? cmd["until_stage"].get<bool>() : cmd["until_stage"].get<int>() > 0)) {
+        // Nombre exact de repas pour atteindre le prochain seuil.
+        if (d->stage >= 8) return respond(false, d->name + " est déjà transcendant", now).dump();
+        int need = kEvoNeed37[std::clamp(d->stage,0,7)];
+        int lvl = d->level, xp = d->xp; count = 0;
+        while (lvl < need && count < 500) { xp += 30; ++count;
+          while (xp >= xp_for_level(lvl) && lvl < 100) { xp -= xp_for_level(lvl); ++lvl; } }
+        if (count == 0) count = 1; // seuil déjà atteint (ancienne save) : 1 repas déclenche
       }
-      quest_bump("feed");
-      gain_player_xp(4);
-      return respond(true, leveled ? fmt::format("{} passe niveau {} !", d->name, d->level)
-                                   : fmt::format("{} mange avec appétit (+30 XP)", d->name), now).dump();
+      // Coût total exact (le coût par repas monte avec le niveau).
+      int64_t total_cost = 0; { int lvl = d->level, xp = d->xp;
+        for (int i = 0; i < count; ++i) { total_cost += 10 + lvl * 8; xp += 30;
+          while (xp >= xp_for_level(lvl) && lvl < 100) { xp -= xp_for_level(lvl); ++lvl; } } }
+      if (g.food < total_cost)
+        return respond(false, fmt::format("Il faut {} nourriture pour {} repas (tu as {}) — rien payé",
+            total_cost, count, g.food), now).dump();
+      g.food -= total_cost;
+      int old_level = d->level, old_stage = d->stage;
+      d->xp += 30 * count;
+      while (d->xp >= xp_for_level(d->level) && d->level < 100) {
+        d->xp -= xp_for_level(d->level); ++d->level;
+      }
+      int evolved = apply_feed_evolution37(*d);
+      quest_bump("feed", count);
+      gain_player_xp(4 * count);
+      std::string msg;
+      if (evolved > 0)
+        msg = fmt::format("🌿 ÉVOLUTION ! {} niveau {} devient {} (forme {}/9) en mangeant — aucun coût en plus",
+            d->name, d->level, kStageNames37[std::min(9,d->stage+1)], d->stage+1);
+      else if (d->level > old_level)
+        msg = fmt::format("{} passe niveau {} ! Prochaine évolution au niveau {} (continue de le nourrir)",
+            d->name, d->level, evo_next_level37(*d));
+      else
+        msg = fmt::format("{} mange avec appétit (+{} XP, niveau {}, évolution au niveau {})",
+            d->name, 30*count, d->level, evo_next_level37(*d));
+      (void)old_stage;
+      return respond(true, msg, now).dump();
     }
     if (op == "evolve") {
+      // 37 compatibilité : même voie unique, gratuite si le seuil est atteint
+      // (normalement déjà déclenchée par le repas qui a franchi le seuil).
       Dragon* d = find_dragon(cmd.value("dragon_id", -1));
       if (!d) return respond(false, "Dragon introuvable", now).dump();
       if (d->stage >= 8) return respond(false, "Forme transcendante finale déjà révélée", now).dump();
-      static const int need_levels[]={4,8,14,22,32,44,58,75};
-      static const char* stage_names[]={"bébé","enfant","jeune","adolescent","adulte","alpha","ancien","légendaire","transcendant"};
-      static const char* stage_skills[]={"Attaque douce","Première compétence","Compétence élémentaire","Compétence de zone","Ultime","Aura de chef","Compétence ancestrale","Ultime légendaire","Compétence transcendante"};
-      int need_level = need_levels[d->stage];
-      if (d->level < need_level)
-        return respond(false, fmt::format("Nourris {} jusqu'au niveau {} pour révéler sa prochaine forme mystère", d->name, need_level), now).dump();
-      int cost = std::max(80,(d->stage+1)*160 - building_level("temple") * 20);
-      int food_cost = 5*(d->stage+1)*(d->stage+1);
-      if (g.gold < cost || g.food < food_cost)
-        return respond(false, fmt::format("Évolution : il faut {} or + {} nourriture (jamais de fragments)", cost, food_cost), now).dump();
-      g.gold -= cost; g.food -= food_cost; ++d->stage;
-      gain_player_xp(25+d->stage*5);
-      logger()->info("{} évolue (stade {})", d->name, d->stage);
-      return respond(true, fmt::format("Mystère révélé ! {} devient {} (stade {}/10), plus grand et plus fort • {} débloquée", d->name, stage_names[d->stage], d->stage+2, stage_skills[d->stage]), now).dump();
+      int need = kEvoNeed37[std::clamp(d->stage,0,7)];
+      if (d->level < need)
+        return respond(false, fmt::format("Nourris {} jusqu'au niveau {} : il évoluera tout seul en mangeant (actuel {})",
+            d->name, need, d->level), now).dump();
+      int n = apply_feed_evolution37(*d);
+      gain_player_xp(25 + d->stage * 5);
+      return respond(true, fmt::format("🌿 ÉVOLUTION ! {} devient {} (forme {}/9), par la nourriture",
+          d->name, kStageNames37[std::min(9,d->stage+1)], d->stage+1), now).dump();
+      (void)n;
     }
     if (op == "rename") {
       Dragon* d = find_dragon(cmd.value("dragon_id", -1));
@@ -6218,18 +6400,15 @@ std::string handle_command_inner33(const std::string& command_json) {
       int id=cmd.value("island_id",-1);
       if(id<0||id>=kIslandCount) return respond(false,"Il y a exactement 25 îles finies : aucune île au-delà",now).dump();
       if(find_island(id)) return respond(false,"Île déjà possédée",now).dump();
-      int next_id=-1; for(int i=0;i<kIslandCount;++i) if(!find_island(i)){ next_id=i; break; }
-      if(id!=next_id) return respond(false,fmt::format("Progression des 25 îles : achète d'abord {}",island_name_for(next_id)),now).dump();
-      const IslandInfo& info=island_info(id);
-      if(g.player_level<info.required_level) return respond(false,fmt::format("{} : niveau {} requis (tu es niveau {})",info.name,info.required_level,g.player_level),now).dump();
+      const IslandInfo& info=island_info(id); // 37 achat direct : ni ordre, ni niveau joueur
       int cost=island_gem_cost(id);
       if(!cmd.value("confirm",false)) return respond(false,fmt::format("Confirme l'achat de {} pour {} gemmes gagnées en jeu",info.name,cost),now).dump();
       if(g.gems<cost) return respond(false,fmt::format("Il faut {} gemmes pour cette île (quêtes, événements, conversion or)",cost),now).dump();
       g.gems-=cost; Island isl; isl.id=id; isl.theme=info.theme; isl.level=1; isl.name=info.name;
       isl.placements.push_back({g.next_id++,"decor","portail_decor","Portail ancien",3,2,0,310,300});
       isl.placements.push_back({g.next_id++,"decor",id%2?"cristal":"arbre",id%2?"Cristal mystique":"Arbre ancien",5,3,0,560,470});
-      g.islands.push_back(isl); g.current_island=id; gain_player_xp(60);
-      return respond(true,fmt::format("{} achetée ({}/25) ! Placement libre, sans quadrillage",isl.name,int(g.islands.size())),now).dump();
+      g.islands.push_back(isl); g.current_island=id; gain_player_xp(60); g.islands_direct37++;
+      return respond(true,fmt::format("{} achetée directement ({}/25) ! Ses pets errants t'attendent, placement libre",isl.name,int(g.islands.size())),now).dump();
     }
     if(op=="select_island"){ int id=cmd.value("island_id",0); if(!find_island(id)) return respond(false,"Achète d'abord cette île",now).dump(); g.current_island=id; g.avatar_x=50;g.avatar_y=55; return respond(true,"Île sélectionnée",now).dump(); }
     if(op=="expand_island"){ Island* isl=find_island(cmd.value("island_id",g.current_island)); if(!isl) return respond(false,"Île introuvable",now).dump(); if(isl->level>=10) return respond(false,"Île au maximum",now).dump(); int cost=800*isl->level+isl->id*250; if(g.gold<cost) return respond(false,fmt::format("Il faut {} or",cost),now).dump(); g.gold-=cost; isl->level++; gain_player_xp(35); return respond(true,fmt::format("{} agrandie niveau {}",isl->name,isl->level),now).dump(); }
@@ -6606,7 +6785,7 @@ std::string handle_command_inner33(const std::string& command_json) {
         ensure_islands();
         int nid=-1; for(int i=0;i<kIslandCount;++i) if(!find_island(i)){ nid=i; break; }
         if(nid<0) return respond(false,"Tu possèdes déjà les 25 îles finies",now).dump();
-        if(g.player_level<island_info(nid).required_level) return respond(false,fmt::format("{} : niveau {} requis",island_name_for(nid),island_info(nid).required_level),now).dump();
+        // 37 achat direct sans niveau joueur
         int real_cost=island_gem_cost(nid);
         if(!cmd.value("confirm",false)) return respond(false,fmt::format("Confirme l'achat de {} pour {} gemmes gagnées en jeu",island_name_for(nid),real_cost),now).dump();
         if(g.gems<real_cost) return respond(false,fmt::format("Il faut {} gemmes pour {}",real_cost,island_name_for(nid)),now).dump();
@@ -7911,15 +8090,45 @@ std::string handle_command_inner33(const std::string& command_json) {
       return respond(true,msg,now).dump();
     }
 
+    if(op=="hub37"){ g.hub37_last=std::clamp(cmd.value("hub",0),0,4);
+      return respond(true,"",now).dump(); }
+    if(op=="camera38"){ // 38 caméra raid mémorisée (bornée, yaw 360°)
+      auto wrap=[](double a){ while(a>3.141592653589793)a-=6.283185307179586;
+        while(a<-3.141592653589793)a+=6.283185307179586; return a; };
+      g.cam38_yaw=wrap(cmd.value("yaw",g.cam38_yaw));
+      g.cam38_pitch=std::clamp(cmd.value("pitch",g.cam38_pitch),0.34,1.30);
+      g.cam38_dist=std::clamp(cmd.value("dist",g.cam38_dist),20.0,74.0);
+      g.cam38_panx=std::clamp(cmd.value("panx",g.cam38_panx),-16.0,16.0);
+      g.cam38_panz=std::clamp(cmd.value("panz",g.cam38_panz),-18.0,12.0);
+      g.cam38_uses++;
+      return respond(true,"",now).dump(); }
+    if(op=="coevolve38"){ // 38 co-évolution : deux pets, aucun perdu
+      Dragon* a=find_dragon(cmd.value("a",-1));
+      Dragon* b=find_dragon(cmd.value("b",-1));
+      if(!a||!b||a==b) return respond(false,"Choisis deux pets différents pour co-évoluer",now).dump();
+      if(a->level<8||b->level<8)
+        return respond(false,"Co-évolution : les deux pets doivent être niveau 8+ (nourris-les)",now).dump();
+      if(g.food<120) return respond(false,"Co-évolution : il faut 120 nourriture",now).dump();
+      g.food-=120; a->bond=std::min(1000,a->bond+12); b->bond=std::min(1000,b->bond+12);
+      a->evolution_history.push_back("co-évolution avec "+b->name);
+      b->evolution_history.push_back("co-évolution avec "+a->name);
+      g.coevo38_count++; gain_player_xp(25); event_bump("pets",now);
+      return respond(true,fmt::format("💞 CO-ÉVOLUTION ! {} + {} : lien renforcé, aucun pet perdu ({} co-évolutions)",
+        a->name,b->name,g.coevo38_count),now).dump(); }
+    if(op=="wander37"){ g.wander_seen37++;
+      return respond(true,fmt::format("🐾 Pets errants de {} : ils vivent sur l'île, achetée ou non",
+          island_name_for(std::clamp(cmd.value("island_id",g.current_island),0,kIslandCount-1))),now).dump(); }
     if(op=="openworld_buy_island"){
       ensure_islands();
       if(int(g.islands.size())>=25)return respond(false,"Les 25 îles du monde ouvert sont déjà à toi",now).dump();
-      int id=int(g.islands.size());
+      // 37 achat direct de N'IMPORTE quelle île (id fourni), sans ordre/niveau.
+      int id=cmd.value("island_id",-1);
+      if(id<0||id>=kIslandCount){ id=-1; for(int i=0;i<kIslandCount;++i) if(!find_island(i)){id=i;break;} }
+      if(id<0||find_island(id))return respond(false,"Île déjà possédée",now).dump();
       int cost=island_gem_cost(id);
-      if(g.player_level<1+id*2)return respond(false,fmt::format("Niveau {} requis pour acheter {} dans le monde ouvert",1+id*2,island_name_for(id)),now).dump();
       if(g.gems<cost)return respond(false,fmt::format("Il faut {} gemmes gagnables pour {}",cost,island_name_for(id)),now).dump();
       g.gems-=cost;Island isl;isl.id=id;isl.name=island_name_for(id);isl.theme=island_info(id).theme;isl.level=1;
-      g.islands.push_back(isl);g.current_island=id;g.openworld_islands_bought++;gain_player_xp(60);
+      g.islands.push_back(isl);g.current_island=id;g.openworld_islands_bought++;g.islands_direct37++;gain_player_xp(60);
       return respond(true,fmt::format("🏝️ {} achetée directement dans le monde ouvert 3D ({}/25), sans port ni bouton Îles",isl.name,int(g.islands.size())),now).dump();
     }
     if(op=="wild_encounter15"){
@@ -8165,48 +8374,29 @@ std::string handle_command_inner33(const std::string& command_json) {
     if(op=="set_notifications"){ g.notifications=!g.notifications; return respond(true,g.notifications?"Rappels d'événements dans le jeu activés":"Rappels désactivés",now).dump(); }
     if(op=="set_quality"){ g.quality_mode=(g.quality_mode+1)%4; return respond(true,fmt::format("Qualité graphique : {}",g.quality_mode==0?"calme":g.quality_mode==1?"équilibrée":g.quality_mode==2?"riche":"auto (LOD adaptatif FPS)"),now).dump(); }
     if(op=="evolution_attempt"){
+      // 37 voie UNIQUE : la branche choisit la forme, mais l'évolution ne
+      // vient que du niveau atteint en nourrissant. Aucun coût, aucun hasard.
       Dragon* d=find_dragon(cmd.value("dragon_id",-1)); if(!d) return respond(false,"Dragon introuvable",now).dump();
       const Species* sp=find_species(d->species); if(!sp) return respond(false,"Espèce introuvable",now).dump();
+      if(d->stage>=8) return respond(false,d->name+" est déjà transcendant",now).dump();
+      int need=kEvoNeed37[std::clamp(d->stage,0,7)];
+      if(d->level<need) return respond(false,fmt::format(
+        "Nourris {} jusqu'au niveau {} : l'évolution partira toute seule en mangeant (actuel {}, rien payé)",
+        d->name,need,d->level),now).dump();
       int branch=std::clamp(cmd.value("branch",0),0,5);
-      std::string mode=cmd.value("mode",std::string("aucun"));
-      json tree=evolution_tree_json(*d,sp,now,mode); json b=tree["branches"][branch];
-      if(!b.value("eligible",false)) return respond(false,fmt::format("Niveau {} requis pour cette évolution",b.value("required_level",0)),now).dump();
-      int cost_gold=b.value("cost_gold",0), cost_food=b.value("cost_food",0);
-      if(g.gold<cost_gold||g.food<cost_food) return respond(false,fmt::format("Il faut {} or et {} nourriture",cost_gold,cost_food),now).dump();
-      if(mode=="securiser"&&!take_item("carte_bouclier")) return respond(false,"Sécuriser demande une Carte Bouclier Leaf (marché/intérieurs)",now).dump();
-      if(mode=="mutation"&&!take_item("minerai")) return respond(false,"Mutation demande un Minerai astral (marché/intérieurs)",now).dump();
-      g.gold-=cost_gold; g.food-=cost_food; d->evolution_attempts++; d->evolution_branch=b.value("name",std::string(""));
-      int chance=b.value("chance",0); int roll=1+rng_int(100);
-      std::string result;
-      if(roll<=chance){
-        const Species* target=find_species(b.value("target_species",std::string("")));
-        if(target){ d->species=target->id; discover_species(target->id); }
-        if(d->stage<8) d->stage++;
-        if(rng_chance(b.value("shiny_chance",0))) d->shiny=true;
-        if(rng_chance(b.value("form_chance",0))) d->form=1+rng_int(3);
-        std::string title=b.value("branch_title",std::string("Éveillé"));
-        if(std::find(d->earned_titles.begin(),d->earned_titles.end(),title_slug(title))==d->earned_titles.end()) d->earned_titles.push_back(title_slug(title));
-        if(branch>=4&&std::find(d->earned_titles.begin(),d->earned_titles.end(),title_slug("Alpha"))==d->earned_titles.end()) d->earned_titles.push_back(title_slug("Alpha"));
-        d->evolution_pity=0; d->bond=std::min(100,d->bond+5);
-        result=fmt::format("Évolution réussie ({}/100 ≤ {}%) : {} devient {} • titre {} {}{}",roll,chance,d->name,target?target->name:sp->name,title,d->shiny?"• Shiny ":"",d->form>0?fmt::format("• Forme {}",d->form==1?"X":d->form==2?"Y":"Z"):"");
-      } else {
-        int partial=b["outcomes"].value("partiel",0), unstable=b["outcomes"].value("instable",0);
-        d->evolution_pity++; g.food+=120; add_item("minerai");
-        if(roll<=chance+partial){
-          if(d->stage<8) d->stage++; else d->aura=(d->aura+1)%7;
-          if(std::find(d->earned_titles.begin(),d->earned_titles.end(),title_slug("Éveillé"))==d->earned_titles.end()) d->earned_titles.push_back(title_slug("Éveillé"));
-          result=fmt::format("Évolution partielle ({}/100, chance {}%) : progression gardée, +120 nourriture, pitié {}/5",roll,chance,d->evolution_pity);
-        } else if(roll<=chance+partial+unstable){
-          d->aura=(d->aura+1)%7;
-          result=fmt::format("Évolution instable temporaire ({}/100) : aura renforcée, dragon et titres intacts, pitié {}/5",roll,d->evolution_pity);
-        } else {
-          result=fmt::format("Échec sans perte ({}/100, chance {}%) : {} reste lui-même, +120 nourriture, pitié {}/5{}",roll,chance,d->name,d->evolution_pity,d->evolution_pity>=5?" • prochaine tentative garantie":"");
-        }
-      }
-      d->evolution_history.push_back(result);
-      if(d->evolution_history.size()>20) d->evolution_history.erase(d->evolution_history.begin());
+      json tree=evolution_tree_json(*d,sp,now,cmd.value("mode",std::string("aucun")));
+      json b=tree["branches"][branch];
+      const Species* target=find_species(b.value("target_species",std::string("")));
+      if(target){ d->species=target->id; discover_species(target->id); }
+      d->evolution_branch=b.value("name",std::string(""));
+      apply_feed_evolution37(*d); d->evolution_pity=0; d->evolution_attempts++;
+      std::string title=b.value("branch_title",std::string("Éveillé"));
+      if(std::find(d->earned_titles.begin(),d->earned_titles.end(),title_slug(title))==d->earned_titles.end())
+        d->earned_titles.push_back(title_slug(title));
+      d->bond=std::min(100,d->bond+5);
       event_bump("breed",now); gain_player_xp(30);
-      return respond(true,result,now).dump();
+      return respond(true,fmt::format("🌿 ÉVOLUTION {} ! {} devient {} (forme {}/9) • titre {}",
+        d->evolution_branch,d->name,target?target->name:sp->name,d->stage+1,title),now).dump();
     }
 
     // ---- LeafDragons 8.0 : deck, inventaire, index, boutique d'œufs ----
@@ -8357,8 +8547,9 @@ std::string handle_command_inner33(const std::string& command_json) {
       if(id=="habitat_leaf"){int e=0;for(int i=0;i<10;++i)if(g.habitats[i]<g.habitats[e])e=i;g.habitats[e]++;}
       else if(id=="portail_guilde"){g.guild_level++;g.guild_xp+=50;}
       else g.kingdom_levels[id]=lvl+1;
+      if(building_tier(lvl+1)>building_tier(lvl)) g.building_tier_ups37++;
       gain_player_xp(25);
-      return respond(true,fmt::format("⬆ {} niveau {} : PV et dégâts augmentés, nouveau palier visible en 3D",b->name,lvl+1),now).dump();
+      return respond(true,fmt::format("⬆ {} niveau {} : palier {} — plus grand, plus haut, nouveau look visible en 3D",b->name,lvl+1,building_tier_name(lvl+1)),now).dump();
     }
     if(op=="building16_store"||op=="building16_delete"){
       std::string id=cmd.value("id",std::string(""));

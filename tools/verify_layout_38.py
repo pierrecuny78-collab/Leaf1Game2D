@@ -1,0 +1,41 @@
+import pathlib, re, sys
+root=pathlib.Path(__file__).resolve().parents[1]
+J=root/'app/src/main/java/com/leafvibe/leaf1game2d'
+main=(J/'MainActivity.java').read_text(); fil=(J/'RaidFilamentView.java').read_text()
+r3d=(J/'Raid3DView.java').read_text(); eng=(root/'engine/src/dragons.cpp').read_text()
+checks=[]
+def check(n,ok): checks.append((n,bool(ok)))
+for name,src in [('filament',fil),('raid3d',r3d)]:
+    check(name+' yaw360','wrapYaw' in src and 'Math.max(-0.85f' not in src)
+    check(name+' zoom20-74','20f, 74f' in src and '28f, 58f' not in src)
+    check(name+' pitch large','0.34f, 1.30f' in src)
+    check(name+' pan relatif','rx * dx' in src and 'fx * dy' in src)
+    check(name+' lissage','smoothCamera38' in src)
+    check(name+' boutons api','orbitStep' in src and 'zoomStep' in src and 'setCamera38' in src)
+    check(name+' far190','190' in src)
+check('main boutons camera',all(x in main for x in ['"⟲"','"⟳"','"＋"','"－"','"◎"','raidOrbitStep38(-30f)','raidOrbitStep38(30f)','raidZoomStep38(1.25f)','raidZoomStep38(0.8f)','raidRecenter38()']))
+check('main gestes hint','1 doigt tourner' in main and 'pincer zoomer' in main and '2 doigts déplacer' in main)
+check('main camera memoire','restoreRaidCamera38' in main and 'saveRaidCamera38' in main and 'raid38_yaw' in main)
+check('main camera engine','command("camera38"' in main and 'modes38' in main)
+check('tri profondeur camera','tri par profondeur caméra réelle' in main and 'Float.compare((Float) b[0], (Float) a[0])' in main)
+check('echelle perspective','échelle perspective réelle' in main)
+check('ombre contact','ombre de contact + socle' in main)
+check('engine v38','j["v38"]' in eng and 'modes38_json' in eng and 'op=="camera38"' in eng)
+check('engine bornes','0.34,1.30' in eng and '20.0,74.0' in eng)
+java_ops=set()
+for f in J.glob('*.java'):
+    t=f.read_text(); java_ops|=set(re.findall(r'command\("([a-z0-9_]+)"',t))
+    java_ops|=set(re.findall(r'onCommand\("([a-z0-9_]+)"',t))
+    java_ops|=set(re.findall(r'commandRaw\("([a-z0-9_]+)"',t))
+missing=sorted(op for op in java_ops if f'"{op}"' not in eng)
+check('ops java in engine '+str(missing[:5]),not missing)
+check('version380','versionCode 380' in (root/'app/build.gradle').read_text() and '38.0.0' in (root/'app/build.gradle').read_text())
+check('build script 380','--version-code 380' in (root/'tools/build_apk_manual.sh').read_text())
+check('arbre evolution colonnes','drawEvoTree38' in main and 'Arbre d\'évolution' in main and 'Voie principale' in main)
+check('fiche forme stats skills','PHY (PV)' in main and 'Compétences' in main)
+check('coevolution','coevolve38' in main and 'op=="coevolve38"' in eng and 'aucun pet perdu' in main)
+check('developpement ecran','drawDevelop38' in main and 'Potentiel' in main and 'Percée' in main and 'Éveil' in main)
+check('nourrissage relie','feed_batch' in main)
+bad=[n for n,ok in checks if not ok]
+print(f"verify_layout_38 {len(checks)-len(bad)}/{len(checks)}",bad or 'OK')
+sys.exit(1 if bad else 0)

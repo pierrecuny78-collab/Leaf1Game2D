@@ -117,10 +117,18 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
     private float animTime = 0f;
     private int loadsThisFrame = 0, loadedAssetCount = 0;
 
-    // Caméra identique à Raid3DView (mêmes défauts, bornes et FOV 46) pour
-    // que gestes, project() et groundPoint() donnent les mêmes résultats
-    // quel que soit le rendu actif, et que le repli reprenne la même vue.
-    private float yaw = 0f, pitch = 0.86f, distance = 43f, panX = 0f, panZ = -2f;
+    // 38 caméra Castle Clash : orbite 360° (yaw libre normalisé), inclinaison
+    // large, zoom 20..74, pan relatif à l'angle, lissage cible->courant dans
+    // la frame (aucun rebuild de scène au geste). Même modèle dans Raid3DView
+    // pour que project()/groundPoint() concordent quel que soit le rendu.
+    private float yaw = -0.62f, pitch = 0.84f, distance = 46f, panX = 0f, panZ = -2f;
+    private float tYaw = yaw, tPitch = pitch, tDistance = distance, tPanX = panX, tPanZ = panZ;
+    private static float wrapYaw(float a) {
+        while (a > Math.PI) a -= (float) (2 * Math.PI);
+        while (a < -Math.PI) a += (float) (2 * Math.PI);
+        return a;
+    }
+    private static float clamp38(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
     private final float[] proj = new float[16], viewM = new float[16], mvp = new float[16];
 
     private static final class MeshHolder {
@@ -181,7 +189,7 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
     public int glbUnitCount() { return hasRendered() ? slotByUnit.size() : 0; }
     /** Vrai si ce pet est dessiné en GLB 3D (sinon l'overlay le dessine en sprite). */
     public boolean isUnit3D(Raid25.Unit u) { return hasRendered() && slotByUnit.containsKey(u); }
-    public float[] cameraState() { return new float[]{yaw, pitch, distance, panX, panZ}; }
+    public float[] cameraState() { return new float[]{tYaw, tPitch, tDistance, tPanX, tPanZ}; }
 
     public void setBattle(Raid25.Battle battle) {
         if (this.battle == battle) return;
@@ -206,20 +214,37 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
     }
 
     public void orbit(float dx, float dy) {
-        yaw = Math.max(-0.85f, Math.min(0.85f, yaw + dx * 0.004f));
-        pitch = Math.max(0.48f, Math.min(1.18f, pitch + dy * 0.003f));
-        updateMvp();
+        tYaw = wrapYaw(tYaw + dx * 0.0052f); // 38 tourner gauche/droite sans butée
+        tPitch = clamp38(tPitch + dy * 0.0032f, 0.34f, 1.30f);
     }
+    public void orbitStep(float degrees) { tYaw = wrapYaw(tYaw + (float) Math.toRadians(degrees)); }
     public void zoom(float factor) {
-        distance = Math.max(28f, Math.min(58f, distance / Math.max(0.5f, Math.min(2f, factor))));
-        updateMvp();
+        tDistance = clamp38(tDistance / clamp38(factor, 0.5f, 2f), 20f, 74f);
     }
+    public void zoomStep(float factor) { zoom(factor); }
     public void pan(float dx, float dy) {
-        panX = Math.max(-12f, Math.min(12f, panX - dx * 0.025f));
-        panZ = Math.max(-13f, Math.min(8f, panZ - dy * 0.025f));
-        updateMvp();
+        // Pan dans le repère caméra : intuitif sous tous les angles d'orbite.
+        float scale = tDistance / 1100f;
+        float rx = (float) Math.cos(tYaw), rz = (float) -Math.sin(tYaw); // droite écran au sol
+        float fx = (float) -Math.sin(tYaw), fz = (float) -Math.cos(tYaw); // avant écran au sol
+        tPanX = clamp38(tPanX - rx * dx * scale + fx * dy * scale, -16f, 16f);
+        tPanZ = clamp38(tPanZ - rz * dx * scale + fz * dy * scale, -18f, 12f);
     }
-    public void recenter() { yaw = 0; pitch = 0.86f; distance = 43f; panX = 0; panZ = -2f; updateMvp(); }
+    public void recenter() { setCamera38(-0.62f, 0.84f, 46f, 0f, -2f, false); }
+    public void setCamera38(float yaw, float pitch, float distance, float panX, float panZ, boolean snap) {
+        tYaw = wrapYaw(yaw); tPitch = clamp38(pitch, 0.34f, 1.30f);
+        tDistance = clamp38(distance, 20f, 74f);
+        tPanX = clamp38(panX, -16f, 16f); tPanZ = clamp38(panZ, -18f, 12f);
+        if (snap) { this.yaw = tYaw; this.pitch = tPitch; this.distance = tDistance;
+            this.panX = tPanX; this.panZ = tPanZ; updateMvp(); }
+    }
+    /** Lissage exponentiel, appelé une fois par frame (zéro allocation). */
+    private void smoothCamera38(float dt) {
+        float k = 1f - (float) Math.exp(-Math.max(0.001f, dt) * 11f);
+        yaw = wrapYaw(yaw + wrapYaw(tYaw - yaw) * k);
+        pitch += (tPitch - pitch) * k; distance += (tDistance - distance) * k;
+        panX += (tPanX - panX) * k; panZ += (tPanZ - panZ) * k;
+    }
 
     /** Rayon écran -> sol y=0, pour déployer exactement où Pierre touche. */
     public float[] groundPoint(float sx, float sy) {
@@ -251,14 +276,14 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
         float ex = panX + (float) (Math.sin(yaw) * Math.cos(pitch) * distance);
         float ey = (float) Math.sin(pitch) * distance;
         float ez = panZ + (float) (Math.cos(yaw) * Math.cos(pitch) * distance);
-        Matrix.perspectiveM(proj, 0, 46f, w / (float) h, 0.5f, 140f);
+        Matrix.perspectiveM(proj, 0, 46f, w / (float) h, 0.5f, 190f);
         Matrix.setLookAtM(viewM, 0, ex, ey, ez, panX, 0, panZ, 0, 1, 0);
         Matrix.multiplyMM(mvp, 0, proj, 0, viewM, 0);
         if (camera != null) camera.lookAt(ex, ey, ez, panX, 0, panZ, 0, 1, 0);
     }
     private void applyViewport() {
         if (view != null) view.setViewport(new Viewport(0, 0, surfaceW, surfaceH));
-        if (camera != null) camera.setProjection(46.0, (double) surfaceW / surfaceH, 0.5, 140.0, Camera.Fov.VERTICAL);
+        if (camera != null) camera.setProjection(46.0, (double) surfaceW / surfaceH, 0.5, 190.0, Camera.Fov.VERTICAL);
     }
 
     // ---------------------------------------------------------------- moteur
@@ -364,10 +389,19 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
     // ----------------------------------------------------------------- frame
     @Override public void doFrame(long frameTimeNanos) {
         framePosted = false;
-        if (!active || failed) return;
+        if ((!active && !preloadActive37) || failed) return;
         framePosted = true;
         Choreographer.getInstance().postFrameCallback(this);
-        if (!engineReady || battle == null) return;
+        if (!engineReady) return;
+        if (battle == null || !active) { // scout : charger sans afficher
+            String k = preloadQueue37.poll();
+            if (k != null && !assetsByKey.containsKey(k) && !failedKeys.contains(k)) {
+                AssetEntry e = loadAsset(k);
+                if (e != null) assetsByKey.put(k, e); else failedKeys.add(k);
+            }
+            if (preloadQueue37.isEmpty()) preloadActive37 = false;
+            return;
+        }
         try {
             long now = SystemClock.uptimeMillis();
             float dt = lastFrame == 0 ? 0.016f : Math.min(0.05f, (now - lastFrame) / 1000f);
@@ -375,6 +409,7 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
             loadsThisFrame = 0;
             battle.update(dt); // même avancement que Raid3DView.onDrawFrame (29)
             if (!battle.paused) animTime += dt;
+            smoothCamera38(dt); // 38 orbite/zoom fluides, aucun rebuild au geste
             updateMvp();
             updateClearColor();
             if (staticDirty) { rebuildStaticGround(); staticDirty = false; }
@@ -401,9 +436,29 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
 
     // ------------------------------------------------------------- pets GLB
     private static String keyFor(Raid25.Unit u) {
+        // 37 espèce/stade réels du pet de Pierre si connus, sinon carte.
+        if (u.glbLineage != null && !u.glbLineage.isEmpty() && u.glbStage >= 1)
+            return u.glbLineage + "-stage" + Math.max(1, Math.min(5, u.glbStage));
         String lineage = LINEAGE_BY_CARD[Math.floorMod(u.cardArt, 16)];
         int stage = u.hero ? (u.friendly ? 5 : 4) : u.siege ? 4 : 3;
         return lineage + "-stage" + stage;
+    }
+    private final java.util.ArrayDeque<String> preloadQueue37 = new java.util.ArrayDeque<>();
+    private boolean preloadActive37 = false;
+    /** 37 précharge les GLB du deck pendant le scout (borné, 1/frame). */
+    public void preloadKeys37(java.util.List<String> keys) {
+        if (failed || keys == null) return;
+        for (String k : keys) {
+            if (preloadQueue37.size() >= 8) break;
+            if (k != null && !k.isEmpty() && !assetsByKey.containsKey(k)
+                    && !preloadQueue37.contains(k)) preloadQueue37.add(k);
+        }
+        if (preloadQueue37.isEmpty()) return;
+        if (!engineReady) initEngine();
+        if (!engineReady || failed) { preloadQueue37.clear(); return; }
+        preloadActive37 = true;
+        if (!framePosted) { framePosted = true;
+            Choreographer.getInstance().postFrameCallback(this); }
     }
     private static float targetLength(Raid25.Unit u) {
         return u.hero ? 3.4f : u.siege ? 2.7f : 2.05f;
@@ -414,7 +469,7 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
         for (Map.Entry<Raid25.Unit, Slot> e : slotByUnit.entrySet())
             if (!e.getKey().alive || !battle.units.contains(e.getKey())) gone.add(e.getKey());
         for (Raid25.Unit u : gone) releaseSlot(slotByUnit.remove(u));
-        if (slotByUnit.size() >= MAX_GLB_UNITS) return;
+        // 37 éviction réelle : un pet ami peut remplacer un défenseur.
         // Priorité : héros ami, pets amis, héros défenseur, défenseurs.
         List<Raid25.Unit> candidates = new ArrayList<>();
         for (Raid25.Unit u : battle.units) if (u.alive && !slotByUnit.containsKey(u)) candidates.add(u);
@@ -667,9 +722,15 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
                 trans.ribbon(prevWall.x, prevWall.z, b.x, b.z, 0.85f, 0.045f, withAlpha(accent, 0x59));
             prevWall = b;
         }
-        trans.quad(-21, 0.04f, 8.2f, 21, 0.04f, 8.2f, 21, 0.04f, 16, -21, 0.04f, 16, 0x4022D3EE);
-        for (int i = -10; i <= 10; i++)
-            trans.disc(i * 2f, 0.08f, 8.2f, 0.34f, 0.22f, 0xCC22D3EE, 10);
+        // 37 périmètre dessiné = deployZoneOk exact : ellipse (17, 11.5)
+        // centrée (0,-5), bornes x[-21,21] z[-17,16], tout le tour.
+        for (int i = 0; i < 48; i++) {
+            double a1 = i * Math.PI * 2 / 48, a2 = (i + 1) * Math.PI * 2 / 48;
+            float x1 = (float) Math.cos(a1) * 17f, z1 = -5f + (float) Math.sin(a1) * 11.5f;
+            float x2 = (float) Math.cos(a2) * 17f, z2 = -5f + (float) Math.sin(a2) * 11.5f;
+            trans.ribbon(x1, z1, x2, z2, 0.55f, 0.08f, 0xCC22D3EE);
+            if (i % 2 == 0) trans.disc(x1, 0.09f, z1, 0.34f, 0.22f, 0xCC22D3EE, 10);
+        }
         staticOpaque = uploadStatic(opaque, instOpaque);
         staticTransparent = uploadStatic(trans, instTransparent);
     }

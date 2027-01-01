@@ -27,6 +27,7 @@ public final class Raid25 {
         public String id, name, kind;
         public int art, cost, level, hp, dps, count;
         public boolean ultimate, spell, siege, hero, flying;
+        public String petName = "", glbLineage = ""; public int petStage = -1, glbStage = 0;
         CardDef(JSONObject j, int fallbackArt) {
             id = j.optString("id", "card" + fallbackArt);
             name = j.optString("name", "Carte Leaf");
@@ -42,6 +43,8 @@ public final class Raid25 {
             siege = "Siège".equals(kind);
             hero = "Héros".equals(kind);
             flying = art == 1 || art == 4 || art == 7;
+            petName = j.optString("pet_name", ""); glbLineage = j.optString("glb_lineage", "");
+            petStage = j.optInt("pet_stage", -1); glbStage = j.optInt("glb_stage", 0);
         }
     }
 
@@ -49,7 +52,7 @@ public final class Raid25 {
         public int kind; // 0 mairie 1 tour 2 coffre 3 habitat 4 autel 5 labo 6 portail 7 mur 8 mine
         public String name;
         public float x, z, radius, hp, maxHp, dps, range, cooldown;
-        public boolean alive = true, townHall;
+        public boolean alive = true, townHall; public int tier = 1;
         Building(int kind, String name, float x, float z, float radius, float hp, float dps, float range) {
             this.kind = kind; this.name = name; this.x = x; this.z = z; this.radius = radius;
             this.hp = this.maxHp = hp; this.dps = dps; this.range = range; this.townHall = kind == 0;
@@ -58,7 +61,7 @@ public final class Raid25 {
 
     public static final class Unit {
         public boolean friendly, hero, flying, siege;
-        public int cardArt, element;
+        public int cardArt, element; public String glbLineage = ""; public int glbStage = 0;
         public String name;
         public float x, z, hp, maxHp, dps, speed, range, cooldown, phase, ultimate;
         public Building targetBuilding;
@@ -160,27 +163,26 @@ public final class Raid25 {
             layout = Math.floorMod(target.optInt("layout", 0), 4);
             addBuilding(0, "Citadelle du Roi Dragon", 0, -5.5f, 3.2f, 5200, 0, 0);
             float[][] towers = {{-10,-11},{10,-11},{-13,-1},{13,-1},{0,-13.5f},{-7,4},{7,4}};
-            int towerCount = Math.max(4, Math.min(7, target.optInt("towers", 5)));
+            int towerCount = Math.max(3, Math.min(5, target.optInt("towers", 4))); // 37 base simple
             String[] towerNames = {"Tour Foudre","Canon Magma","Tour Cristal","Tour Abyssale","Tour Engrenage","Tour Phénix","Tour Obsidienne"};
             for (int i = 0; i < towerCount; i++)
                 addBuilding(1, towerNames[i], towers[i][0], towers[i][1], 1.55f, 1900 + i * 160, 105 + i * 14, 8.2f);
             addBuilding(2, "Coffre d'or royal", -6.5f, -6.5f, 1.8f, 1700, 0, 0);
             addBuilding(2, "Mine de gemmes", 6.5f, -6.5f, 1.8f, 1700, 0, 0);
-            addBuilding(8, "Fragments d'œufs", 0, 1.5f, 1.7f, 1500, 0, 0);
             addBuilding(3, "Habitat des pets gardiens", -10.5f, 5.5f, 2.1f, 1800, 0, 0);
-            addBuilding(3, "Nid des wyvernes", 10.5f, 5.5f, 2.1f, 1800, 0, 0);
             addBuilding(4, "Autel des héros ennemis", -4.5f, -11.5f, 1.7f, 1800, 35, 6.5f);
-            addBuilding(5, "Laboratoire de siège", 4.5f, -11.5f, 1.7f, 1800, 0, 0);
             addBuilding(6, "Portail de guilde", 0, -15f, 2.0f, 2100, 45, 7f);
             // Murs selon disposition : anneau, couloirs, îlots ou spirale.
-            for (int i = 0; i < 22; i++) {
+            for (int i = 0; i < 16; i++) {
                 float x, z;
-                if (layout == 0) { double a = i * Math.PI * 2 / 22; x = (float)Math.cos(a) * 15.5f; z = -5f + (float)Math.sin(a) * 10.5f; }
-                else if (layout == 1) { x = -15 + (i % 11) * 3f; z = i < 11 ? 7.5f : -14.5f; if (Math.abs(x) < 2) x += 3; }
+                if (layout == 0) { double a = i * Math.PI * 2 / 16; x = (float)Math.cos(a) * 15.5f; z = -5f + (float)Math.sin(a) * 10.5f; }
+                else if (layout == 1) { x = -15 + (i % 8) * 4.3f; z = i < 8 ? 7.5f : -14.5f; if (Math.abs(x) < 2) x += 3; }
                 else if (layout == 2) { x = (i % 2 == 0 ? -1 : 1) * (5 + (i / 2 % 3) * 4.5f); z = -13 + (i / 6) * 6.5f; }
                 else { double a = i * 0.62; float r = 6 + i * 0.45f; x = (float)Math.cos(a) * r; z = -5f + (float)Math.sin(a) * r * 0.68f; }
                 addBuilding(7, "Mur obsidienne", x, z, 1.05f, 1250, 0, 0);
             }
+            int baseTier = Math.max(1, Math.min(5, 1 + target.optInt("level", 5) / 6));
+            for (Building b : buildings) b.tier = b.townHall ? Math.min(5, baseTier + 1) : baseTier;
             initialBuildings = buildings.size();
             for (int i = 0; i < 4; i++) spawnDefender(i);
         }
@@ -250,6 +252,7 @@ public final class Raid25 {
                     Unit u = new Unit();
                     u.friendly = true; u.hero = card.hero; u.siege = card.siege; u.flying = card.flying;
                     u.cardArt = card.art; u.element = card.art % 10; u.name = card.name;
+                    u.glbLineage = card.glbLineage; u.glbStage = card.glbStage; // 37 pet réel
                     double a = i * Math.PI * 2 / Math.max(1, card.count);
                     u.x = x + (float)Math.cos(a) * (card.count > 1 ? 1.15f : 0);
                     u.z = z + (float)Math.sin(a) * (card.count > 1 ? 0.8f : 0);

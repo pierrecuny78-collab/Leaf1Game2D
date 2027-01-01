@@ -31,11 +31,14 @@ TEST_CASE("nourrir, évoluer, renommer, favori") {
   reset_game();
   cmd("new_game", 1000);
   int id = cmd("state", 1000)["state"]["dragons"][0]["id"];
-  for (int i = 0; i < 12; ++i) cmd("feed", 1000 + i, {{"dragon_id", id}});
+  cmd("tick", 1000 + 8 * 3600); // production hors ligne : nourriture
+  for (int i = 0; i < 12; ++i) cmd("feed", 1000 + 8 * 3600 + i, {{"dragon_id", id}});
   auto s = cmd("state", 1100)["state"];
   REQUIRE(s["dragons"][0]["level"].get<int>() >= 4);
-  auto evo = cmd("evolve", 1100, {{"dragon_id", id}});
+  REQUIRE(s["dragons"][0]["stage"].get<int>() >= 1); // 37 évolution auto par nourriture
+  auto evo = cmd("feed_batch", 1100, {{"dragon_id", id}, {"until_stage", 1}});
   REQUIRE(evo["ok"] == true);
+  REQUIRE(evo["msg"].get<std::string>().find("ÉVOLUTION") != std::string::npos);
   REQUIRE(cmd("rename", 1100, {{"dragon_id", id}, {"name", "Flamme"}})["ok"] == true);
   REQUIRE(cmd("favorite", 1100, {{"dragon_id", id}})["state"]["dragons"][0]["fav"] == true);
 }
@@ -53,8 +56,8 @@ TEST_CASE("reproduction, œuf, éclosion") {
     cmd("feed", t + i, {{"dragon_id", a}});
     cmd("feed", t + i, {{"dragon_id", b}});
   }
-  REQUIRE(cmd("evolve", t + 100, {{"dragon_id", a}})["ok"] == true);
-  REQUIRE(cmd("evolve", t + 100, {{"dragon_id", b}})["ok"] == true);
+  // 37 : déjà évolués automatiquement en nourrissant (stage >= 1).
+  REQUIRE(cmd("state", t + 100)["state"]["dragons"][0]["stage"].get<int>() >= 1);
   REQUIRE(cmd("breed_start", t + 100, {{"a", a}, {"b", b}})["ok"] == true);
   REQUIRE(cmd("breed_claim", t + 101)["ok"] == false);          // too early
   REQUIRE(cmd("breed_claim", t + 100 + 91)["ok"] == true);      // egg ready
@@ -333,19 +336,21 @@ TEST_CASE("LeafDragons 3.0 arbre évolutions chances pitié garantie sans perte"
   }
   std::string name_before=st["dragons"][0]["name"];
   size_t dragons_before=st["dragons"].size();
-  auto attempt=cmd("evolution_attempt",545200,{{"dragon_id",id},{"branch",5},{"mode","aucun"}});
+  // 37 : pas de hasard, l'évolution part en nourrissant au palier.
+  REQUIRE(cmd("evolution_attempt",545200,{{"dragon_id",id},{"branch",5},{"mode","aucun"}})["ok"]==false);
+  auto attempt=cmd("feed_batch",545201,{{"dragon_id",id},{"until_stage",1}});
   REQUIRE(attempt["ok"]==true);
   auto after=attempt["state"];
   REQUIRE(after["dragons"].size()==dragons_before);
   REQUIRE(after["dragons"][0]["name"]==name_before);
   REQUIRE(after["dragons"][0]["evolution_tree"]["history"].size()>=1);
-  REQUIRE(after["dragons"][0]["evolution_tree"]["attempts"].get<int>()>=1);
+  REQUIRE(after["dragons"][0]["stage"].get<int>()>=2);
   // Pity guarantee: import a schema-4 dragon already at pity 5, attempt must succeed.
   std::string pity=R"({"schema":4,"profile":"Pierre","gold":99999,"food":99999,"gems":9,"player_level":20,"dragons":[{"id":3,"species":"feu_5","name":"Garanti","level":30,"stage":1,"fav":true,"habitat":0,"evolution_pity":5}],"habitats":[1,0,0,0,0,0,0,0,0,0],"next_id":4,"tutorial_done":true})";
   REQUIRE(import_save(pity));
   auto guaranteed=cmd("evolution_attempt",546000,{{"dragon_id",3},{"branch",5},{"mode","aucun"}});
   REQUIRE(guaranteed["ok"]==true);
-  REQUIRE(guaranteed["msg"].get<std::string>().find("réussie")!=std::string::npos);
+  REQUIRE(guaranteed["msg"].get<std::string>().find("ÉVOLUTION")!=std::string::npos);
   REQUIRE(guaranteed["state"]["dragons"][0]["name"]=="Garanti");
   REQUIRE(guaranteed["state"]["dragons"][0]["evolution_tree"]["pity"]==0);
   std::string exported=export_save(); reset_game(); REQUIRE(import_save(exported));
@@ -910,7 +915,7 @@ TEST_CASE("10.0 vingt-cinq iles finies, placement libre, arbres 2000, oeufs, tra
   REQUIRE(s["route_25"]["nodes"].size()==25);
   REQUIRE(s["route_25"]["finite"]==true);
   REQUIRE(cmd("buy_island",1200,{{"island_id",25},{"confirm",true}})["ok"]==false);
-  REQUIRE(cmd("buy_island",1200,{{"island_id",2},{"confirm",true}})["ok"]==false); // progression
+  REQUIRE(cmd("buy_island",1200,{{"island_id",2},{"confirm",true}})["ok"]==true); // 37 directe, sans ordre
   REQUIRE(cmd("buy_island",1200,{{"island_id",1},{"confirm",true}})["ok"]==true);
   REQUIRE(cmd("route_travel",1200,{{"island_id",24}})["ok"]==false); // pas achetée
   // Placement libre exact + collision douce.
@@ -1510,7 +1515,7 @@ TEST_CASE("29.0 evolutions 10 stades nourriture fragments races secretes") {
   REQUIRE(s["kingdom16"]["evolution"]["stage_count"]==10);
   // 8 évolutions nourriture/niveau : bébé -> transcendant, jamais de fragments
   int frag_before=s["fragments"]["universal"].get<int>();
-  for(int i=0;i<8;++i) REQUIRE(cmd("evolve",7010+i,{{"dragon_id",id}})["ok"]==true);
+  REQUIRE(cmd("evolve",7010,{{"dragon_id",id}})["ok"]==true); // 37 rattrapage unique
   s=cmd("state",7030)["state"];
   REQUIRE(s["dragons"][0]["stage"]==8);
   REQUIRE(s["dragons"][0]["stage_visual"]==9);
@@ -2058,7 +2063,7 @@ TEST_CASE("36.0 banniere pet reel, genome IV stocke, evolution reelle, presets v
   REQUIRE(cmd("feature35", t + 8 * 3600 + 33,
       {{"id","evo_condition"},{"choice",1},{"quality",80},{"dragon_id",starter}})["ok"] == true);
   s = cmd("state", t + 8 * 3600 + 34)["state"];
-  REQUIRE(s["dragons"][0]["stage"].get<int>() == stage0 + 1);
+  REQUIRE(s["dragons"][0]["stage"].get<int>() >= stage0 + 1); // 37 pas de stage++ parallèle
   // Presets : IDs invalides/doublons refusés, preset corrompu refusé sans toucher la formation.
   REQUIRE(cmd("feature35", t + 8 * 3600 + 35,
       {{"id","preset_save"},{"choice",0},{"ids",json::array({9999})}})["ok"] == false);
@@ -2191,4 +2196,94 @@ TEST_CASE("36.0 quarante-huit systemes six categories effets reels sauvegarde") 
   exported["v36"] = {{"counts","pas-un-objet"},{"war","beaucoup"}};
   REQUIRE(import_save(exported.dump()));
   REQUIRE(cmd("state", t + 8 * 3600 + 12)["state"]["dragons"].size() >= 3);
+}
+
+TEST_CASE("37 hubs feed_batch evolution unique iles directes raid reel") {
+  reset_game(); cmd("new_game", 900000); cmd("tick", 900000 + 12 * 3600);
+  auto s = cmd("state", 950000)["state"];
+  auto m = s["modes37"];
+  REQUIRE(m["hubs"].size() == 5);
+  REQUIRE(m["island_wanderers"].size() == 25);
+  for (auto& w : m["island_wanderers"]) REQUIRE(w["pets"].size() == 3);
+  REQUIRE(m["building_tiers"].size() == 6);
+  REQUIRE(cmd("hub37", 950001, {{"hub", 2}})["ok"] == true);
+  REQUIRE(cmd("state", 950002)["state"]["modes37"]["hub_last"] == 2);
+  int id = s["dragons"][0]["id"];
+  // Refus avant paiement si nourriture insuffisante.
+  auto poor = json::parse(export_save()); poor["food"] = 0; import_save(poor.dump());
+  REQUIRE(cmd("feed_batch", 950010, {{"dragon_id", id}, {"count", 10}})["ok"] == false);
+  REQUIRE(cmd("state", 950011)["state"]["food"].get<int64_t>() == 0);
+  auto rich = json::parse(export_save());
+  rich["food"] = 100000; rich["gold"] = 100000; rich["gems"] = 5000;
+  rich["dragons"][0]["level"] = 1; rich["dragons"][0]["xp"] = 0; rich["dragons"][0]["stage"] = 0;
+  import_save(rich.dump());
+  int64_t food0 = cmd("state", 950020)["state"]["food"].get<int64_t>();
+  auto fb = cmd("feed_batch", 950021, {{"dragon_id", id}, {"until_stage", 1}});
+  INFO(fb["msg"].get<std::string>()); REQUIRE(fb["ok"] == true);
+  REQUIRE(fb["msg"].get<std::string>().find("ÉVOLUTION") != std::string::npos);
+  s = fb["state"];
+  REQUIRE(s["dragons"][0]["level"].get<int>() >= 4);
+  REQUIRE(s["dragons"][0]["stage"].get<int>() == 1);
+  REQUIRE(s["food"].get<int64_t>() < food0);
+  // Île lointaine directement, sans niveau joueur.
+  auto direct = json::parse(export_save()); direct["player_level"] = 1; import_save(direct.dump());
+  REQUIRE(cmd("buy_island", 950030, {{"island_id", 20}, {"confirm", true}})["ok"] == true);
+  REQUIRE(cmd("openworld_buy_island", 950031, {{"island_id", 21}})["ok"] == true);
+  REQUIRE(cmd("wander37", 950032, {{"island_id", 20}})["ok"] == true);
+  // Cartes raid liées aux vrais pets.
+  s = cmd("state", 950040)["state"];
+  bool bound = false;
+  for (auto& card : s["raid25"]["cards"])
+    if (card.value("pet_stage", -1) >= 0 && !card.value("glb_lineage", "").empty()
+        && card.value("glb_stage", 0) >= 1) bound = true;
+  REQUIRE(bound);
+  // Sauvegarde v37 roundtrip + absent/corrompu tolérés, schéma 17.
+  auto exported = json::parse(export_save());
+  REQUIRE(exported["schema"] == 17);
+  REQUIRE(exported.contains("v37"));
+  exported.erase("v37"); REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", 950050)["state"]["modes37"]["hubs"].size() == 5);
+  exported["v37"] = {{"hub_last", "beaucoup"}, {"journal", 42}};
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", 950051)["state"]["dragons"].size() >= 3);
+}
+
+TEST_CASE("38 camera raid 360 zoom pan sauvegarde v38") {
+  reset_game(); cmd("new_game", 960000);
+  auto s = cmd("state", 960001)["state"];
+  REQUIRE(s["modes38"]["orbit_360"] == true);
+  REQUIRE(s["modes38"]["zoom_min"] == 20);
+  REQUIRE(s["modes38"]["zoom_max"] == 74);
+  // Yaw au-delà de 180° : normalisé (tourner gauche/droite sans butée).
+  REQUIRE(cmd("camera38", 960002, {{"yaw", 4.0}, {"pitch", 9.0}, {"dist", 999.0},
+      {"panx", 99.0}, {"panz", -99.0}})["ok"] == true);
+  s = cmd("state", 960003)["state"];
+  REQUIRE(s["modes38"]["yaw"].get<double>() < -2.0); // 4 rad -> -2.283 rad
+  REQUIRE(s["modes38"]["pitch"].get<double>() == 1.30);
+  REQUIRE(s["modes38"]["dist"].get<double>() == 74.0);
+  REQUIRE(s["modes38"]["panx"].get<double>() == 16.0);
+  REQUIRE(s["modes38"]["panz"].get<double>() == -18.0);
+  REQUIRE(s["modes38"]["uses"].get<int>() >= 1);
+  auto exported = json::parse(export_save());
+  REQUIRE(exported["schema"] == 17);
+  REQUIRE(exported.contains("v38"));
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", 960004)["state"]["modes38"]["dist"].get<double>() == 74.0);
+  exported.erase("v38"); REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", 960005)["state"]["modes38"]["orbit_360"] == true);
+  exported["v38"] = {{"yaw", "beaucoup"}, {"dist", "loin"}};
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", 960006)["state"]["dragons"].size() >= 3);
+  // Co-évolution : refus même pet / niveau bas, succès sans perte de pet.
+  s = cmd("state", 960010)["state"];
+  int a = s["dragons"][0]["id"], b = s["dragons"][1]["id"];
+  REQUIRE(cmd("coevolve38", 960011, {{"a", a}, {"b", a}})["ok"] == false);
+  auto rich = json::parse(export_save());
+  rich["food"] = 10000; rich["dragons"][0]["level"] = 12; rich["dragons"][1]["level"] = 10;
+  size_t n0 = rich["dragons"].size(); import_save(rich.dump());
+  REQUIRE(cmd("coevolve38", 960012, {{"a", a}, {"b", b}})["ok"] == true);
+  s = cmd("state", 960013)["state"];
+  REQUIRE(s["dragons"].size() == n0); // aucun pet perdu
+  REQUIRE(s["modes38"]["coevo_count"].get<int>() >= 1);
+  REQUIRE(s["food"].get<int64_t>() == 10000 - 120);
 }

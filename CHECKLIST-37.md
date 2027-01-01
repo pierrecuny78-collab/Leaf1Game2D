@@ -1,0 +1,21 @@
+# Checklist Leaf of Legend 37.0.0
+
+- [x] Registre routes unique 5 catégories, 38 routes sans doublon
+- [x] Menu sans rails/rangées, budget boutons, hubs sans numéro
+- [x] En-tête 1 bouton, nav 4 masquée en raid
+- [x] feed_batch ×1/×10/palier, aperçu exact, refus avant paiement
+- [x] Évolution unique par nourriture, cinématique, forme X/9
+- [x] Rotation/vues pet + armure chibi originale
+- [x] Raid GLB espèce/stade réels, préchargement scout, éviction réparée
+- [x] Périmètre dessiné exact (Filament/OpenGL/Canvas)
+- [x] Base raid simplifiée, bâtiments par palier + butin visible
+- [x] Îles écran unique, achat direct, pets errants 25 îles
+- [x] Bâtiments liste unique, paliers rendus monde/raid/aperçus
+- [x] Schéma 17, v37 additif tolérant, studio/games identiques 36
+- [x] Tests moteur 44 cas ≈73 236 assertions
+- [x] verify_layout_37 32/32
+- [x] Builds Debug + Release route manuelle
+- [x] Dex gate 0/0 Debug et Release
+- [x] Package/certificat identiques, zipalign OK
+- [ ] Test Samsung de Pierre (installation par-dessus, ne pas désinstaller)
+- [ ] Push GitHub (non demandé, ne pas faire sans feu vert)

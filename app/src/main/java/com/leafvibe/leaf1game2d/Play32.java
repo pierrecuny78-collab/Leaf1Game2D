@@ -340,7 +340,7 @@ public final class Play32 {
 
     private void drawGameHeader(Canvas c) {
         String[] m = meta(screen);
-        btn(c, 2, 1.5f, 13, 7, "◀ Jeux 32", 0xFF263238, this::quitToHub);
+        btn(c, 2, 1.5f, 13, 7, "◀ Jeux", 0xFF263238, this::quitToHub);
         text(c, fit(m[1], 52, 4.2f), 17, 6.8f, 4.2f, Color.WHITE,
                 Paint.Align.LEFT, true);
         rr(c, 70, 1.5f, 28, 7, 0xCC0B0618);
@@ -359,7 +359,7 @@ public final class Play32 {
                 50, 41f, 3.0f, 0xFF86EFAC, Paint.Align.CENTER, false);
         btn(c, 27, 42.5f, 21, 7, "🔁 Rejouer", 0xFF2E7D32,
                 () -> reset(System.currentTimeMillis()));
-        btn(c, 52, 42.5f, 21, 7, "🎮 Jeux 32", 0xFF6D28D9,
+        btn(c, 52, 42.5f, 21, 7, "🎮 Jeux", 0xFF6D28D9,
                 () -> { screen = "hub"; finished = false; });
     }
 

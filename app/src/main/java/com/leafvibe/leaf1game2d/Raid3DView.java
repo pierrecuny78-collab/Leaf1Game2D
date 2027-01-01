@@ -26,7 +26,14 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
     private boolean active = false, ready = false, failed = false;
     private int program, posLoc, colorLoc, mvpLoc;
     private final float[] proj = new float[16], view = new float[16], mvp = new float[16], tmp = new float[16];
-    private float yaw = 0f, pitch = 0.86f, distance = 43f, panX = 0f, panZ = -2f;
+    private float yaw = -0.62f, pitch = 0.84f, distance = 46f, panX = 0f, panZ = -2f;
+    private float tYaw = yaw, tPitch = pitch, tDistance = distance, tPanX = panX, tPanZ = panZ;
+    private static float wrapYaw(float a) {
+        while (a > Math.PI) a -= (float) (2 * Math.PI);
+        while (a < -Math.PI) a += (float) (2 * Math.PI);
+        return a;
+    }
+    private static float clamp38(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
     private int width = 1, height = 1;
     private long lastFrame = 0;
     private final Mesh mesh = new Mesh(90000);
@@ -47,23 +54,40 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
         else onPause();
     }
     public boolean isReady() { return ready && !failed; }
-    public void orbit(float dx, float dy) {
-        yaw = Math.max(-0.85f, Math.min(0.85f, yaw + dx * 0.004f));
-        pitch = Math.max(0.48f, Math.min(1.18f, pitch + dy * 0.003f));
+    // 38 même caméra Castle Clash que RaidFilamentView : orbite 360°, zoom
+    // 20..74, pan relatif à l'angle, lissage par frame, aucun rebuild au geste.
+    public synchronized void orbit(float dx, float dy) {
+        tYaw = wrapYaw(tYaw + dx * 0.0052f);
+        tPitch = clamp38(tPitch + dy * 0.0032f, 0.34f, 1.30f);
     }
-    public void zoom(float factor) { distance = Math.max(28f, Math.min(58f, distance / Math.max(0.5f, Math.min(2f, factor)))); }
-    public void pan(float dx, float dy) {
-        panX = Math.max(-12f, Math.min(12f, panX - dx * 0.025f));
-        panZ = Math.max(-13f, Math.min(8f, panZ - dy * 0.025f));
+    public synchronized void orbitStep(float degrees) { tYaw = wrapYaw(tYaw + (float) Math.toRadians(degrees)); }
+    public synchronized void zoom(float factor) { tDistance = clamp38(tDistance / clamp38(factor, 0.5f, 2f), 20f, 74f); }
+    public synchronized void zoomStep(float factor) { zoom(factor); }
+    public synchronized void pan(float dx, float dy) {
+        float scale = tDistance / 1100f;
+        float rx = (float) Math.cos(tYaw), rz = (float) -Math.sin(tYaw);
+        float fx = (float) -Math.sin(tYaw), fz = (float) -Math.cos(tYaw);
+        tPanX = clamp38(tPanX - rx * dx * scale + fx * dy * scale, -16f, 16f);
+        tPanZ = clamp38(tPanZ - rz * dx * scale + fz * dy * scale, -18f, 12f);
     }
-    public void recenter() { yaw = 0; pitch = 0.86f; distance = 43f; panX = 0; panZ = -2f; }
-    /** 30.0 reprend la caméra du rendu Filament quand il bascule en repli. */
+    public synchronized void recenter() { setCamera38(-0.62f, 0.84f, 46f, 0f, -2f, false); }
+    public synchronized void setCamera38(float yaw, float pitch, float distance, float panX, float panZ, boolean snap) {
+        tYaw = wrapYaw(yaw); tPitch = clamp38(pitch, 0.34f, 1.30f);
+        tDistance = clamp38(distance, 20f, 74f);
+        tPanX = clamp38(panX, -16f, 16f); tPanZ = clamp38(panZ, -18f, 12f);
+        if (snap) { this.yaw = tYaw; this.pitch = tPitch; this.distance = tDistance;
+            this.panX = tPanX; this.panZ = tPanZ; }
+    }
+    /** Reprend la caméra du rendu Filament quand il bascule en repli. */
     public void setCamera(float yaw, float pitch, float distance, float panX, float panZ) {
-        this.yaw = Math.max(-0.85f, Math.min(0.85f, yaw));
-        this.pitch = Math.max(0.48f, Math.min(1.18f, pitch));
-        this.distance = Math.max(28f, Math.min(58f, distance));
-        this.panX = Math.max(-12f, Math.min(12f, panX));
-        this.panZ = Math.max(-13f, Math.min(8f, panZ));
+        setCamera38(yaw, pitch, distance, panX, panZ, true);
+    }
+    public synchronized float[] cameraState() { return new float[]{tYaw, tPitch, tDistance, tPanX, tPanZ}; }
+    private synchronized void smoothCamera38(float dt) {
+        float k = 1f - (float) Math.exp(-Math.max(0.001f, dt) * 11f);
+        yaw = wrapYaw(yaw + wrapYaw(tYaw - yaw) * k);
+        pitch += (tPitch - pitch) * k; distance += (tDistance - distance) * k;
+        panX += (tPanX - panX) * k; panZ += (tPanZ - panZ) * k;
     }
 
     /** Rayon écran -> sol y=0, pour déployer exactement où Pierre touche. */
@@ -118,7 +142,7 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
     @Override public void onSurfaceChanged(GL10 gl, int w, int h) {
         width = Math.max(1, w); height = Math.max(1, h);
         GLES20.glViewport(0, 0, width, height);
-        Matrix.perspectiveM(proj, 0, 46f, width / (float)height, 0.5f, 140f);
+        Matrix.perspectiveM(proj, 0, 46f, width / (float)height, 0.5f, 190f);
     }
     @Override public void onDrawFrame(GL10 gl) {
         int biome = battle == null ? 0 : battle.biome;
@@ -131,6 +155,7 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
         float dt = lastFrame == 0 ? 0.016f : (now - lastFrame) / 1000f;
         lastFrame = now;
         battle.update(dt);
+        smoothCamera38(Math.min(0.05f, dt)); // 38 orbite/zoom fluides
         float ex = panX + (float)(Math.sin(yaw) * Math.cos(pitch) * distance);
         float ey = (float)Math.sin(pitch) * distance;
         float ez = panZ + (float)(Math.cos(yaw) * Math.cos(pitch) * distance);
@@ -232,10 +257,14 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
             if (u.hero && u.friendly && u.ultimate >= 100f)
                 mesh.ring(u.x, 0.09f, u.z, 1.8f + (float) Math.sin(t * 6) * 0.18f, 0xCCFFD54F, t);
         }
-        // Zone de déploiement cyan au sud, bordée de pastilles plates.
-        mesh.quad(-21, 0.04f, 8.2f, 21, 0.04f, 8.2f, 21, 0.04f, 16, -21, 0.04f, 16, 0x4022D3EE);
-        for (int i = -10; i <= 10; i++)
-            mesh.disc(i * 2f, 0.08f, 8.2f, 0.34f, 0.22f, 0xCC22D3EE, 10);
+        // 37 périmètre exact deployZoneOk : ellipse tout le tour.
+        for (int i = 0; i < 48; i++) {
+            double a1 = i * Math.PI * 2 / 48, a2 = (i + 1) * Math.PI * 2 / 48;
+            float x1 = (float) Math.cos(a1) * 17f, z1 = -5f + (float) Math.sin(a1) * 11.5f;
+            float x2 = (float) Math.cos(a2) * 17f, z2 = -5f + (float) Math.sin(a2) * 11.5f;
+            mesh.ribbon(x1, z1, x2, z2, 0.55f, 0.08f, 0xCC22D3EE);
+            if (i % 2 == 0) mesh.disc(x1, 0.09f, z1, 0.34f, 0.22f, 0xCC22D3EE, 10);
+        }
         // Projectiles : ombre au sol seulement (le point lumineux est dessiné
         // par l'overlay sprites) ; impacts en anneaux plats.
         for (Raid25.Projectile p : battle.projectiles)

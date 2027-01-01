@@ -1,0 +1,14 @@
+# Checklist Leaf of Legend 38.0.0
+- [x] Orbite raid 360° gauche/droite sans butée (Filament + repli OpenGL)
+- [x] Inclinaison large, zoom pincement 20–74, pan 2 doigts relatif à l'angle
+- [x] Lissage par frame, aucun rebuild de scène au geste
+- [x] Boutons secours ⟲ ⟳ ＋ － ◎ + angle affiché dans le raid
+- [x] Caméra mémorisée entre raids (prefs + sauvegarde moteur v38)
+- [x] Déploiement précis sous tous les angles (groundPoint caméra visible)
+- [x] Tri profondeur caméra réelle, échelle perspective, ombres de contact
+- [x] Pets GLB 3D tous côtés, cartes bas, compétences/projectiles/butin
+- [x] verify_layout_38 31/31, Debug+Release compilées, porte dex 0/0 (1074/1246)
+- [x] Arbre évolution 9 stades × 3 voies, fiche forme, co-évolution, développement
+- [x] Test moteur ciblé 38 : 23 assertions OK ; scène/jeu OK (suite complète interrompue, dite honnêtement)
+- [x] Package/certificat identiques, zipalign, icône vérifiée dans APK
+- [ ] Archive coffre + sources + push PR brouillon #4 (37 incluse si possible)

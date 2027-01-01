@@ -535,20 +535,20 @@ public final class World3DGeometry {
                 idx = put(out, idx, 1, petArt(e.seed, e.element, 0), e.x, y, e.z,
                         8.6f, 8.6f, 0f, 0.10f, false);
             } else if ("tower".equals(e.kind)) {
-                float w = Math.min(7.4f, 6.0f * sc);
-                idx = put(out, idx, 0, buildingArt(e), e.x, y, e.z, w, w * 1.12f, 0f, 0f, false);
+                float w = 6.0f * sc;
+                idx = put(out, idx, 0, buildingArt(e), e.x, y, e.z, w, w * tierHeight(Math.max(1,e.level)) / 1.14f * 1.12f, 0f, 0f, false);
             } else if ("habitat".equals(e.kind)) {
-                float w = Math.min(9.0f, 7.6f * sc);
+                float w = 7.6f * sc;
                 idx = put(out, idx, 0, buildingArt(e), e.x, y, e.z, w, w * 0.92f, 0f, 0f, false);
             } else if ("decor".equals(e.kind)) {
                 idx = put(out, idx, 0, buildingArt(e), e.x, y, e.z, 4.4f, 4.4f, 0f, 0f,
                         (e.seed & 1) == 0);
             } else {
                 String it = e.item == null ? "" : e.item;
-                float w = Math.min(8.6f, 6.8f * sc), h = w;
-                if (it.contains("hotel_ville")) { w = 9.6f; h = 9.6f; }
-                else if (it.contains("murs")) { w = 10.5f; h = 5.6f; }
-                else if (it.contains("portes")) { w = 8.2f; h = 6.8f; }
+                float w = 6.8f * sc, h = w * tierHeight(Math.max(1, e.level)) / 1.14f; // 37 palier rendu
+                if (it.contains("hotel_ville")) { w = 9.6f * sc / 1.16f; h = w * tierHeight(Math.max(1,e.level)) / 1.14f; }
+                else if (it.contains("murs")) { w = 10.5f * sc / 1.16f; h = 5.6f * tierHeight(Math.max(1,e.level)) / 1.14f; }
+                else if (it.contains("portes")) { w = 8.2f * sc / 1.16f; h = 6.8f * tierHeight(Math.max(1,e.level)) / 1.14f; }
                 idx = put(out, idx, 0, buildingArt(e), e.x, y, e.z, w, h, 0f, 0f, false);
             }
         }
