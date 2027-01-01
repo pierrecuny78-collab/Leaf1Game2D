@@ -625,6 +625,10 @@ struct Game {
   int boss_damage33=0, boss_attempts33=0, boss_wins33=0;
   int64_t boss_day33=-1;
   std::vector<std::string> claimed33, journal33, titles33;
+  // Leaf of Legend 34.0 (schéma 17, champs additifs "v34") : Atelier Anime.
+  std::map<std::string,int> counts34, best34, daily34, values34;
+  std::vector<std::string> journal34;
+  int total34=0, wins34=0;
 };
 
 Game g;
@@ -1514,6 +1518,111 @@ json modes31_json(int64_t now){
     {"note","31.0 : pièges, bouclier/revanche, recherches, runes, courrier, calendrier, marchand, labyrinthe et plus — dresseurs simulés hors ligne, aucun asset copié."}};
 }
 
+json respond(bool ok,const std::string& msg,int64_t now,bool full=false);
+void gain_player_xp(int xp);
+// ---- Leaf of Legend 34.0 : Atelier Anime, 32 boucles jouables originales ----
+// Chaque entrée reçoit un vrai input joueur (choix éclairé par un indice +
+// timing/placement mesuré en quality 0..100 par l'UI), refus avant paiement,
+// récompense calculée moteur, quota 3/jour/activité, aucun pet perdu,
+// adversaires et voisins simulés hors ligne. Assets IA anime originaux.
+struct Feature34{const char* id;const char* name;const char* cat;const char* desc;
+  const char* clue;const char* opt0;const char* opt1;const char* opt2;int correct;
+  int food_cost;int sprite_kind;int sprite;};
+constexpr std::array<Feature34,32> kFeatures34={{
+ {"aqueduc34","Aqueduc des habitats","Royaume","Relie la source aux habitats en posant les tuyaux au bon moment.","L'eau suit la pente douce vers les habitats.","Tuyau droit","Coude doré","Vanne cristal",0,20,1,4},
+ {"moulin34","Moulin météo","Royaume","Oriente les voiles selon le vent du royaume.","Le vent pousse les nuages vers l'est.","Voiles nord","Voiles est","Voiles sud",1,0,1,14},
+ {"rucher34","Rucher de sakura","Royaume","Plante les fleurs puis récolte le miel dans la fenêtre dorée.","Les abeilles aiment les fleurs roses au matin.","Fleurs de sakura","Fleurs de glace","Fleurs de lave",0,30,1,5},
+ {"port34","Port et cargo","Royaume","Charge le navire en équilibrant les caisses des deux côtés.","Un cargo équilibré vogue plus vite et plus loin.","Tout à gauche","Équilibré","Tout à droite",1,40,1,8},
+ {"phare34","Phare des étoiles","Royaume","Allume les balises dans la séquence lumineuse.","La balise bleue guide les expéditions de nuit.","Balise rouge","Balise verte","Balise bleue",2,0,1,14},
+ {"atelier34","Atelier de fabrication","Royaume","Fabrique cartes de soin et boucliers avec tes ressources.","Le bouclier de feuille protège toute l'équipe.","Carte soin","Bouclier feuille","Potion arc-en-ciel",1,60,2,3},
+ {"photo34","Studio photo anime","Pets","Compose la pose, le fond et l'autocollant de ton pet vedette.","Un fond sakura fait ressortir les écailles.","Fond sakura","Fond volcan","Fond abysses",0,10,0,8},
+ {"defile34","Défilé de beauté","Pets","Présente ton pet dans la catégorie où il brille le plus.","Les grandes ailes gagnent la catégorie ciel.","Catégorie ciel","Catégorie océan","Catégorie forêt",0,20,0,15},
+ {"mentor34","Mentorat des anciens","Pets","Un ancien pet enseigne une leçon à un jeune, sans risque.","La patience donne les plus belles évolutions.","Leçon vitesse","Leçon patience","Leçon sieste",1,30,0,1},
+ {"regime34","Régime élémentaire","Pets","Compose le menu adapté à l'élément de ton pet.","Les pets de nature adorent les festins de feuilles.","Festin feuille","Festin magma","Festin glace",0,50,2,14},
+ {"sieste34","Sieste réparatrice","Pets","Choisis la durée de repos avant le prochain combat.","Une sieste courte recharge sans endormir.","Sieste courte","Sieste longue","Pas de sieste",0,0,0,10},
+ {"jouet34","Jouet préféré","Pets","Découvre le jouet préféré caché de ton pet.","Les pets curieux courent après les bulles.","Bulle géante","Os doré","Plume étoile",0,10,0,10},
+ {"gauntlet34","Gauntlet des cinq duels","Combat","Enchaîne cinq duels, PV reportés, ordre d'équipe choisi.","Commencer par le plus rapide casse le rythme adverse.","Rapide d'abord","Tank d'abord","Soigneur d'abord",0,60,0,2},
+ {"siege34","Siège à visée","Combat","Angle et force de catapulte contre la tour ennemie simulée.","Viser la base fragilise toute la tour.","Viser le sommet","Viser la base","Viser le ciel",1,40,1,7},
+ {"escorte34","Escorte de convoi","Combat","Place tes gardes avant, centre et arrière du convoi.","Les embuscades frappent d'abord l'arrière.","Gardes devant","Gardes au centre","Gardes derrière",2,50,0,9},
+ {"miroir34","Duel miroir","Combat","Affronte le clone simulé de ton propre deck.","Contre ton clone, la défense patiente gagne.","Attaque totale","Défense patiente","Hasard joyeux",1,30,2,13},
+ {"tresor34","Fouille au trésor","Combat","Creuse avec les indices de distance du coffre caché.","Le sol doré indique un coffre tout proche.","Creuser au nord","Creuser au centre","Creuser au sud",1,20,2,5},
+ {"carto34","Cartographie du brouillard","Combat","Révèle les tuiles de la carte avec ton budget de points.","Les rivières révèlent les chemins cachés.","Suivre la rivière","Suivre les montagnes","Suivre les nuages",0,20,1,14},
+ {"banque34","Banque de guilde","Social","Dépôt, intérêts et confiance de guilde simulée.","Un dépôt régulier fait grandir la confiance.","Dépôt régulier","Tout retirer","Prêt géant",0,0,1,11},
+ {"diplomatie34","Diplomatie des royaumes","Social","Alliance, tribut ou défi envers un royaume voisin simulé.","Une alliance rapporte des cadeaux chaque semaine.","Alliance","Tribut","Défi",0,30,1,0},
+ {"election34","Élection du maire","Social","Promesse de campagne et budget du village.","Les villageois veulent plus de fleurs et de fêtes.","Fleurs et fêtes","Murs partout","Sieste obligatoire",0,50,1,13},
+ {"festival34","Festival organisé","Social","Programme, budget et invités du grand festival Leaf.","Un défilé de pets attire tous les visiteurs.","Défilé de pets","Concours de sieste","Marché silencieux",0,80,0,15},
+ {"postale34","Carte postale","Social","Envoie un motif à un dresseur simulé, réponse cadeau différée.","Les motifs sakura reçoivent les plus belles réponses.","Motif sakura","Motif volcan","Motif abysses",0,10,2,15},
+ {"expo34","Exposition musée","Collection","Place trois artefacts sur un thème cohérent.","Un thème cristal attire les collectionneurs.","Thème cristal","Thème boue","Thème vide",0,30,1,2},
+ {"herbier34","Herbier et minéraux","Collection","Identifie plantes et pierres grâce aux indices.","La feuille dorée pousse près des sources.","Feuille dorée","Pierre de lave","Coquillage géant",0,10,2,11},
+ {"relique34","Relique à assembler","Collection","Ordonne les pièces de la relique ancienne.","La pièce centrale porte l'emblème feuille.","Emblème feuille au centre","Emblème au bord","Sans emblème",0,40,2,7},
+ {"blason34","Blason du royaume","Collection","Compose forme, couleur et symbole de ton blason.","La feuille d'or est le symbole des légendes.","Feuille d'or","Éclair violet","Vague bleue",0,0,2,3},
+ {"hymne34","Hymne du royaume","Collection","Compose la mélodie que le village chantera.","Une mélodie douce rend le village heureux.","Mélodie douce","Mélodie tonnerre","Silence total",0,0,2,15},
+ {"contrat34","Contrat personnel","Monde","Choisis ton objectif de la semaine parmi tes compteurs réels.","Un objectif atteignable vaut mieux qu'un rêve lointain.","Objectif équilibré","Objectif impossible","Aucun objectif",0,0,2,1},
+ {"defi34","Défi de dresseur","Monde","Bats le score cible annoncé d'un dresseur simulé.","Viser juste au-dessus de la cible suffit pour gagner.","Score précis","Score énorme","Abandonner",0,30,0,4},
+ {"eclipse34","Observatoire-éclipse","Monde","Aligne les lentilles au moment exact de l'éclipse.","La lentille bleue révèle les étoiles rares.","Lentille rouge","Lentille bleue","Lentille verte",1,20,1,14},
+ {"volcan34","Sauvetage volcan","Monde","Priorise les bâtiments à protéger avant l'éruption, sans aucune perte.","Protéger la nurserie d'abord sauve les bébés.","Nurserie d'abord","Marché d'abord","Tour d'abord",0,40,1,3},
+}};
+const Feature34* find_feature34(const std::string& id){
+  for(auto& f:kFeatures34) if(id==f.id) return &f; return nullptr; }
+int count34(const std::string& id){ auto it=g.counts34.find(id); return it==g.counts34.end()?0:it->second; }
+json modes34_json(int64_t now){
+  json entries=json::array(); int64_t day=now/86400;
+  for(auto& f:kFeatures34){
+    int cnt=count34(f.id);
+    int today=g.daily34.count(fmt::format("{}:{}",f.id,day))?g.daily34.at(fmt::format("{}:{}",f.id,day)):0;
+    entries.push_back({{"id",f.id},{"name",f.name},{"cat",f.cat},{"desc",f.desc},
+      {"clue",f.clue},{"options",json::array({f.opt0,f.opt1,f.opt2})},
+      {"count",cnt},{"level",1+cnt/5},{"best",g.best34.count(f.id)?g.best34.at(f.id):0},
+      {"today",today},{"today_max",3},{"food_cost",f.food_cost},
+      {"sprite_kind",f.sprite_kind},{"sprite",f.sprite},
+      {"status",today>=3?"Fait 3 fois aujourd'hui, reviens demain":fmt::format("Niveau {} • fait {} fois • {}/3 aujourd'hui",1+cnt/5,cnt,today)}});
+  }
+  json journal=json::array();
+  for(size_t i=g.journal34.size()>6?g.journal34.size()-6:0;i<g.journal34.size();++i) journal.push_back(g.journal34[i]);
+  return {{"entries",entries},{"total",int(kFeatures34.size())},{"plays",g.total34},
+    {"wins",g.wins34},{"journal",journal},
+    {"note","34.0 Atelier Anime : 32 activités jouables au doigt, choix éclairé + timing, récompenses réelles, voisins simulés hors ligne, assets IA anime originaux, aucune forme géométrique."}};
+}
+std::string feature34_command(const json& cmd,int64_t now){
+  std::string id=cmd.value("id",std::string(""));
+  const Feature34* f=find_feature34(id);
+  if(!f) return "";
+  int choice=cmd.value("choice",-1);
+  int quality=std::clamp(cmd.value("quality",0),0,100);
+  if(choice<0||choice>2) return respond(false,"Choisis une des trois options de l'activité",now).dump();
+  int64_t day=now/86400;
+  std::string dkey=fmt::format("{}:{}",id,day);
+  int today=g.daily34.count(dkey)?g.daily34.at(dkey):0;
+  if(today>=3) return respond(false,fmt::format("{} déjà fait 3 fois aujourd'hui : reviens demain",f->name),now).dump();
+  if(g.food<f->food_cost) return respond(false,fmt::format("Il faut {} nourriture pour {}",f->food_cost,f->name),now).dump();
+  g.food-=f->food_cost;
+  bool right=choice==f->correct;
+  int score=std::clamp(int(quality*0.7)+(right?30:8),0,100);
+  bool win=score>=55;
+  int lvl=1+count34(id)/5;
+  int64_t gold=(win?180+score*3:60+score)*(100+lvl*5)/100;
+  int64_t food=win?40+score/2:15;
+  int gems=(win&&score>=85)?3:(win&&score>=70)?1:0;
+  int orbs=(win&&std::string(f->cat)=="Pets")?2:0;
+  int frags=(win&&score>=80)?2:0;
+  g.gold+=gold; g.food+=food; g.gems+=gems; g.orbs+=orbs; g.universal_fragments+=frags;
+  g.counts34[id]++; g.daily34[dkey]=today+1; g.total34++; if(win)g.wins34++;
+  g.best34[id]=std::max(g.best34.count(id)?g.best34[id]:0,score);
+  g.values34[id]=choice;
+  gain_player_xp(win?30:12); pass30_add(win?10:4,now);
+  std::string line=fmt::format("{} {} — score {}/100{}",win?"🌟":"🌿",f->name,score,
+    right?" • bon choix":" • l'indice disait autre chose");
+  g.journal34.push_back(line);
+  if(g.journal34.size()>80) g.journal34.erase(g.journal34.begin(),g.journal34.end()-80);
+  return respond(true,fmt::format("{} {} : score {}/100{} • +{} or, +{} nourriture{}{}{} • niveau {} ({}/3 aujourd'hui)",
+    win?"🌟":"🌿",f->name,score,right?" (bon choix !)":" (l'indice guidait ailleurs)",
+    gold,food,gems?fmt::format(", +{} gemmes",gems):std::string(""),
+    orbs?fmt::format(", +{} orbes",orbs):std::string(""),
+    frags?fmt::format(", +{} fragments universels",frags):std::string(""),
+    1+count34(id)/5,today+1),now).dump();
+}
+
+
 json modes14_json(int64_t now){
   json modes=json::array();
   for(auto& m:kModes14){int lvl=mode_level(m.id);
@@ -1609,7 +1718,7 @@ json modes32_json(int64_t now){
 // Aucun bouton de probabilité : sève, branches, fruits, constellation,
 // gardien, quêtes, faille et boss progressent par ce que Pierre fait.
 void gain_player_xp(int xp);
-json respond(bool ok,const std::string& msg,int64_t now,bool full=false);
+json respond(bool ok,const std::string& msg,int64_t now,bool full);
 struct LegendBranch33{const char* id;const char* name;const char* icon;const char* desc;int sprite;};
 constexpr std::array<LegendBranch33,8> kLegendBranches33={{
  {"raid","Raid & défense","🏰","Raids, arène, clan, défense du royaume",4},
@@ -1689,7 +1798,12 @@ std::string legend_record33(const std::string& op,const json& cmd,int64_t now){
   legend_refresh_week33(now);
   std::string cat; int sap=2;
   auto has=[&](const char* s){ return op.find(s)!=std::string::npos; };
-  if(op=="play32_result"){
+  if(op=="feature34"){
+    const Feature34* f=find_feature34(cmd.value("id",std::string("")));
+    std::string c=f?f->cat:"";
+    cat=c=="Combat"?"raid":c=="Pets"?"elevage":c=="Social"?"guilde":
+        c=="Collection"?"collection":c=="Monde"?"aventure":"royaume"; sap=5;
+  } else if(op=="play32_result"){
     std::string id=cmd.value("id",std::string(""));
     cat=id=="capture32"?"capture":id=="guilde32"?"guilde":id=="td32"||id=="arene32"||id=="survie32"?"raid":"jeux";
     sap=cmd.value("win",0)?6:3;
@@ -3144,6 +3258,8 @@ json save_json() {
     {"boss_damage",g.boss_damage33},{"boss_attempts",g.boss_attempts33},
     {"boss_wins",g.boss_wins33},{"boss_day",g.boss_day33},
     {"claimed",g.claimed33},{"journal",g.journal33},{"titles",g.titles33}};
+  j["v34"]={{"counts",g.counts34},{"best",g.best34},{"daily",g.daily34},
+    {"values",g.values34},{"journal",g.journal34},{"total",g.total34},{"wins",g.wins34}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -3623,6 +3739,20 @@ bool load_json(const json& j) {
       for(auto& kv:ng.choices33) kv.second=std::clamp(kv.second,0,2);
       for(auto& kv:ng.daily_op33) kv.second=std::clamp(kv.second,0,1000000);
     }catch(...){ /* champs 33.0 corrompus : valeurs par défaut, partie gardée */ }
+    try{ auto v=j.value("v34",json::object()); // 34.0 additif : absent = défauts
+      ng.counts34=v.value("counts",std::map<std::string,int>{});
+      ng.best34=v.value("best",std::map<std::string,int>{});
+      ng.daily34=v.value("daily",std::map<std::string,int>{});
+      ng.values34=v.value("values",std::map<std::string,int>{});
+      ng.journal34=v.value("journal",std::vector<std::string>{});
+      ng.total34=std::clamp(v.value("total",0),0,100000000);
+      ng.wins34=std::clamp(v.value("wins",0),0,100000000);
+      if(ng.journal34.size()>80) ng.journal34.erase(ng.journal34.begin(),ng.journal34.end()-80);
+      for(auto& kv:ng.counts34) kv.second=std::clamp(kv.second,0,1000000);
+      for(auto& kv:ng.best34) kv.second=std::clamp(kv.second,0,100);
+      for(auto& kv:ng.daily34) kv.second=std::clamp(kv.second,0,3);
+      for(auto& kv:ng.values34) kv.second=std::clamp(kv.second,0,2);
+    }catch(...){ /* champs 34.0 corrompus : valeurs par défaut, partie gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -4518,7 +4648,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -6822,6 +6952,11 @@ std::string handle_command_inner33(const std::string& command_json) {
           ?fmt::format(" • 🏆 PROMOTION ligue {} !",league_name_after):std::string("")),now).dump();
     }
 
+    if(op=="feature34"){
+      std::string r34=feature34_command(cmd,now);
+      if(!r34.empty()) return r34;
+      return respond(false,"Activité 34.0 inconnue",now).dump();
+    }
     if(op.rfind("legend_",0)==0){
       std::string r33=legend33_command(op,cmd,now);
       if(!r33.empty()) return r33;

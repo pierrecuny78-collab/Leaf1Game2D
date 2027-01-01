@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
             SCR_WORLD3D = 27, SCR_STRATEGY = 28, SCR_KINGDOM16 = 29, SCR_PET_DETAIL = 30,
             SCR_RAID25 = 31, SCR_RAID_BATTLE25 = 32, SCR_MODE26 = 33,
             SCR_ARENA27 = 34, SCR_CLAN27 = 35, SCR_SHEET27 = 36, SCR_KINGDOMS28 = 37,
-            SCR_PLAY32 = 38, SCR_LEGEND33 = 39; // 33 La Légende Vivante
+            SCR_PLAY32 = 38, SCR_LEGEND33 = 39, SCR_ATELIER34 = 40; // 34 Atelier Anime
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -187,6 +187,7 @@ public class MainActivity extends Activity {
     private final Arena27 arena27 = new Arena27();
     private final Play32 play32 = new Play32(); // 32 hub jeux jouables
     private final Legend33 legend33 = new Legend33(); // 33 arbre géant 2027
+    private final Anime34 anime34 = new Anime34(); // 34 tout IA anime
     private String sheet27Item = "tour_cristal", sheet27Label = "Tour Cristal Leaf";
     private boolean raidResultShown = false;
     private boolean filamentFailed = false;
@@ -231,12 +232,22 @@ public class MainActivity extends Activity {
     private void ensureArenaSprites28() {
         if (raidAssets == null || arena27.petSprites != null) return;
         try {
-            arena27.petSprites = new android.graphics.Bitmap[32];
-            for (int i = 0; i < 32; i++) arena27.petSprites[i] = raidAssets.bitmap("pets_hd", i, 384);
-            arena27.buildingSprites = new android.graphics.Bitmap[12];
-            for (int i = 0; i < 12; i++) arena27.buildingSprites[i] = raidAssets.bitmap("buildings", i, 384);
+            anime34.setContext(this);
+            arena27.petSprites = new android.graphics.Bitmap[48];
+            for (int i = 0; i < 48; i++)
+                arena27.petSprites[i] = i < 16 ? anime34.bitmap("pets", i)
+                        : raidAssets.bitmap("pets_hd", i - 16, 384);
+            arena27.buildingSprites = new android.graphics.Bitmap[16];
+            for (int i = 0; i < 16; i++) arena27.buildingSprites[i] = anime34.bitmap("buildings", i);
             arena27.cardSprites = new android.graphics.Bitmap[16];
-            for (int i = 0; i < 16; i++) arena27.cardSprites[i] = raidAssets.bitmap("cards", i, 384);
+            for (int i = 0; i < 16; i++) arena27.cardSprites[i] = anime34.bitmap("icons", i);
+            arena27.iconSprites = arena27.cardSprites;
+            arena27.bgAnime = anime34.background("battle");
+            play32.iconSprites = arena27.cardSprites;
+            play32.bgAnime = anime34.background("kingdom");
+            play32.bgBattle = anime34.background("battle");
+            legend33.iconSprites = arena27.cardSprites;
+            legend33.bgAnime = anime34.background("tree");
         } catch (Throwable ignored) {}
     }
     private void openMode26(int mode) {
@@ -252,6 +263,7 @@ public class MainActivity extends Activity {
         play32.petSprites = arena27.petSprites;
         play32.buildingSprites = arena27.buildingSprites;
         play32.cardSprites = arena27.cardSprites;
+        play32.iconSprites = arena27.iconSprites; play32.bgAnime = arena27.bgAnime == null ? null : play32.bgAnime;
         play32.setState(state == null ? null : state.optJSONObject("modes32"));
         play32.setCallback(new Play32.Callback() {
             @Override public void onResult(String id, int score, boolean win, int wave,
@@ -287,6 +299,7 @@ public class MainActivity extends Activity {
         legend33.petSprites = arena27.petSprites;
         legend33.buildingSprites = arena27.buildingSprites;
         legend33.cardSprites = arena27.cardSprites;
+        legend33.iconSprites = arena27.iconSprites;
         legend33.setState(state == null ? null : state.optJSONObject("legend33"));
         legend33.setCallback(new Legend33.Callback() {
             @Override public void onCommand(String op, JSONObject extra) {
@@ -312,6 +325,17 @@ public class MainActivity extends Activity {
         });
         legend33.open();
         goScreen(SCR_LEGEND33, "La Légende Vivante", "Ton arbre 2027 grandit par tes vraies actions…", "🌳");
+    }
+    // 34.0 : Atelier Anime, 32 activités jouables, assets IA anime originaux.
+    private void openAtelier34() {
+        anime34.setContext(this);
+        anime34.setState(state == null ? null : state.optJSONObject("modes34"));
+        anime34.setCallback((op, extra) -> {
+            command(op, extra, true);
+            anime34.setState(state == null ? null : state.optJSONObject("modes34"));
+        });
+        anime34.open();
+        goScreen(SCR_ATELIER34, "Atelier Anime 34", "32 activités jouables, tout IA anime…", "🎨");
     }
     private void goScreen(int target, String title, String subtitle, String icon) {
         saveScroll(); showTransition(title, subtitle, icon, () -> { screen = target; scroll = scrollFor(target); if (target == SCR_EXPLORE) syncAvatarFromState(); });
@@ -898,6 +922,7 @@ public class MainActivity extends Activity {
             case SCR_ARENA27: return "Arène cartes"; case SCR_CLAN27: return "Guerre de clan"; case SCR_SHEET27: return "Fiche défense";
             case SCR_KINGDOMS28: return "Royaumes"; case SCR_PLAY32: return "Jeux 32";
             case SCR_LEGEND33: return "La Légende Vivante";
+            case SCR_ATELIER34: return "Atelier Anime 34";
             default: return "Leaf of Legend";
         }
     }
@@ -1472,6 +1497,13 @@ public class MainActivity extends Activity {
         private Bitmap artBitmap(String name) {
             Bitmap bmp = artCache.get(name);
             if (bmp != null) return bmp;
+            // 34.0 : fonds peints IA anime originaux en priorité.
+            String bg34 = "kingdom".equals(name) ? "kingdom" : "battle".equals(name) ? "battle" : null;
+            if (bg34 != null) {
+                anime34.setContext(getContext());
+                bmp = anime34.background(bg34);
+                if (bmp != null) { artCache.put(name, bmp); return bmp; }
+            }
             for (String ext : new String[]{".jpg", ".webp", ".png"}) {
                 try (InputStream in = getContext().getAssets().open("art/" + name + ext)) {
                     bmp = BitmapFactory.decodeStream(in);
@@ -1481,6 +1513,17 @@ public class MainActivity extends Activity {
             if (bmp != null) artCache.put(name, bmp);
             return bmp;
         }
+        // 34.0 sprite IA anime détouré centré (pets/bâtiments/icônes).
+        private void drawAnime34(Canvas c, String group, int idx, float cx, float cy, float size) {
+            anime34.setContext(getContext());
+            Bitmap b = anime34.bitmap(group, idx);
+            if (b == null) return;
+            float sc = Math.min(size / Math.max(1, b.getWidth()), size / Math.max(1, b.getHeight()));
+            float dw = b.getWidth() * sc, dh = b.getHeight() * sc;
+            paint.setShader(null); paint.setAlpha(255);
+            c.drawBitmap(b, null, new RectF((cx - dw/2) * u(), (cy - dh/2) * u(),
+                    (cx + dw/2) * u(), (cy + dh/2) * u()), paint);
+        }
         // ===== 21.0 moteur d'animation gacha temps réel =====
         // Artworks IA originaux déformés par mesh 2D (squelette procédural par zones :
         // ailes haut-côtés, tête haut-centre, crinière bandes, queue bas, respiration centre),
@@ -1488,8 +1531,19 @@ public class MainActivity extends Activity {
         // balayage holographique. Templates par élément/plan/stade -> 2000x10.
         private final Map<Integer, Bitmap> artCellCache = new HashMap<>();
         private Bitmap artCellBitmap(int index) {
-            int idx = Math.floorMod(index, 32);
-            Bitmap b = artCellCache.get(idx);
+            // 34.0 : 48 pets IA anime détourés (16 nouveaux + 32 existants).
+            int idx48 = Math.floorMod(index, 48);
+            if (idx48 < 16) {
+                Bitmap nb = artCellCache.get(idx48);
+                if (nb == null) {
+                    anime34.setContext(getContext());
+                    nb = anime34.bitmap("pets", idx48);
+                    if (nb != null) artCellCache.put(idx48, nb);
+                }
+                if (nb != null) return nb;
+            }
+            int idx = Math.floorMod(index - 16, 32);
+            Bitmap b = artCellCache.get(100 + idx);
             if (b != null) return b;
             // 25.0 : pets HD du pack raid25, décodés échantillonnés (chargement progressif).
             if (raidAssets != null) b = raidAssets.bitmap("pets_hd", idx, 768);
@@ -1503,7 +1557,7 @@ public class MainActivity extends Activity {
                     b=Bitmap.createBitmap(sheet,(idx%4)*cw+inset,(idx/4)*ch+inset,cw-inset*2,ch-inset*2);
                 }
             }
-            if (b != null) artCellCache.put(idx,b);
+            if (b != null) artCellCache.put(100 + idx,b);
             return b;
         }
         private int animQuality() { return calmMode() ? 0 : glQuality() == 0 ? 1 : glQuality() == 1 ? 2 : 3; }
@@ -2394,6 +2448,12 @@ public class MainActivity extends Activity {
         }
 
         private void drawPerson(Canvas c, float cx, float cy, float size, JSONObject bot, boolean bubble) {
+            // 34.0 : dresseur simulé représenté par son pet IA anime + emblème, plus de personnage géométrique.
+            int seed34 = bot == null ? 7 : bot.optInt("avatar_seed", 7);
+            float bob34 = calmMode() ? 0 : (float)Math.sin(System.currentTimeMillis()/420.0 + seed34) * size * 0.06f;
+            drawAnime34(c, "pets", seed34, cx, cy - size * 0.1f + bob34, size * 2.15f);
+            drawAnime34(c, "icons", bubble ? 6 : 3, cx + size * 0.72f, cy - size * 0.78f + bob34, size * 0.85f);
+            if (true) return;
             int seed = bot == null ? 7 : bot.optInt("avatar_seed", 7);
             int[] skins = {0xFFFFCC99, 0xFFF1C27D, 0xFFE0AC69, 0xFFC68642, 0xFF8D5524};
             int[] hairs = {0xFF1E1B4B, 0xFF4C1D95, 0xFFFFCA28, 0xFFEF5350, 0xFF42A5F5, 0xFFAB47BC, 0xFF26A69A, 0xFFECEFF1};
@@ -2472,6 +2532,9 @@ public class MainActivity extends Activity {
             }
         }
         private void drawTree(Canvas c, float x, float y, float s, int leafColor) {
+            // 34.0 : arbre-maison / habitat forêt IA anime détouré.
+            drawAnime34(c, "buildings", (leafColor == 0xFF22C55E) ? 5 : 15, x, y - s * 0.72f, s * 2.3f);
+            if (true) return;
             strokeCurve(c, x, y, x - s * 0.08f, y - s * 0.45f, x + s * 0.05f, y - s * 0.7f, x, y - s * 0.95f, s * 0.16f, 0xFF4C1D95);
             paint.setColor(leafColor);
             c.drawCircle((x - s * 0.34f) * u(), (y - s * 1.05f) * u(), s * 0.42f * u(), paint);
@@ -2535,10 +2598,17 @@ public class MainActivity extends Activity {
             String artName=(screen==SCR_BATTLE||screen==SCR_ADVENTURE||screen==SCR_TOWERS)?"battle"
                     :(screen==SCR_KINGDOM||screen==SCR_WORLD3D||screen==SCR_EXPLORE||screen==SCR_ISLANDS
                     ||screen==SCR_ROUTE||screen==SCR_THEMED||screen==SCR_KINGDOM16||screen==SCR_GUILD)?"kingdom":"battle";
+            // 34.0 : fond nurserie pour élevage/œufs, arbre pour légende/titres.
+            Bitmap art34 = null;
+            if (screen==SCR_BREED||screen==SCR_EGGS||screen==SCR_DRAGONS||screen==SCR_INDEX||screen==SCR_EVO_INDEX) {
+                anime34.setContext(getContext()); art34 = anime34.background("nursery");
+            } else if (screen==SCR_TITLES||screen==SCR_GUILD||screen==SCR_MORE) {
+                anime34.setContext(getContext()); art34 = anime34.background("tree");
+            }
             Paint bg=new Paint(); bg.setShader(new LinearGradient(0,0,w,h,
                     new int[]{0xFF05030D,0xFF2A0754,0xFF071A33,0xFF3B0714},new float[]{0f,0.42f,0.74f,1f},Shader.TileMode.CLAMP));
             c.drawRect(0,0,w,h,bg);
-            Bitmap art=artBitmap(artName);
+            Bitmap art=art34!=null?art34:artBitmap(artName);
             if(art!=null){
                 float scale=Math.max(w/art.getWidth(),h/art.getHeight())*1.10f;
                 float dw=art.getWidth()*scale,dh=art.getHeight()*scale;
@@ -2862,7 +2932,7 @@ public class MainActivity extends Activity {
             String[][] rowA = {
                     {"🏡", "Village"}, {"🏙️", "Ville"}, {"🃏", "Arène 3v3"}, {"👹", "Boss vagues"},
                     {"⭐", "Campagne idle"}, {"🌍", "Monde MMO"}, {"🏰", "Raid"}, {"🏆", "Ligues/clan"},
-                    {"⚔️", "Combat"}, {"🗺️", "Aventure"}, {"🧭", "Route 25 îles"}, {"🛡️", "Guilde"}, {"🎮", "Jeux 32"}, {"🌳", "Légende 2027"}};
+                    {"⚔️", "Combat"}, {"🗺️", "Aventure"}, {"🧭", "Route 25 îles"}, {"🛡️", "Guilde"}, {"🎮", "Jeux 32"}, {"🌳", "Légende 2027"}, {"🎨", "Atelier Anime 34"}};
             Runnable[] actA = {
                     () -> openMode26(0), () -> openMode26(1), () -> openMode26(2), () -> openMode26(3),
                     () -> openMode26(4), () -> openMode26(5), () -> openMode26(6), () -> openMode26(7),
@@ -2870,7 +2940,7 @@ public class MainActivity extends Activity {
                     () -> goScreen(SCR_ADVENTURE, "Aventure", "Chapitres méthodiques et boss…", "🗺️"),
                     () -> { screen = SCR_ROUTE; scroll = scrollFor(screen); invalidate(); },
                     () -> goScreen(SCR_GUILD, "Guilde", "Membres, boss, quêtes, boutique…", "🛡️"),
-                    () -> openPlay32(null), () -> openLegend33()};
+                    () -> openPlay32(null), () -> openLegend33(), () -> openAtelier34()};
             // Rangée 2 : gestion du royaume et des pets.
             String[][] rowB = {
                     {"🎒", "Inventaire"}, {"💞", "Élevage"}, {"🛍️", "Boutique"}, {"🥚", "Index/œufs"},
@@ -3363,6 +3433,17 @@ public class MainActivity extends Activity {
         /** Œuf 5.0 : coquille dégradée, motif selon egg_pattern/rareté/élément. */
         private void drawEggEx(Canvas c, float cx, float cy, float size, int element, int rarity,
                                String pattern, int variant) {
+            // 34.0 : œuf IA anime détouré, teinte par élément/rareté, plus de coquille géométrique ni GL.
+            {
+                float t34 = calmMode() ? 0 : (System.currentTimeMillis() % 1600) / 1600f;
+                float wob34 = (float) Math.sin(t34 * Math.PI * 2 + element) * size * 0.05f;
+                paint.setColorFilter(new android.graphics.ColorMatrixColorFilter(
+                        hueSatMatrix((element - 2) * 22f + rarity * 6f, 0.95f + rarity * 0.06f, 1f)));
+                drawAnime34(c, "icons", 0, cx + wob34 / Math.max(1f, u()) * 0.2f, cy, size * 1.55f);
+                paint.setColorFilter(null);
+                if (rarity >= 3) drawAnime34(c, "icons", 15, cx + size * 0.48f, cy - size * 0.52f, size * 0.55f);
+                if (true) return;
+            }
             if (glActiveThisFrame) {
                 blob(c, cx, cy + size * 0.56f, size * 0.46f, size * 0.13f, 0x55000000);
                 int seed = element * 1009 + rarity * 917 + variant * 131
@@ -3624,6 +3705,20 @@ public class MainActivity extends Activity {
                 if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
                     card(c, 4, bottomL - 11, 92, 9, 0xEE263238);
                     textCenter(c, toastMsg, 50, bottomL - 5.2f, 3.6f, 0xFFFFE58A, true);
+                }
+                if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
+                flushGL(true); c.restore(); return;
+            }
+            if (screen == SCR_ATELIER34) {
+                suppressGLFrame = true;
+                anime34.setContext(getContext());
+                anime34.setState(state == null ? null : state.optJSONObject("modes34"));
+                anime34.draw(c, 100f * u(), h - 9f * u(), System.currentTimeMillis());
+                drawNav(c); drawCinematicOverlay(c);
+                float bottomA = h / u() - 9;
+                if (System.currentTimeMillis() < toastUntil && !toastMsg.isEmpty()) {
+                    card(c, 4, bottomA - 11, 92, 9, 0xEE263238);
+                    textCenter(c, toastMsg, 50, bottomA - 5.2f, 3.6f, 0xFFFFE58A, true);
                 }
                 if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
                 flushGL(true); c.restore(); return;
@@ -4162,6 +4257,18 @@ public class MainActivity extends Activity {
             c.restore();
         }
         private void drawSpriteCell(Canvas c, String sheet, int idx, float cx, float baseY, float w) {
+            // 34.0 : bâtiments/habitats IA anime détourés individuels.
+            anime34.setContext(getContext());
+            Bitmap b34 = anime34.bitmap("buildings", idx + ("habitats".equals(sheet) ? 2 : 0));
+            if (b34 != null) {
+                float sc = w / Math.max(1, b34.getWidth());
+                float dw = b34.getWidth() * sc, dh = b34.getHeight() * sc;
+                float bob = calmMode() ? 0 : (float)Math.sin(System.currentTimeMillis()/900.0 + idx) * 0.18f;
+                paint.setShader(null); paint.setAlpha(255);
+                c.drawBitmap(b34, null, new RectF((cx - dw/2) * u(), (baseY - dh + bob) * u(),
+                        (cx + dw/2) * u(), (baseY + bob) * u()), paint);
+                return;
+            }
             Bitmap bmp = artBitmap(sheet); if (bmp == null) return;
             int cw = bmp.getWidth() / 3, ch = bmp.getHeight() / 2;
             android.graphics.Rect src = new android.graphics.Rect((idx % 3) * cw, (idx / 3) * ch, (idx % 3 + 1) * cw, (idx / 3 + 1) * ch);
@@ -7329,7 +7436,14 @@ public class MainActivity extends Activity {
         }
 
         private void drawRaidAsset25(Canvas c, String group, int index, float x, float y, float w, float h) {
-            Bitmap bmp = raidAssets == null ? null : raidAssets.bitmap(group, index, Math.max(256, (int)(w * 18)));
+            // 34.0 : sprites IA anime détourés en priorité partout (raid, cartes, effets).
+            anime34.setContext(getContext());
+            Bitmap bmp = null;
+            if ("pets_hd".equals(group)) bmp = anime34.bitmap("pets", index);
+            else if ("buildings".equals(group)) bmp = anime34.bitmap("buildings", index);
+            else if ("cards".equals(group)) bmp = anime34.bitmap("icons", index);
+            else if ("effects".equals(group)) bmp = anime34.bitmap("icons", 8 + Math.floorMod(index, 8));
+            if (bmp == null) bmp = raidAssets == null ? null : raidAssets.bitmap(group, index, Math.max(256, (int)(w * 18)));
             if (bmp == null) {
                 card(c, x, y, w, h, 0xFF2A1450);
                 textCenter(c, "🐉", x + w / 2, y + h / 2 + 2, 6, 0xFFFFD54F, true);
@@ -10648,6 +10762,11 @@ public class MainActivity extends Activity {
                     if (!dragged) {
                         if (screen == SCR_LEGEND33 && y < getHeight() - 9*u()) {
                             legend33.touch(x - ox(), y, 100f * u(), getHeight() - 9f * u(),
+                                    System.currentTimeMillis());
+                            invalidate(); return true;
+                        }
+                        if (screen == SCR_ATELIER34 && y < getHeight() - 9*u()) {
+                            anime34.touch(x - ox(), y, 100f * u(), getHeight() - 9f * u(),
                                     System.currentTimeMillis());
                             invalidate(); return true;
                         }

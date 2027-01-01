@@ -33,7 +33,8 @@ public final class Play32 {
         void onAction(String action); // close/arena/clan/breed/evo/trade/index/raid/kingdom
     }
 
-    public Bitmap[] petSprites, buildingSprites, cardSprites;
+    public Bitmap[] petSprites, buildingSprites, cardSprites, iconSprites;
+    public Bitmap bgAnime, bgBattle; // 34 fonds peints IA anime
     private Callback cb;
     public void setCallback(Callback c) { cb = c; }
 
@@ -245,8 +246,10 @@ public final class Play32 {
         ox = (w - 100f * u) / 2f; oy = Math.max(0f, (h - 64f * u) / 2f);
         btns.clear();
         tick(now);
-        // Fond calme et lisible, aucun effet permanent autour des pets.
-        rr(c, 0, 0, 100, 64, 0xE6140A2E);
+        // 34.0 fond peint IA anime + voile lisible, aucun fond plat.
+        Bitmap bg34 = ("hub".equals(screen) || bgBattle == null) ? bgAnime : bgBattle;
+        if (bg34 != null) c.drawBitmap(bg34, null, new RectF(X(0), Y(0), X(100), Y(64)), p);
+        rr(c, 0, 0, 100, 64, 0x99140A2E);
         if ("hub".equals(screen)) drawHub(c, now);
         else {
             drawGameHeader(c);

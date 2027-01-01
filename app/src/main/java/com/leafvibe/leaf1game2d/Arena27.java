@@ -36,7 +36,8 @@ import java.util.Random;
  */
 public final class Arena27 {
     // 28.0 sprites détourés fournis par MainActivity (background eraser).
-    public Bitmap[] petSprites, buildingSprites, cardSprites;
+    public Bitmap[] petSprites, buildingSprites, cardSprites, iconSprites;
+    public Bitmap bgAnime; // 34 fond arène peint IA anime
     private Bitmap sprite(Bitmap[] arr, int idx) {
         return arr == null || arr.length == 0 ? null : arr[Math.floorMod(idx, arr.length)];
     }

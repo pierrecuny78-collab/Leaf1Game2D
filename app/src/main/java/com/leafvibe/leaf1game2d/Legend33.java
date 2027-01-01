@@ -26,7 +26,8 @@ public final class Legend33 {
         void onAction(String action);
     }
 
-    public Bitmap[] petSprites, buildingSprites, cardSprites;
+    public Bitmap[] petSprites, buildingSprites, cardSprites, iconSprites;
+    public Bitmap bgAnime; // 34 fond arbre peint IA anime
     private Callback cb;
     private JSONObject legend;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -137,8 +138,10 @@ public final class Legend33 {
         oy = Math.max(0f, (heightPx - 64f * u) / 2f);
         // Ciel de saison sobre, sans effet permanent.
         int month = legend == null ? 1 : Math.max(1, Math.min(12, legend.optInt("month", 1)));
-        rr(c, 0, 0, 100, 64, 0xF20A0618);
-        circle(c, 88, 7, 5.5f, SEASON_COLORS[month - 1]);
+        if (bgAnime != null) c.drawBitmap(bgAnime, null, new RectF(X(0), Y(0), X(100), Y(64)), p);
+        rr(c, 0, 0, 100, 64, 0x8C0A0618);
+        if (iconSprites != null) drawSprite(c, sprite(iconSprites, 15), 88, 7, 11, false);
+        else circle(c, 88, 7, 5.5f, SEASON_COLORS[month - 1]);
         text(c, "🌳 LA LÉGENDE VIVANTE — cadeau 2027", 2, 6, 4.4f, Color.WHITE,
                 Paint.Align.LEFT, true);
         if (legend == null) {
@@ -170,6 +173,8 @@ public final class Legend33 {
         JSONArray branches = legend.optJSONArray("branches");
         JSONObject guardian = legend.optJSONObject("guardian");
         // Tronc et branches structurelles de l'arbre géant.
+        // 34.0 arbre-maison IA anime détouré au centre, branches par-dessus.
+        drawSprite(c, sprite(buildingSprites, 15), 50, 38, 42, false);
         Path trunk = new Path();
         trunk.moveTo(X(46), Y(62)); trunk.lineTo(X(48.4f), Y(34));
         trunk.lineTo(X(51.6f), Y(34)); trunk.lineTo(X(54), Y(62)); trunk.close();
@@ -181,10 +186,9 @@ public final class Legend33 {
             int actions = b == null ? 0 : b.optInt("actions");
             int color = actions > 0 ? 0xFF2E7D32 : 0xFF4E342E;
             line(c, 50, 36, ends[i][0], ends[i][1], color, 0.7f + Math.min(1.4f, actions / 40f));
-            circle(c, ends[i][0], ends[i][1], 4.6f, actions > 0 ? 0xCC14532D : 0x994E342E);
+            if (b != null) drawSprite(c, sprite(petSprites, b.optInt("sprite", i * 3)), ends[i][0], ends[i][1], 11, false);
+            else circle(c, ends[i][0], ends[i][1], 4.6f, 0x994E342E);
             if (b != null) {
-                text(c, b.optString("icon"), ends[i][0], ends[i][1] + 0.4f, 3.4f,
-                        Color.WHITE, Paint.Align.CENTER, true);
                 text(c, String.valueOf(actions), ends[i][0], ends[i][1] + 3.4f, 2.4f,
                         0xFFFFE58A, Paint.Align.CENTER, true);
                 final String branchId = b.optString("id");
@@ -202,8 +206,10 @@ public final class Legend33 {
             boolean unlocked = m != null && m.optBoolean("unlocked");
             int color = claimed ? 0xFFFFD54F : ready ? 0xFFEF4444
                     : unlocked ? SEASON_COLORS[i] : 0xFF475569;
-            circle(c, fx, fy, selectedMonth == i + 1 ? 3.4f : 2.8f, color);
-            text(c, claimed ? "★" : ready ? "🍎" : String.valueOf(i + 1), fx, fy + 1f,
+            if (iconSprites != null) drawSprite(c, sprite(iconSprites, claimed ? 15 : ready ? 0 : 7),
+                    fx, fy, selectedMonth == i + 1 ? 8.5f : 7f, false);
+            else circle(c, fx, fy, selectedMonth == i + 1 ? 3.4f : 2.8f, color);
+            text(c, claimed ? "★" : ready ? "🍎" : String.valueOf(i + 1), fx, fy + 4.6f,
                     2.5f, Color.WHITE, Paint.Align.CENTER, true);
             final int mm = i + 1;
             hot(fx - 3.6f, fy - 3.6f, 7.2f, 7.2f, () -> selectedMonth = mm);

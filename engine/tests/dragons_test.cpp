@@ -1850,3 +1850,54 @@ TEST_CASE("33.0 La Legende Vivante alimentee par les vraies actions") {
   exported["v33"]={{"branch","pas-un-objet"},{"sap","beaucoup"}};
   REQUIRE(import_save(exported.dump()));
 }
+
+TEST_CASE("34.0 Atelier Anime 32 activites jouables sauvegarde v34") {
+  reset_game();
+  int64_t t = 1767225600; // 2026-01-01
+  cmd("new_game", t);
+  cmd("tick", t + 8 * 3600);
+  auto s = cmd("state", t + 8 * 3600)["state"];
+  REQUIRE(s["modes34"]["total"] == 32);
+  REQUIRE(s["modes34"]["entries"].size() == 32);
+  int64_t food0 = s["food"].get<int64_t>();
+  // Choix invalide refusé avant paiement.
+  REQUIRE(cmd("feature34", t + 8 * 3600 + 1,
+      {{"id", "photo34"}, {"choice", 9}, {"quality", 100}})["ok"] == false);
+  REQUIRE(cmd("state", t + 8 * 3600 + 2)["state"]["food"].get<int64_t>() == food0);
+  // Bon choix + timing parfait bat mauvais choix.
+  REQUIRE(cmd("feature34", t + 8 * 3600 + 3,
+      {{"id", "photo34"}, {"choice", 0}, {"quality", 100}})["ok"] == true);
+  s = cmd("state", t + 8 * 3600 + 4)["state"];
+  REQUIRE(s["modes34"]["plays"] == 1);
+  REQUIRE(s["modes34"]["wins"] == 1);
+  int best = 0;
+  for (auto& e : s["modes34"]["entries"]) if (e["id"] == "photo34") best = e["best"];
+  REQUIRE(best == 100);
+  // Légende 33 alimentée par l'activité Pets (élevage).
+  bool fed = false;
+  for (auto& b : s["legend33"]["branches"])
+    if (b["id"] == "elevage") fed = b["actions"].get<int>() > 0;
+  REQUIRE(fed);
+  // Quota 3/jour puis refus sans débit.
+  REQUIRE(cmd("feature34", t + 8 * 3600 + 5,
+      {{"id", "photo34"}, {"choice", 0}, {"quality", 90}})["ok"] == true);
+  REQUIRE(cmd("feature34", t + 8 * 3600 + 6,
+      {{"id", "photo34"}, {"choice", 0}, {"quality", 90}})["ok"] == true);
+  int64_t food1 = cmd("state", t + 8 * 3600 + 7)["state"]["food"].get<int64_t>();
+  REQUIRE(cmd("feature34", t + 8 * 3600 + 8,
+      {{"id", "photo34"}, {"choice", 0}, {"quality", 90}})["ok"] == false);
+  REQUIRE(cmd("state", t + 8 * 3600 + 9)["state"]["food"].get<int64_t>() == food1);
+  // Sauvegarde v34 additive schéma 17, ancienne sans v34, corrompue tolérée.
+  auto exported = json::parse(export_save());
+  REQUIRE(exported["schema"] == 17);
+  REQUIRE(exported.contains("v34"));
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", t + 8 * 3600 + 10)["state"]["modes34"]["plays"] == 3);
+  exported.erase("v34");
+  REQUIRE(import_save(exported.dump()));
+  s = cmd("state", t + 8 * 3600 + 11)["state"];
+  REQUIRE(s["dragons"].size() >= 3);
+  REQUIRE(s["modes34"]["total"] == 32);
+  exported["v34"] = {{"counts", "pas-un-objet"}, {"total", "beaucoup"}};
+  REQUIRE(import_save(exported.dump()));
+}
