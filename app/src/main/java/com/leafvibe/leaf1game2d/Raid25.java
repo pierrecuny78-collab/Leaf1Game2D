@@ -27,7 +27,7 @@ public final class Raid25 {
         public String id, name, kind;
         public int art, cost, level, hp, dps, count;
         public boolean ultimate, spell, siege, hero, flying;
-        public String petName = "", glbLineage = ""; public int petStage = -1, glbStage = 0;
+        public String petName = "", glbLineage = "", species = ""; public int petStage = -1, glbStage = 0, petId = -1, visualIndex = 0, element = 2;
         CardDef(JSONObject j, int fallbackArt) {
             id = j.optString("id", "card" + fallbackArt);
             name = j.optString("name", "Carte Leaf");
@@ -43,7 +43,7 @@ public final class Raid25 {
             siege = "Siège".equals(kind);
             hero = "Héros".equals(kind);
             flying = art == 1 || art == 4 || art == 7;
-            petName = j.optString("pet_name", ""); glbLineage = j.optString("glb_lineage", "");
+            petName = j.optString("pet_name", ""); glbLineage = j.optString("glb_lineage", ""); species = j.optString("species", ""); petId = j.optInt("pet_id", -1); visualIndex = j.optInt("visual_index", art); element = j.optInt("element", 2); art = visualIndex;
             petStage = j.optInt("pet_stage", -1); glbStage = j.optInt("glb_stage", 0);
         }
     }
@@ -61,7 +61,7 @@ public final class Raid25 {
 
     public static final class Unit {
         public boolean friendly, hero, flying, siege;
-        public int cardArt, element; public String glbLineage = ""; public int glbStage = 0;
+        public int cardArt, element, petStage, petId; public String glbLineage = ""; public int glbStage = 0;
         public String name;
         public float x, z, hp, maxHp, dps, speed, range, cooldown, phase, ultimate;
         public Building targetBuilding;
@@ -129,23 +129,10 @@ public final class Raid25 {
                 JSONObject c = cards.optJSONObject(i);
                 if (c != null) allCards.add(new CardDef(c, i));
             }
-            if (allCards.size() < 16) {
-                String[] names = {"Héros Dragon","Héros Phénix","Golems Cristal","Meute Foudre","Serpent Abysses","Chevalier Engrenage","Canon-Dragon","Forteresse volante","Météore","Prison glace","Soin feuille","Tempête","Dôme bouclier","Fleur poison","Gravité","Résurrection"};
-                String[] kinds = {"Héros","Héros","Troupe","Troupe","Pet","Troupe","Siège","Siège","Sort","Sort","Sort","Sort","Sort","Sort","Sort","Sort"};
-                allCards.clear();
-                for (int i = 0; i < 16; i++) {
-                    JSONObject j = new JSONObject();
-                    try { j.put("id", "card" + i); j.put("name", names[i]); j.put("kind", kinds[i]);
-                        j.put("art", i); j.put("cost", 2 + i % 5); j.put("hp", 450 + i * 90);
-                        j.put("dps", 55 + i * 13); j.put("count", i == 2 ? 3 : i == 3 ? 5 : 1);
-                        j.put("ultimate", i < 2); } catch (Exception ignored) {}
-                    allCards.add(new CardDef(j, i));
-                }
-            }
-            int[][] decks = {{0,2,3,6,8,10,12,14},{1,4,5,7,9,10,11,15},{0,1,2,5,6,8,11,13},{0,1,4,7,8,9,12,15}};
-            boolean[] used = new boolean[16];
-            for (int idx : decks[deck]) { hand.add(allCards.get(idx)); used[idx] = true; }
-            for (int i = 0; i < 16; i++) if (!used[i]) queue.add(allCards.get(i));
+            // 39 : aucun fallback générique. Main = pets possédés uniques (max 8).
+            allCards.removeIf(c -> c.petId < 0);
+            hand.addAll(allCards);
+            if (hand.isEmpty()) message = "Aucun pet possédé : éclos ou capture un pet avant le raid.";
             buildBase();
             replay.add("Reconnaissance de " + targetName + " — biome " + biomeName() + ", défense simulée hors ligne.");
         }
@@ -251,7 +238,7 @@ public final class Raid25 {
                 for (int i = 0; i < card.count; i++) {
                     Unit u = new Unit();
                     u.friendly = true; u.hero = card.hero; u.siege = card.siege; u.flying = card.flying;
-                    u.cardArt = card.art; u.element = card.art % 10; u.name = card.name;
+                    u.cardArt = card.visualIndex; u.element = card.element; u.name = card.name; u.petStage = card.petStage; u.petId = card.petId;
                     u.glbLineage = card.glbLineage; u.glbStage = card.glbStage; // 37 pet réel
                     double a = i * Math.PI * 2 / Math.max(1, card.count);
                     u.x = x + (float)Math.cos(a) * (card.count > 1 ? 1.15f : 0);
@@ -267,9 +254,9 @@ public final class Raid25 {
                 replay.add(Math.round(elapsed) + "s — " + card.name + " déployé sur le périmètre de la base.");
                 if (listener != null) listener.onRaidSound("deploy");
             }
-            // Rotation du deck : la carte jouée part derrière la file.
-            hand.remove(selected); queue.add(card);
-            hand.add(selected, queue.remove(0));
+            // 39 chaque pet possédé se déploie une fois par raid.
+            hand.remove(selected);
+            if (selected >= hand.size()) selected = Math.max(0, hand.size() - 1);
             return true;
         }
 

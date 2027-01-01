@@ -242,7 +242,7 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         private FloatBuffer uploadBuf;
         // 29.0 billboards sprites détourés.
         private int spriteProgram, spPos, spUv, spMvp, spTex, spTint;
-        private final int[][] spriteTex = {new int[12], new int[32], new int[16]};
+        private final int[][] spriteTex = {new int[16], new int[192], new int[16], new int[16]};
         private final List<World3DGeometry.Sprite> sprites = new ArrayList<>();
         private float[] spriteVerts = new float[128 * 30];
         private FloatBuffer spriteBuf;
@@ -491,17 +491,24 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         /** Texture d'un sprite détouré, décodée à la demande (1024 -> 256)
          *  sur le fil GL ; 0 = échec définitif pour cet art. */
         private int spriteTexture(int group, int art) {
-            if (group < 0 || group > 2) return 0;
+            if (group < 0 || group > 3) return 0;
             int[] ids = spriteTex[group];
             art = Math.floorMod(art, ids.length);
             if (ids[art] >= 0) return ids[art];
-            String path = group == 0 ? "raid25/buildings/" + BUILDING_FILES[art] + ".webp"
-                    : group == 1 ? "raid25/pets_hd/pet" + (art < 10 ? "0" : "") + art + ".webp"
-                    : "raid25/cards/" + CARD_FILES[art] + ".webp";
+            String path;
+            if (group == 0) path = String.format("anime39/building%02d.webp", art % 16);
+            else if (group == 3) path = String.format("anime39/effect%02d.webp", art % 16);
+            else if (group == 2) path = String.format("anime39/effect%02d.webp", art % 16);
+            else {
+                int tier = Math.min(2, art / 64), idx = art % 64;
+                path = tier == 2 ? String.format("anime35/pets/pet%02d.webp", idx)
+                     : tier == 1 ? String.format("anime34/pets/pet%02d.webp", idx % 16)
+                     : String.format("art/pets24/pet%02d.webp", idx % 32);
+            }
             Bitmap bmp = null;
             try (InputStream in = getContext().getAssets().open(path)) {
                 BitmapFactory.Options o = new BitmapFactory.Options();
-                o.inSampleSize = 4; // 1024 -> 256, alpha détouré conservé
+                o.inSampleSize = 2; // alpha détouré conservé
                 o.inPreferredConfig = Bitmap.Config.ARGB_8888;
                 bmp = BitmapFactory.decodeStream(in, null, o);
             } catch (Throwable ignored) { }

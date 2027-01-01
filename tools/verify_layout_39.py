@@ -1,0 +1,21 @@
+import pathlib,sys
+root=pathlib.Path(__file__).resolve().parents[1];J=root/'app/src/main/java/com/leafvibe/leaf1game2d'
+main=(J/'MainActivity.java').read_text();raid=(J/'Raid25.java').read_text();geo=(J/'World3DGeometry.java').read_text();eng=(root/'engine/src/dragons.cpp').read_text()
+checks=[]
+def ck(n,ok):checks.append((n,bool(ok)))
+ck('version390','versionCode 390' in (root/'app/build.gradle').read_text())
+ck('no base24','base24' not in main and 'Repères peints' not in main)
+ck('kingdom empty text','Royaume vide : place tes bâtiments' in main)
+ck('engine no seed placements','"Château Leaf",3,0,0,300,150' not in eng and 'exact_system' in eng)
+ck('origin player','origin="player"' in eng and 'pl.origin=pj.value' in eng)
+ck('raid owned only','deck raid = uniquement les pets possédés' in eng and 'card_ids' not in eng)
+ck('raid no generic fallback','aucun fallback générique' in raid and 'Héros Dragon' not in raid)
+ck('canonical visual','visual_index canonique' in main and 'card.visualIndex' in main and 'u.cardArt = card.visualIndex' in raid)
+ck('menu owned pets','menu = tes vrais pets' in main)
+ck('empty decor','anime39/kingdom_empty.webp' in main and (root/'app/src/main/assets/anime39/kingdom_empty.webp').exists())
+ck('animated decor','drawAnimatedDecor39' in main)
+ck('evo lineage','lignée IA originale simple -> superbe' in main and len(list((root/'app/src/main/assets/anime39').glob('evo*.webp')))==9)
+ck('buildings ai39',len(list((root/'app/src/main/assets/anime39').glob('building*.webp')))==16)
+ck('no district sprites','Districts débloqués' not in geo and 'heroCards' not in geo)
+ck('direction','Castle Clash + Yo-kai Watch + Pokemon' in eng)
+bad=[n for n,ok in checks if not ok];print(f'verify_layout_39 {len(checks)-len(bad)}/{len(checks)}',bad or 'OK');sys.exit(1 if bad else 0)

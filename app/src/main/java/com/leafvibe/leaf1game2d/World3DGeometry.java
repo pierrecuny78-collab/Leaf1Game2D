@@ -492,24 +492,27 @@ public final class World3DGeometry {
     /** Art raid25/buildings (0..11) selon le rôle réel du bâtiment. */
     private static int buildingArt(Entity e) {
         String it = e.item == null ? "" : e.item;
-        if ("tower".equals(e.kind) || it.contains("tour") || it.contains("phare"))
-            return e.element % 2 == 0 ? 2 : 3;              // tour arcane / canon magma
-        if ("habitat".equals(e.kind) || it.contains("habitat") || it.contains("nid")
-                || it.contains("nurserie") || it.contains("arbre")) return 9; // nid dragon
-        if (it.contains("hotel_ville") || it.contains("chateau")) return 0;   // château du vide
-        if (it.contains("murs") || it.contains("portes") || it.contains("portail")) return 1; // porte
-        if (it.contains("entrepot") || it.contains("boutique")) return 5;     // coffre
-        if (it.contains("cristal") || it.contains("sanctuaire") || it.contains("rocher")) return 6; // mine cristal
-        if (it.contains("caserne") || it.contains("autel") || it.contains("arene")) return 7; // autel arène
-        if (it.contains("musee") || it.contains("fontaine")) return 8;        // sanctuaire portail
-        if (it.contains("laboratoire")) return 10;                            // labo alchimie
-        if (it.contains("forge")) return 11;                                  // forge
-        if (it.contains("glace") || it.contains("ice")) return 4;             // château glace
-        int[] pool = {4, 5, 8, 9, 10, 11};
-        return pool[Math.floorMod(e.seed, pool.length)];
+        if ("tower".equals(e.kind) || it.contains("tour")) return 1;
+        if ("habitat".equals(e.kind) || it.contains("habitat") || it.contains("nid")) return 5;
+        if (it.contains("chateau") || it.contains("hotel")) return 0;
+        if (it.contains("mine") || it.contains("cristal")) return 3;
+        if (it.contains("caserne")) return 4;
+        if (it.contains("forge")) return 6;
+        if (it.contains("magasin") || it.contains("boutique") || it.contains("entrepot")) return 7;
+        if (it.contains("mur") || it.contains("porte")) return 8;
+        if (it.contains("ferme")) return 10;
+        if (it.contains("biblio") || it.contains("musee") || it.contains("laboratoire")) return 11;
+        if (it.contains("arene") || it.contains("autel")) return 12;
+        if (it.contains("guilde")) return 13;
+        if (it.contains("fontaine")) return 14;
+        if (it.contains("portail")) return 15;
+        if (it.contains("arbre") || "decor".equals(e.kind)) return 14;
+        return Math.floorMod(e.seed, 16);
     }
-    private static int petArt(int seed, int element, int plan) {
-        return Math.floorMod(seed * 7 + element * 5 + plan * 3, 32);
+    // 39 art pet = visual_index + 64*palier (simple/détaillé/titan).
+    private static int petArt(int visualIndex, int stage) {
+        int tier = stage <= 2 ? 0 : stage <= 5 ? 1 : 2;
+        return Math.floorMod(visualIndex, 64) + tier * 64;
     }
 
     /**
@@ -529,10 +532,10 @@ public final class World3DGeometry {
             float sc = tierScale(Math.max(1, e.level));
             if ("pet16".equals(e.kind)) {
                 float w = 3.1f + Math.max(0, e.level - 1) * 0.38f;
-                idx = put(out, idx, 1, petArt(e.seed, e.element, e.rot), e.x, y, e.z,
+                idx = put(out, idx, 1, petArt(e.seed, Math.max(0, e.level - 1)), e.x, y, e.z,
                         w, w, hash(e.seed) * 6.28f, 0.16f, (e.seed & 1) == 0);
             } else if ("boss16".equals(e.kind)) {
-                idx = put(out, idx, 1, petArt(e.seed, e.element, 0), e.x, y, e.z,
+                idx = put(out, idx, 1, petArt(e.seed, 9), e.x, y, e.z,
                         8.6f, 8.6f, 0f, 0.10f, false);
             } else if ("tower".equals(e.kind)) {
                 float w = 6.0f * sc;
@@ -552,43 +555,9 @@ public final class World3DGeometry {
                 idx = put(out, idx, 0, buildingArt(e), e.x, y, e.z, w, h, 0f, 0f, false);
             }
         }
-        // Districts débloqués : mêmes parcelles que districts().
-        int nd = Math.max(0, Math.min(6, districtsUnlocked));
-        for (int d = 0; d < nd; d++) {
-            double a = d * Math.PI * 2 / 6 + 0.52;
-            float cx = (float) Math.cos(a) * 27f, cz = (float) Math.sin(a) * 24f;
-            int parcels = q == 0 ? 2 : 3;
-            for (int i = 0; i < parcels; i++) {
-                double pa = i * 2.4 + d;
-                float px = cx + (float) Math.cos(pa) * 4.2f, pz = cz + (float) Math.sin(pa) * 3.4f;
-                int art = i == 0 ? 2 : i == 1 ? 9 : 5 + (d % 4);
-                idx = put(out, idx, 0, art % 12, px, terrainHeight(px, pz, theme), pz,
-                        6.2f, 6.2f, 0f, 0f, false);
-            }
-        }
-        // Anneaux d'expansion : mêmes parcelles que expansionRings().
-        int parcels = q == 0 ? 3 : 5;
-        for (int r = 1; r <= Math.min(6, islandRing); r++) {
-            float radius = 33f + r * 4.5f;
-            for (int i = 0; i < parcels; i++) {
-                if (i % 3 == 0) continue; // pont = allée plate
-                double a = i * Math.PI * 2 / parcels + r * 0.37;
-                float x = (float) Math.cos(a) * radius, z = (float) Math.sin(a) * radius * 0.92f;
-                int art = i % 3 == 1 ? 4 + ((theme + r + i) % 4) : 9;
-                idx = put(out, idx, 0, art, x, terrainHeight(x, z, theme), z,
-                        5.6f, 5.6f, 0f, 0f, (i & 1) == 0);
-            }
-        }
-        // Dresseurs simulés (cartes héros détourées) + avatar + suiveurs.
-        int[] heroCards = {0, 1, 5, 10, 15};
-        for (int i = 0; i < 5; i++) {
-            float a = i * 1.27f + theme;
-            float x = (float) Math.cos(a) * 10.5f, z = (float) Math.sin(a) * 9f;
-            idx = put(out, idx, 2, heroCards[i], x, terrainHeight(x, z, theme), z,
-                    3.3f, 3.3f, i * 1.3f, 0.10f, (i & 1) == 0);
-        }
-        idx = put(out, idx, 2, 10, avatarX, terrainHeight(avatarX, avatarZ, theme), avatarZ,
-                3.7f, 3.7f, 0f, 0.12f, false); // esprit feuille = héros de Pierre
+        // 39 royaume vide : aucun district, anneau ni dresseur préplacé.
+        idx = put(out, idx, 3, 15, avatarX, terrainHeight(avatarX, avatarZ, theme), avatarZ,
+                3.7f, 3.7f, 0f, 0.12f, false); // effet IA animé = marqueur joueur
         int maxPets = q == 0 ? 4 : q == 1 ? 6 : 8;
         int n = Math.min(maxPets, followers == null ? 0 : followers.size());
         for (int i = 0; i < n; i++) {
@@ -598,7 +567,7 @@ public final class World3DGeometry {
             float oz = (float) Math.sin(a) * (2.6f + (i % 2) * 1.2f);
             float x = avatarX + ox, z = avatarZ + oz;
             float w = (3.0f + pet.stage * 0.30f) * (pet.shiny ? 1.1f : 1f);
-            idx = put(out, idx, 1, petArt(pet.seed, pet.element, pet.plan), x,
+            idx = put(out, idx, 1, petArt(pet.seed, pet.stage), x,
                     terrainHeight(x, z, theme) + (pet.flying ? 1.6f : 0f), z,
                     w, w, hash(pet.seed) * 6.28f, pet.flying ? 0.30f : 0.16f, (i & 1) == 0);
         }

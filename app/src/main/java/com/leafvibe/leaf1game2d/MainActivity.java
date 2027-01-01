@@ -642,8 +642,7 @@ public class MainActivity extends Activity {
         restoreRaidCamera38(); // 38 angle/zoom retrouvés, défaut isométrique -35°
         if (raidAssets != null) {
             raidAssets.preload("biomes", raidBattle.biome, 1400, () -> { if (view != null) view.postInvalidate(); });
-            for (Raid25.CardDef card : raidBattle.hand)
-                raidAssets.preload("cards", card.art, 512, () -> { if (view != null) view.postInvalidate(); });
+            // 39 aucun préchargement de cartes génériques : pets possédés seulement.
         }
         if (raidAudio != null) { raidAudio.setEnabled(soundOn()); raidAudio.playMusic("raid"); }
         goScreen(SCR_RAID_BATTLE25, "Raid du royaume ennemi",
@@ -1003,59 +1002,8 @@ public class MainActivity extends Activity {
                     pl.optString("label", item), (fx / 1000f - 0.5f) * placeScale,
                     (fy / 1000f - 0.5f) * (40f + islandRing * 6f), level, element, pl.optInt("rot")));
         }
-        // 24.0 base Castle Clash toujours visible en vraie 3D : cœur, murs,
-        // portes, tours, armée, héros, ressources, habitats, portails, sanctuaire, cristal.
-        String[][] base24 = {
-            {"hotel_ville","Hôtel de ville Leaf","0","-15"},{"murs","Murs du royaume","-14","16"},
-            {"murs","Murs du royaume","14","16"},{"portes","Portes gardiennes","0","18"},
-            {"tours_defense","Tour de défense","-19","-7"},{"tours_defense","Tour de défense","19","-7"},
-            {"caserne","Caserne des compagnons","-16","4"},{"autel_heros","Autel des héros","16","4"},
-            {"entrepot_or","Entrepôt d'or","-9","-12"},{"entrepot_nourriture","Grenier royal","9","-12"},
-            {"laboratoire","Laboratoire des ères","-20","-16"},{"musee","Musée Leaf","20","-16"},
-            {"habitat_leaf","Habitat Leaf","-10","10"},{"portail_guilde","Portail de guilde","10","10"},
-            {"sanctuaire","Sanctuaire cristal","0","-23"},{"cristal","Cœur de cristal","21","12"},
-            {"forge","Forge volcanique","-21","12"},{"boutique","Boutique du royaume","-21","-2"},
-            {"nurserie","Nurserie","21","-2"}};
-        java.util.Set<String> hiddenBase = prefs == null ? java.util.Collections.emptySet()
-                : prefs.getStringSet("hidden_base24", java.util.Collections.emptySet());
-        for (int i = 0; i < base24.length; i++) {
-            String id = base24[i][0];
-            if (hiddenBase.contains(id + "@" + i)) continue;
-            int lvl = kingdomLevels.containsKey(id) ? kingdomLevels.get(id) : 1;
-            String kind = id.contains("tours") ? "tower" : id.equals("habitat_leaf") ? "habitat" : "building";
-            float bx = Float.parseFloat(base24[i][2]), bz = Float.parseFloat(base24[i][3]);
-            if (prefs != null) {
-                String ov = prefs.getString("basepos24_" + i, "");
-                if (ov.contains(",")) { try { String[] pp=ov.split(","); bx=Float.parseFloat(pp[0]); bz=Float.parseFloat(pp[1]); } catch(Exception ignored) {} }
-            }
-            entities.add(new World3DGeometry.Entity(90000 + i, kind, id, base24[i][1], bx, bz,
-                    Math.max(1, lvl), i % 10, i % 4));
-        }
-        // Habitats élémentaires habités autour de la base.
-        for (int e = 0; e < 6; e++) {
-            double a = e * Math.PI / 3 + 0.35;
-            entities.add(new World3DGeometry.Entity(90200 + e, "habitat", "habitat" + e,
-                    "Habitat " + elementName(e), (float)Math.cos(a) * 25f, (float)Math.sin(a) * 20f,
-                    2, e, e % 4));
-        }
-        // 14.0 : maisons/fermes/ateliers du village visibles en 3D (anneau sud).
-        JSONObject village14 = state.optJSONObject("village14");
-        JSONArray vbuild = village14 == null ? null : village14.optJSONArray("buildings");
-        if (vbuild != null) {
-            int slot = 0;
-            for (int i = 0; i < vbuild.length() && slot < 14; i++) {
-                JSONObject vb = vbuild.optJSONObject(i); if (vb == null) continue;
-                int count = Math.min(4, vb.optInt("count"));
-                for (int k = 0; k < count && slot < 14; k++, slot++) {
-                    double a = 2.35 + slot * 0.30;
-                    float rad = 25f + islandRing * 3.2f;
-                    entities.add(new World3DGeometry.Entity(96000 + slot, "building",
-                            "village_" + vb.optString("id"), vb.optString("name"),
-                            (float) Math.cos(a) * rad, (float) Math.sin(a) * rad * 0.9f,
-                            Math.max(1, vb.optInt("count")), (i + 2) % 10, slot % 4));
-                }
-            }
-        }
+        // 39 royaume vide Castle Clash : aucune base, aucun habitat, aucun village préplacé.
+        // Seules les entités ci-dessus = placements sauvegardés de Pierre.
         // 13.0 : pets bulle suiveurs = équipe deck (mesh dynamique local).
         List<World3DGeometry.Pet> pets = new ArrayList<>();
         JSONArray dragons = arr("dragons");
@@ -1070,7 +1018,7 @@ public class MainActivity extends Activity {
             if ((pass == 0) != inDeck) continue;
             JSONObject sp = speciesOf(d.optString("species"));
             World3DGeometry.Pet pet = new World3DGeometry.Pet(
-                    sp.optInt("visual_seed", sp.optInt("seed", i + 1)) ^ d.optInt("id") * 131,
+                    Math.floorMod(sp.optInt("visual_seed", sp.optInt("seed", i + 1)) * 31 + bodyPlanOf(sp) * 7 + sp.optInt("element") * 13, 64),
                     sp.optInt("element"), d.optInt("stage"), bodyPlanOf(sp), 0, 0);
             pet.bubble = false; // 15.0 : taps à bulles supprimés, pets animaux normaux
             pet.shiny = d.optBoolean("shiny");
@@ -1080,43 +1028,7 @@ public class MainActivity extends Activity {
             if (d.optInt("size_tier") > 0) pet.scale *= 1.3f;
             pets.add(pet);
         }
-        // 16.0 : pets visibles dans les habitats, pet sauvage, boss + participants.
-        JSONObject k16 = state.optJSONObject("kingdom16");
-        if (k16 != null) {
-            JSONArray habs16 = k16.optJSONArray("habitats");
-            if (habs16 != null) for (int e = 0; e < habs16.length(); e++) {
-                JSONObject h = habs16.optJSONObject(e); if (h == null) continue;
-                JSONArray hp = h.optJSONArray("pets"); if (hp == null) continue;
-                double ha = e * Math.PI * 2 / Math.max(1, habs16.length()) + 0.9;
-                float hx = (float) Math.cos(ha) * 14.5f, hz = (float) Math.sin(ha) * 12.5f;
-                for (int pi = 0; pi < Math.min(2, hp.length()); pi++) {
-                    JSONObject d = hp.optJSONObject(pi); if (d == null) continue;
-                    JSONObject sp = speciesOf(d.optString("species"));
-                    entities.add(new World3DGeometry.Entity(97000 + e * 10 + pi, "pet16",
-                            d.optString("species"), d.optString("name"),
-                            hx + (pi - 0.5f) * 2.2f, hz + pi * 1.4f,
-                            d.optInt("stage") + 1, sp.optInt("element"), bodyPlanOf(sp)));
-                }
-            }
-            JSONObject wild16 = k16.optJSONObject("wild");
-            if (wild16 != null && wild16.optInt("step") < 3) {
-                JSONObject wsp = speciesOf(wild16.optString("species"));
-                entities.add(new World3DGeometry.Entity(97500, "pet16", wild16.optString("species"),
-                        wild16.optString("name"), 10.5f, -13f, 2, wsp.optInt("element"), bodyPlanOf(wsp)));
-            }
-            JSONObject boss16 = k16.optJSONObject("boss");
-            if (boss16 != null) {
-                entities.add(new World3DGeometry.Entity(97600, "boss16", "titan_leaf",
-                        boss16.optString("name"), 0f, -20f, 5, 0, 0));
-                JSONArray parts = boss16.optJSONArray("participants");
-                if (parts != null) for (int pi = 0; pi < Math.min(6, parts.length()); pi++) {
-                    double pa = pi * Math.PI / 3;
-                    entities.add(new World3DGeometry.Entity(97610 + pi, "pet16", "participant",
-                            parts.optString(pi), (float) Math.cos(pa) * 6f,
-                            -20f + (float) Math.sin(pa) * 4f, 3, pi % 10, pi % 16));
-                }
-            }
-        }
+        // 39 : aucun boss/participant/pet d’habitat système dans le royaume.
         // 37 pets errants de l'île courante, visibles dans le royaume 3D.
         JSONObject m37 = state.optJSONObject("modes37");
         JSONArray wander = m37 == null ? null : m37.optJSONArray("island_wanderers");
@@ -1793,7 +1705,11 @@ public class MainActivity extends Activity {
             Bitmap bmp = artCache.get(name);
             if (bmp != null) return bmp;
             // 34.0 : fonds peints IA anime originaux en priorité.
-            String bg34 = "kingdom".equals(name) ? "kingdom" : "battle".equals(name) ? "battle" : null;
+            if ("kingdom".equals(name)) {
+                bmp = decodeSampledAsset("anime39/kingdom_empty.webp", 1280);
+                if (bmp != null) { artCache.put(name, bmp); return bmp; }
+            }
+            String bg34 = "battle".equals(name) ? "battle" : null;
             if (bg34 != null) {
                 titans35.setContext(getContext());
                 bmp = titans35.bg(bg34); // 35.0 fonds IA cosmique/citadelle
@@ -1830,44 +1746,46 @@ public class MainActivity extends Activity {
                 new java.util.LinkedHashMap<Integer, Bitmap>(64, 0.75f, true) {
                     @Override protected boolean removeEldestEntry(Map.Entry<Integer, Bitmap> e) {
                         return size() > 96; } }; // 36 cache borné
-        private Bitmap artCellBitmap(int index) {
-            // 35.0 : 64 titans IA massifs détourés en priorité partout.
-            {
-                int idx64 = Math.floorMod(index, 64);
-                Bitmap tb = artCellCache.get(1000 + idx64);
-                if (tb == null) {
-                    titans35.setContext(getContext());
-                    tb = titans35.pet(idx64);
-                    if (tb != null) artCellCache.put(1000 + idx64, tb);
-                }
-                if (tb != null) return tb;
-            }
-            // 34.0 : 48 pets IA anime détourés (16 nouveaux + 32 existants).
-            int idx48 = Math.floorMod(index, 48);
-            if (idx48 < 16) {
-                Bitmap nb = artCellCache.get(idx48);
-                if (nb == null) {
-                    anime34.setContext(getContext());
-                    nb = anime34.bitmap("pets", idx48);
-                    if (nb != null) artCellCache.put(idx48, nb);
-                }
-                if (nb != null) return nb;
-            }
-            int idx = Math.floorMod(index - 16, 32);
-            Bitmap b = artCellCache.get(100 + idx);
+        private Bitmap artCellBitmap(int index) { return artCellBitmap(index, 9); }
+        // 39 identité unique : même visual_index partout ; le stade choisit
+        // seulement le palier d'art IA (simple -> détaillé -> titan superbe).
+        private Bitmap artCellBitmap(int index, int stage) {
+            int idx = Math.floorMod(index, 64);
+            int tier = stage <= 2 ? 0 : stage <= 5 ? 1 : 2;
+            int key = tier * 10000 + idx;
+            Bitmap b = artCellCache.get(key);
             if (b != null) return b;
-            // 25.0 : pets HD du pack raid25, décodés échantillonnés (chargement progressif).
-            if (raidAssets != null) b = raidAssets.bitmap("pets_hd", idx, 512); // 36 sprites ~512
-            if (b == null) b = decodeSampledAsset(String.format("art/pets24/pet%02d.webp", idx), 512);
-            if (b == null) {
-                Bitmap sheet = artBitmap("sheet");
-                if (sheet != null) {
-                    int cw=sheet.getWidth()/4, ch=sheet.getHeight()/4, inset=Math.max(4,cw/28);
-                    b=Bitmap.createBitmap(sheet,(idx%4)*cw+inset,(idx/4)*ch+inset,cw-inset*2,ch-inset*2);
-                }
+            if (tier == 2) {
+                titans35.setContext(getContext()); b = titans35.pet(idx);
+            } else if (tier == 1) {
+                anime34.setContext(getContext()); b = anime34.bitmap("pets", idx % 16);
+            } else {
+                b = decodeSampledAsset(String.format("art/pets24/pet%02d.webp", idx % 32), 512);
             }
-            if (b != null) artCellCache.put(100 + idx,b);
+            if (b == null) { titans35.setContext(getContext()); b = titans35.pet(idx); }
+            if (b != null) artCellCache.put(key, b);
             return b;
+        }
+        private Bitmap anime39Bitmap(String prefix, int idx) {
+            String name = "anime39/" + prefix + String.format("%02d", Math.floorMod(idx, 16)) + ".webp";
+            Bitmap b = artCache.get(name);
+            if (b == null) { b = decodeSampledAsset(name, 512); if (b != null) artCache.put(name, b); }
+            return b;
+        }
+        // Décor animé IA : effets détourés qui flottent/pulsent, aucun dessin géométrique.
+        private void drawAnimatedDecor39(Canvas c, float left, float top, float w, float h) {
+            if (calmMode()) return;
+            double t = System.currentTimeMillis() / 1000.0;
+            int[] fx = {4, 12, 13, 15, 3, 10};
+            for (int i = 0; i < fx.length; i++) {
+                Bitmap b = anime39Bitmap("effect", fx[i]); if (b == null) continue;
+                float x = left + w * (0.08f + i * 0.17f) + (float)Math.sin(t * 0.7 + i * 1.7) * 1.2f;
+                float y = top + h * (0.16f + (i % 3) * 0.24f) + (float)Math.cos(t * 0.9 + i) * 1.0f;
+                float size = 5.5f + (i % 3) * 1.6f;
+                paint.setAlpha(150); paint.setShader(null);
+                c.drawBitmap(b, null, new RectF((x-size/2)*u(), (y-size/2)*u(), (x+size/2)*u(), (y+size/2)*u()), paint);
+            }
+            paint.setAlpha(255);
         }
         private int animQuality() { return calmMode() ? 0 : glQuality() == 0 ? 1 : glQuality() == 1 ? 2 : 3; }
         private float smooth(float a, float b, float x) {
@@ -2044,7 +1962,7 @@ public class MainActivity extends Activity {
         }
         private void drawArtCellAnim(Canvas c, int index, float cx, float cy, float size, boolean flip,
                                      int element, int stage, int pose, float intensity) {
-            Bitmap cell = artCellBitmap(index);
+            Bitmap cell = artCellBitmap(index, stage);
             float w = size*1.72f, h = size*1.72f;
             RectF dst = new RectF((cx-w/2)*u(), (cy-h/2)*u(), (cx+w/2)*u(), (cy+h/2)*u());
             if (cell == null) {
@@ -2059,7 +1977,7 @@ public class MainActivity extends Activity {
         private void drawArtCellAnim24(Canvas c, int index, float cx, float cy, float size, boolean flip,
                                      int element, int stage, int pose, float intensity,
                                      int seed, int plan, float aspect) {
-            Bitmap cell = artCellBitmap(index);
+            Bitmap cell = artCellBitmap(index, stage);
             float w = size * 1.72f * aspect, h = size * 1.72f / Math.max(0.72f, aspect);
             RectF dst = new RectF((cx-w/2)*u(), (cy-h/2)*u(), (cx+w/2)*u(), (cy+h/2)*u());
             if (cell == null) { card(c,cx-w/2,cy-h/2,w,h,0xFF17082E); return; }
@@ -2214,7 +2132,7 @@ public class MainActivity extends Activity {
             int st = Math.max(0, Math.min(9, stage));
             // 24.0 : 32 artworks, choix stable par espèce/plan/élément (pas par stade :
             // parenté visible), transformation nette par stade via échelle/aspect/armure/aura.
-            int index = Math.floorMod(seed * 31 + plan * 7 + element * 13, 32);
+            int index = Math.floorMod(seed * 31 + plan * 7 + element * 13, 64); // 39 visual_index canonique
             int pose = poseOverride >= 0 ? poseOverride : (dragon == null ? 0 : dragon.optInt("anim_pose"));
             if (screen == SCR_BATTLE && System.currentTimeMillis()-battleAnimStart < 1400) pose = flip ? 5 : 7;
             float intensity = screen == SCR_MENU || screen == SCR_BATTLE || screen == SCR_EVOLUTION ? 1.3f : 1f;
@@ -2926,6 +2844,7 @@ public class MainActivity extends Activity {
                 Paint ap=new Paint(Paint.FILTER_BITMAP_FLAG); c.drawBitmap(art,null,new RectF(dx,dy,dx+dw,dy+dh),ap);
             }
             paint.setShader(null); paint.setColor(0x5205030D); c.drawRect(0,0,w,h,paint);
+            drawAnimatedDecor39(c, -ox()/u(), 0, w/u(), h/u());
             paint.setStyle(Paint.Style.FILL); paint.setAlpha(255);
         }
 
@@ -3225,6 +3144,14 @@ public class MainActivity extends Activity {
             button(c, 2, y, 20, 8.5f, "◀ Fiche pet", 0xFF6D28D9, () -> { screen = SCR_PET_DETAIL; scroll = 0; invalidate(); });
             textCenterFit(c, "🌿 Arbre d'évolution — " + sp.optString("name"), 58, y + 6, 4.6f, Color.WHITE, true, 72);
             y += 11;
+            // 39 lignée IA originale simple -> superbe (9 stades, même famille).
+            for (int si = 0; si < 9; si++) {
+                Bitmap eb = anime39Bitmap("evo", si); if (eb == null) continue;
+                float ex = 4 + si * 10.4f, es = 6.5f + si * 0.55f;
+                paint.setAlpha(si > reveal ? 70 : 255); paint.setShader(null);
+                c.drawBitmap(eb, null, new RectF((ex+5-es/2)*u(), (y+5-es/2)*u(), (ex+5+es/2)*u(), (y+5+es/2)*u()), paint);
+            }
+            paint.setAlpha(255); y += 11;
             float colW = 10.4f, x0 = 3f, nodeH = 13.5f, rowGap = 16.5f;
             // en-têtes de colonnes (stades)
             for (int si = 0; si < 9; si++) {
@@ -3500,11 +3427,24 @@ public class MainActivity extends Activity {
             // Duo de pets détourés, taille qui respire, rien autour.
             float petY = showY + showH * 0.58f;
             float petSize = Math.max(7f, Math.min(12f, showH * 0.27f));
-            int[] duoPets = duo == 0 ? new int[]{8, 12} : new int[]{4, 19};
-            drawArtCellAnim(c, duoPets[0], showX + showW * 0.30f, petY, petSize, false,
-                    duo == 0 ? 6 : 8, 9, 4, 0.85f);
-            drawArtCellAnim(c, duoPets[1], showX + showW * 0.70f, petY, petSize, true,
-                    duo == 0 ? 7 : 2, 9, 4, 0.85f);
+            // 39 menu = tes vrais pets d'équipe (même visual_index que fiche/raid),
+            // décor derrière sans aucun pet différent.
+            java.util.List<JSONObject> menuPets = new ArrayList<>();
+            JSONArray allPets39 = arr("dragons");
+            for (int pass = 0; pass < 2 && menuPets.size() < 2; pass++)
+                for (int i = 0; i < allPets39.length() && menuPets.size() < 2; i++) {
+                    JSONObject d = allPets39.optJSONObject(i); if (d == null) continue;
+                    if ((pass == 0) != (d.optInt("deck_slot", -1) >= 0)) continue;
+                    menuPets.add(d);
+                }
+            for (int i = 0; i < menuPets.size(); i++) {
+                JSONObject d = menuPets.get(i);
+                drawDragonEx(c, showX + showW * (i == 0 ? 0.30f : 0.70f), petY, petSize,
+                        speciesOf(d.optString("species")), d.optInt("stage"), i == 1, d);
+                textCenterFit(c, d.optString("name"), showX + showW * (i == 0 ? 0.30f : 0.70f),
+                        petY + petSize * 0.95f, 2.8f, Color.WHITE, true, showW * 0.36f);
+            }
+            if (menuPets.isEmpty()) drawArtCellAnim(c, 8, showX + showW / 2f, petY, petSize, false, 6, 9, 4, 0.85f);
             // Taux réels du moteur summon15 + garantie x10.
             float rateY = showY + showH - 15.6f;
             card(c, showX + 2, rateY, showW - 4, 7.6f, 0xD905030D);
@@ -4968,8 +4908,7 @@ public class MainActivity extends Activity {
         }
         private void drawSpriteCell(Canvas c, String sheet, int idx, float cx, float baseY, float w) {
             // 34.0 : bâtiments/habitats IA anime détourés individuels.
-            anime34.setContext(getContext());
-            Bitmap b34 = anime34.bitmap("buildings", idx + ("habitats".equals(sheet) ? 2 : 0));
+            Bitmap b34 = anime39Bitmap("building", idx + ("habitats".equals(sheet) ? 2 : 0));
             if (b34 != null) {
                 float sc = w / Math.max(1, b34.getWidth());
                 float dw = b34.getWidth() * sc, dh = b34.getHeight() * sc;
@@ -5064,21 +5003,10 @@ public class MainActivity extends Activity {
                         () -> { selectedPlacementUid = uid; invalidate(); });
                 drawn++;
             }
-            // Repères peints si peu de placements : château, forge, guilde, magasin, tour, nid.
-            if (drawn < 6) {
-                float[][] spots = {{72, 180}, {28, 300}, {48, 250}, {18, 560}, {84, 520}, {58, 650}};
-                String[] names = {"Château Leaf", "Forge", "Guilde", "Magasin", "Tour cristal", "Nid des œufs"};
-                for (int i = 0; i < spots.length; i++) {
-                    float cx = animeX(spots[i][0] * 10f), baseY = animeY(spots[i][1]);
-                    float w = (i == 0 ? 24f : 17f) * camZoom;
-                    drawSpriteCell(c, "buildings", i, cx, baseY, w);
-                    card(c, cx - 8.5f, baseY + 0.6f, 17, 4.8f, 0x9905030D);
-                    textCenterFit(c, names[i], cx, baseY + 4.1f, 2.7f, 0xFFFFE58A, true, 16.5f);
-                }
-                // Habitats élémentaires peints en avant-plan.
-                float[][] habs = {{16, 820, 0}, {36, 880, 1}, {82, 850, 2}};
-                for (float[] hb : habs) drawSpriteCell(c, "habitats", (int) hb[2],
-                        animeX(hb[0] * 10f), animeY(hb[1]), 20f * camZoom);
+            if (drawn == 0) {
+                card(c, 24, hU * 0.42f, 52, 13, 0xD905030D);
+                textCenterFit(c, "Royaume vide : place tes bâtiments", 50, hU * 0.42f + 5.2f, 3.6f, Color.WHITE, true, 50);
+                textCenterFit(c, "Boutique / Inventaire -> touche le sol", 50, hU * 0.42f + 10f, 3.0f, 0xFFFFE58A, false, 50);
             }
             // Pets de l'équipe : grands, animés, directement dans le royaume.
             JSONArray drs = arr("dragons"); List<JSONObject> shown = new ArrayList<>();
@@ -5277,7 +5205,7 @@ public class MainActivity extends Activity {
                 String label = selectedWorldUid >= 0 ? selectedWorldLabel : sel.optString("label",item);
                 String kind = selectedWorldUid >= 0 ? selectedWorldKind : sel.optString("kind","");
                 int uid = selectedWorldUid >= 0 ? selectedWorldUid : sel.optInt("uid");
-                boolean synthetic = uid >= 90000;
+                boolean synthetic = false; // 39 aucun bâtiment système
                 String[] def = buildingDef(item);
                 float px = 29, pw = 48, py = hU - 35;
                 card(c, px, py, pw, 24, 0xF20A0618);
@@ -5295,15 +5223,11 @@ public class MainActivity extends Activity {
                         else if(ai==3){
                             if(synthetic){
                                 command("building16_store",extra("id",buildingUpgradeId(fItem)),true);
-                                java.util.Set<String> hid=new java.util.HashSet<>(prefs.getStringSet("hidden_base24",java.util.Collections.emptySet()));
-                                hid.add(fItem+"@"+(fUid-90000)); prefs.edit().putStringSet("hidden_base24",hid).apply();
                             }else command("store_structure",extra("island_id",state.optInt("current_island"),"uid",fUid),true);
                             selectedWorldUid=-1;selectedPlacementUid=-1;syncWorld3D(true);
                         }else{
                             if(synthetic){
                                 command("building16_delete",extra("id",buildingUpgradeId(fItem)),true);
-                                java.util.Set<String> hid=new java.util.HashSet<>(prefs.getStringSet("hidden_base24",java.util.Collections.emptySet()));
-                                hid.add(fItem+"@"+(fUid-90000)); prefs.edit().putStringSet("hidden_base24",hid).apply();
                             }else command("sell_structure",extra("island_id",state.optInt("current_island"),"uid",fUid,"confirm",true),true);
                             selectedWorldUid=-1;selectedPlacementUid=-1;syncWorld3D(true);
                         }
@@ -8313,7 +8237,7 @@ public class MainActivity extends Activity {
                     float size = Math.max(4f, Math.min(26f, (u.hero ? 5.2f : 3.9f) * uunit));
                     boolean glb3D = filament3D && raidFilamentView != null && raidFilamentView.isUnit3D(u);
                     if (!glb3D) {
-                        int pet = Math.floorMod(u.cardArt * 2 + u.element, 32);
+                        int pet = u.cardArt; // 39 visual_index du pet possédé
                         // Pet détouré (background eraser), animation du corps seulement.
                         drawArtCellAnim(c, pet, sx, sy - size * 0.42f, size * 0.52f, !u.friendly,
                                 u.element, u.hero ? 7 : 4, 3, 0.9f);
@@ -8405,7 +8329,7 @@ public class MainActivity extends Activity {
                 });
             }
             y += 34;
-            text(c, "🃏 Deck de raid — héros, pets, troupes, sorts et siège", 3, y + 5, 4.8f, Color.WHITE, true);
+            text(c, "🃏 Deck de raid — uniquement tes pets possédés", 3, y + 5, 4.8f, Color.WHITE, true);
             y += 8;
             for (int d = 0; d < 4; d++) {
                 final int deck = d;
@@ -8420,7 +8344,7 @@ public class MainActivity extends Activity {
                 float x = 3 + (i % 4) * 24;
                 if (i % 4 == 0 && i > 0) y += 30;
                 card(c, x, y, 22, 28, 0xFF17082E);
-                drawRaidAsset25(c, "cards", card.optInt("art", i), x + 2, y + 1.5f, 18, 15);
+                drawArtCellAnim(c, card.optInt("visual_index", card.optInt("art", i)), x + 11, y + 8.5f, 7.5f, false, card.optInt("element", 2), card.optInt("pet_stage", 2), 0, 0.8f);
                 textCenterFit(c, card.optString("name"), x + 11, y + 20.5f, 2.9f, Color.WHITE, true, 21);
                 textCenter(c, card.optString("kind") + " • 💧" + card.optInt("cost") + " • Niv." + card.optInt("level"),
                         x + 11, y + 24.5f, 2.8f, 0xFF67E8F9, false);
@@ -8429,7 +8353,7 @@ public class MainActivity extends Activity {
                 touch(x, y, 22, 28, () -> command("raid25_card_upgrade", extra("id", cid), true));
             }
             y += 34;
-            text(c, "Touche une carte du deck pour l'améliorer avec de l'or. En raid, touche la carte puis la zone cyan.",
+            text(c, "Nourris tes pets pour les renforcer. En raid, touche ton pet puis la zone cyan.",
                     3, y + 4, 3.3f, 0xFFD8B4FE, false);
             y += 8;
             text(c, "🏰 Base ennemie — bâtiments uniques à détruire", 3, y + 5, 4.8f, Color.WHITE, true);
@@ -8528,7 +8452,7 @@ public class MainActivity extends Activity {
                 } else {
                     Raid25.Unit unit = (Raid25.Unit) it[1];
                     float sx = 50 + (unit.x - unit.z) * 1.55f, sy = 38 + (unit.x + unit.z) * 0.78f;
-                    drawArtCellAnim(c, Math.floorMod(unit.cardArt * 2 + unit.element, 32),
+                    drawArtCellAnim(c, unit.cardArt,
                             sx, sy - 4f, unit.hero ? 6.5f : 5f, !unit.friendly, unit.element, 4, 3, 0.9f);
                 }
             }
@@ -8604,13 +8528,10 @@ public class MainActivity extends Activity {
                 boolean affordable = raidBattle.mana >= card.cost;
                 card(c, x, cardY - (selected ? 1.6f : 0), 10.8f, cardH,
                         selected ? 0xFF7C3AED : affordable ? 0xFF17082E : 0xFF263238);
-                // Carte du bas : héros/pet détouré qui va attaquer les bâtiments.
-                if (card.spell || card.siege)
-                    drawRaidAsset25(c, "cards", card.art, x + 0.7f, cardY - (selected ? 1.6f : 0) + 0.7f, 9.4f, 10.2f);
-                else
-                    drawArtCellAnim(c, Math.floorMod(card.art * 2 + (card.hero ? 3 : 0), 32),
-                            x + 5.4f, cardY - (selected ? 1.6f : 0) + 5.6f, card.hero ? 5.6f : 4.8f,
-                            false, Math.floorMod(card.art, 10), card.hero ? 7 : 4, 3, 0.9f);
+                // 39 carte du bas = exactement le pet possédé qui sera déployé.
+                drawArtCellAnim(c, card.visualIndex, x + 5.4f,
+                        cardY - (selected ? 1.6f : 0) + 5.6f, 5.2f, false,
+                        card.element, card.petStage, 3, 0.9f);
                 textCenterFit(c, card.name, x + 5.4f, cardY - (selected ? 1.6f : 0) + 13.2f, 2.45f, Color.WHITE, true, 10.4f);
                 textCenter(c, card.kind + " 💧" + card.cost, x + 5.4f,
                         cardY - (selected ? 1.6f : 0) + 16.2f, 2.7f,
@@ -8618,14 +8539,6 @@ public class MainActivity extends Activity {
                 final int idx = i;
                 if (!raidBattle.finished) touch(x, cardY - 1.6f, 10.8f, cardH + 1.6f,
                         () -> { raidBattle.selected = idx; raidBattle.message = card.name + " sélectionné : touche le périmètre cyan autour de la base (sort : la base)."; invalidate(); });
-            }
-            if (!raidBattle.queue.isEmpty()) {
-                Raid25.CardDef next = raidBattle.queue.get(0);
-                card(c, 93.8f, cardY, 5.4f, cardH, 0xFF17082E);
-                drawArtCellAnim(c, Math.floorMod(next.art * 2, 32), 96.5f, cardY + 5, 2.8f,
-                        false, Math.floorMod(next.art, 10), 4, 3, 0.9f);
-                textCenter(c, "Suiv.", 96.5f, cardY + 12.5f, 2.4f, Color.WHITE, true);
-                textCenter(c, "💧" + next.cost, 96.5f, cardY + 16, 2.5f, 0xFF67E8F9, true);
             }
             if (raidBattle.finished) {
                 buttons.clear(); // 36 fin de raid modale (nav rajoutée après le HUD)
@@ -11630,7 +11543,7 @@ public class MainActivity extends Activity {
                             } else if (picked != null && !"pet16".equals(picked.kind) && !"boss16".equals(picked.kind)) {
                                 selectedWorldUid=picked.uid; selectedWorldItem=picked.item;
                                 selectedWorldKind=picked.kind; selectedWorldLabel=picked.label;
-                                selectedPlacementUid = picked.uid < 90000 ? picked.uid : -1;
+                                selectedPlacementUid = picked.uid;
                                 syncWorld3D(true);
                             } else if (picked != null) {
                                 toastMsg="🐉 "+picked.label+" — touche son habitat pour gérer tes pets";
