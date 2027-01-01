@@ -75,7 +75,7 @@ public final class Play32 {
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Random rng = new Random();
-    private float u = 10f, ox = 0f, oy = 0f;
+    private float u = 10f, ux = 10f, ox = 0f, oy = 0f, vw = 0f, vh = 0f; // 36 pleine largeur/hauteur
     private JSONObject modes32;
     public void setState(JSONObject m) { modes32 = m; }
 
@@ -166,7 +166,7 @@ public final class Play32 {
     }
 
     // ------------------------------------------------------------ dessin util
-    private float X(float x) { return ox + x * u; }
+    private float X(float x) { return ox + x * ux; } // 36: positions étalées pleine largeur, sprites non déformés
     private float Y(float y) { return oy + y * u; }
     private void rr(Canvas c, float x, float y, float w, float h, int color) {
         p.setStyle(Paint.Style.FILL); p.setColor(color);
@@ -193,9 +193,9 @@ public final class Play32 {
     private String fit(String s, float maxW, float size) {
         p.setTextSize(size * u);
         if (s == null) return "";
-        if (p.measureText(s) <= maxW * u) return s;
+        if (p.measureText(s) <= maxW * ux) return s;
         String out = s;
-        while (out.length() > 2 && p.measureText(out + "…") > maxW * u)
+        while (out.length() > 2 && p.measureText(out + "…") > maxW * ux)
             out = out.substring(0, out.length() - 1);
         return out + "…";
     }
@@ -220,7 +220,7 @@ public final class Play32 {
                 0xFFFFD54F, Paint.Align.CENTER, true); return; }
         float sc = Math.min(size / Math.max(1, b.getWidth()), size / Math.max(1, b.getHeight()));
         float dw = b.getWidth() * sc, dh = b.getHeight() * sc;
-        RectF dst = new RectF(X(cx - dw / 2), Y(cy - dh / 2), X(cx + dw / 2), Y(cy + dh / 2));
+        RectF dst = new RectF(X(cx) - dw / 2 * u, Y(cy) - dh / 2 * u, X(cx) + dw / 2 * u, Y(cy) + dh / 2 * u);
         p.setStyle(Paint.Style.FILL); p.setColor(Color.WHITE); p.setAlpha(255);
         if (flip) { c.save(); c.scale(-1, 1, X(cx), Y(cy)); c.drawBitmap(b, null, dst, p); c.restore(); }
         else c.drawBitmap(b, null, dst, p);
@@ -242,13 +242,14 @@ public final class Play32 {
 
     // ------------------------------------------------------------ entrée
     public void draw(Canvas c, float w, float h, long now) {
-        u = Math.min(w / 102f, h / 66f);
-        ox = (w - 100f * u) / 2f; oy = Math.max(0f, (h - 64f * u) / 2f);
+        u = h / 64f; ux = w / 100f; vw = w; vh = h; ox = 0f; oy = 0f; // 36: toute la zone au-dessus nav
         btns.clear();
         tick(now);
         // 34.0 fond peint IA anime + voile lisible, aucun fond plat.
         Bitmap bg34 = ("hub".equals(screen) || bgBattle == null) ? bgAnime : bgBattle;
-        if (bg34 != null) c.drawBitmap(bg34, null, new RectF(X(0), Y(0), X(100), Y(64)), p);
+        if (bg34 != null) { float sc = Math.max(vw / bg34.getWidth(), vh / bg34.getHeight());
+            float dw = bg34.getWidth() * sc, dh = bg34.getHeight() * sc;
+            c.drawBitmap(bg34, null, new RectF((vw - dw) / 2f, (vh - dh) / 2f, (vw + dw) / 2f, (vh + dh) / 2f), p); }
         rr(c, 0, 0, 100, 64, 0x99140A2E);
         if ("hub".equals(screen)) drawHub(c, now);
         else {
@@ -264,9 +265,8 @@ public final class Play32 {
     }
 
     public boolean touch(float px, float py, float w, float h, long now) {
-        u = Math.min(w / 102f, h / 66f);
-        ox = (w - 100f * u) / 2f; oy = Math.max(0f, (h - 64f * u) / 2f);
-        float x = (px - ox) / u, y = (py - oy) / u;
+        u = h / 64f; ux = w / 100f; vw = w; vh = h; ox = 0f; oy = 0f;
+        float x = px / ux, y = py / u;
         lastTouchX = x; lastTouchY = y;
         for (int i = btns.size() - 1; i >= 0; i--) {
             Btn b = btns.get(i);

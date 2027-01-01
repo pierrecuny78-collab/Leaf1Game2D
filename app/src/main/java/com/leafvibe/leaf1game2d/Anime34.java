@@ -15,6 +15,7 @@ import org.json.JSONObject;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -32,12 +33,14 @@ public final class Anime34 {
     private Callback cb;
     private JSONObject modes;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private float u = 10f, ox = 0f, oy = 0f;
+    private float u = 10f, ux = 10f, ox = 0f, oy = 0f, vw = 0f, vh = 0f; // 36 pleine largeur/hauteur
     private int tab = 0;
     private String selectedId = "";
     private int selectedChoice = -1;
     private long timingStart = System.currentTimeMillis();
-    private final Map<String, Bitmap> cache = new HashMap<>();
+    private final Map<String, Bitmap> cache = new LinkedHashMap<String, Bitmap>(32, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Bitmap> e) { return size() > 64; }
+    }; // 36 cache borné
     private Context ctx;
 
     private static final String[] TABS = {"🏰 Royaume", "🐉 Pets", "⚔️ Combat",
@@ -68,14 +71,27 @@ public final class Anime34 {
     private Bitmap load(String path) {
         Bitmap b = cache.get(path);
         if (b != null || ctx == null) return b;
-        try (InputStream in = ctx.getAssets().open(path)) {
-            b = BitmapFactory.decodeStream(in);
+        // 36 décodage échantillonné : fonds ~1280, sprites ~512.
+        int maxDim = path.contains("/bg/") ? 1280 : 512;
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream in = ctx.getAssets().open(path)) {
+                BitmapFactory.decodeStream(in, null, bounds);
+            }
+            int sample = 1;
+            while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxDim) sample *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            try (InputStream in = ctx.getAssets().open(path)) {
+                b = BitmapFactory.decodeStream(in, null, opts);
+            }
         } catch (Throwable ignored) { b = null; }
         if (b != null) cache.put(path, b);
         return b;
     }
 
-    private float X(float x) { return ox + x * u; }
+    private float X(float x) { return ox + x * ux; }
     private float Y(float y) { return oy + y * u; }
     private void panel(Canvas c, float x, float y, float w, float h, int color) {
         p.setStyle(Paint.Style.FILL); p.setColor(color);
@@ -95,9 +111,9 @@ public final class Anime34 {
     private String fit(String s, float maxW, float size) {
         p.setTextSize(size * u);
         if (s == null) return "";
-        if (p.measureText(s) <= maxW * u) return s;
+        if (p.measureText(s) <= maxW * ux) return s;
         String out = s;
-        while (out.length() > 2 && p.measureText(out + "…") > maxW * u)
+        while (out.length() > 2 && p.measureText(out + "…") > maxW * ux)
             out = out.substring(0, out.length() - 1);
         return out + "…";
     }
@@ -116,16 +132,16 @@ public final class Anime34 {
         if (b == null) return;
         float sc = Math.min(size / Math.max(1, b.getWidth()), size / Math.max(1, b.getHeight()));
         float dw = b.getWidth() * sc, dh = b.getHeight() * sc;
-        c.drawBitmap(b, null, new RectF(X(cx - dw / 2), Y(cy - dh / 2),
-                X(cx + dw / 2), Y(cy + dh / 2)), p);
+        c.drawBitmap(b, null, new RectF(X(cx) - dw / 2 * u, Y(cy) - dh / 2 * u,
+                X(cx) + dw / 2 * u, Y(cy) + dh / 2 * u), p);
     }
     private void drawBg(Canvas c, String name) {
         Bitmap b = background(name);
-        if (b != null) {
-            float sc = Math.max(100f / b.getWidth(), 64f / b.getHeight());
+        if (b != null) { // 36 fond cover pleine zone, sans déformation
+            float sc = Math.max(vw / b.getWidth(), vh / b.getHeight());
             float dw = b.getWidth() * sc, dh = b.getHeight() * sc;
-            c.drawBitmap(b, null, new RectF(X(50 - dw / 2), Y(32 - dh / 2),
-                    X(50 + dw / 2), Y(32 + dh / 2)), p);
+            c.drawBitmap(b, null, new RectF((vw - dw) / 2f, (vh - dh) / 2f,
+                    (vw + dw) / 2f, (vh + dh) / 2f), p);
         }
         p.setColor(0x6605030D);
         c.drawRect(X(0), Y(0), X(100), Y(64), p);
@@ -147,9 +163,7 @@ public final class Anime34 {
 
     public void draw(Canvas c, float widthPx, float heightPx, long now) {
         btns.clear();
-        u = Math.min(widthPx / 100f, heightPx / 64f);
-        ox = (widthPx - 100f * u) / 2f;
-        oy = Math.max(0f, (heightPx - 64f * u) / 2f);
+        u = heightPx / 64f; ux = widthPx / 100f; vw = widthPx; vh = heightPx; ox = 0f; oy = 0f; // 36
         drawBg(c, tab == 2 ? "battle" : tab == 1 ? "nursery" : "kingdom");
         text(c, "🎨 ATELIER ANIME 34 — tout IA anime", 2, 6, 4.3f, Color.WHITE,
                 Paint.Align.LEFT, true);
@@ -257,10 +271,8 @@ public final class Anime34 {
     }
 
     public boolean touch(float xPx, float yPx, float widthPx, float heightPx, long now) {
-        u = Math.min(widthPx / 100f, heightPx / 64f);
-        ox = (widthPx - 100f * u) / 2f;
-        oy = Math.max(0f, (heightPx - 64f * u) / 2f);
-        float x = (xPx - ox) / u, y = (yPx - oy) / u;
+        u = heightPx / 64f; ux = widthPx / 100f; vw = widthPx; vh = heightPx; ox = 0f; oy = 0f;
+        float x = xPx / ux, y = yPx / u;
         for (int i = btns.size() - 1; i >= 0; i--) {
             Btn b = btns.get(i);
             if (b.r.contains(x, y)) { b.act.run(); return true; }

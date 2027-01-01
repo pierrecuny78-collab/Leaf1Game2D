@@ -505,6 +505,10 @@ public final class Arena27 {
         }
     }
 
+    // 36: w/h = zone utile PLEINE largeur et hauteur AU-DESSUS de la nav basse
+    // (MainActivity passe getWidth() x getHeight()-9u, canvas recentré).
+    // Toutes les fractions ci-dessous sont donc visibles et touchables en entier,
+    // cartes main comprises (0.845h..0.988h de la zone utile, plus sous la nav).
     // -------------------------------------------------------------- geometry
     private static RectF field(float w, float h) {
         return new RectF(w * 0.035f, h * 0.072f, w * 0.965f, h * 0.775f);

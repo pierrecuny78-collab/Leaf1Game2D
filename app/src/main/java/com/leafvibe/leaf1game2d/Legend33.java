@@ -31,7 +31,7 @@ public final class Legend33 {
     private Callback cb;
     private JSONObject legend;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private float u = 10f, ox = 0f, oy = 0f;
+    private float u = 10f, ux = 10f, ox = 0f, oy = 0f, vw = 0f, vh = 0f; // 36 pleine largeur/hauteur
     private int tab = 0; // 0 Arbre 1 Gardien 2 Quêtes 3 Faille 4 Boss 5 Journal
     private int selectedMonth = 0;
     private int confirmChoice = -1, confirmOption = -1;
@@ -58,7 +58,7 @@ public final class Legend33 {
     }
     public void open() { tab = 0; confirmChoice = -1; bossStart = System.currentTimeMillis(); }
 
-    private float X(float x) { return ox + x * u; }
+    private float X(float x) { return ox + x * ux; }
     private float Y(float y) { return oy + y * u; }
     private void rr(Canvas c, float x, float y, float w, float h, int color) {
         p.setStyle(Paint.Style.FILL); p.setColor(color);
@@ -85,9 +85,9 @@ public final class Legend33 {
     private String fit(String s, float maxW, float size) {
         p.setTextSize(size * u);
         if (s == null) return "";
-        if (p.measureText(s) <= maxW * u) return s;
+        if (p.measureText(s) <= maxW * ux) return s;
         String out = s;
-        while (out.length() > 2 && p.measureText(out + "…") > maxW * u)
+        while (out.length() > 2 && p.measureText(out + "…") > maxW * ux)
             out = out.substring(0, out.length() - 1);
         return out + "…";
     }
@@ -117,8 +117,8 @@ public final class Legend33 {
         float dw = b.getWidth() * sc, dh = b.getHeight() * sc;
         c.save();
         if (flip) { c.translate(X(cx), 0); c.scale(-1, 1); c.translate(-X(cx), 0); }
-        c.drawBitmap(b, null, new RectF(X(cx - dw / 2), Y(cy - dh / 2),
-                X(cx + dw / 2), Y(cy + dh / 2)), p);
+        c.drawBitmap(b, null, new RectF(X(cx) - dw / 2 * u, Y(cy) - dh / 2 * u,
+                X(cx) + dw / 2 * u, Y(cy) + dh / 2 * u), p);
         c.restore();
     }
     private JSONObject extra(Object... kv) {
@@ -133,12 +133,12 @@ public final class Legend33 {
 
     public void draw(Canvas c, float widthPx, float heightPx, long now) {
         btns.clear();
-        u = Math.min(widthPx / 100f, heightPx / 64f);
-        ox = (widthPx - 100f * u) / 2f;
-        oy = Math.max(0f, (heightPx - 64f * u) / 2f);
+        u = heightPx / 64f; ux = widthPx / 100f; vw = widthPx; vh = heightPx; ox = 0f; oy = 0f; // 36
         // Ciel de saison sobre, sans effet permanent.
         int month = legend == null ? 1 : Math.max(1, Math.min(12, legend.optInt("month", 1)));
-        if (bgAnime != null) c.drawBitmap(bgAnime, null, new RectF(X(0), Y(0), X(100), Y(64)), p);
+        if (bgAnime != null) { float sc = Math.max(vw / bgAnime.getWidth(), vh / bgAnime.getHeight());
+            float dw = bgAnime.getWidth() * sc, dh = bgAnime.getHeight() * sc;
+            c.drawBitmap(bgAnime, null, new RectF((vw - dw) / 2f, (vh - dh) / 2f, (vw + dw) / 2f, (vh + dh) / 2f), p); }
         rr(c, 0, 0, 100, 64, 0x8C0A0618);
         if (iconSprites != null) drawSprite(c, sprite(iconSprites, 15), 88, 7, 11, false);
         else circle(c, 88, 7, 5.5f, SEASON_COLORS[month - 1]);
@@ -154,7 +154,7 @@ public final class Legend33 {
                 2, 10.2f, 2.8f, 0xFFFFE58A, Paint.Align.LEFT, true);
         for (int i = 0; i < TABS.length; i++) {
             final int t = i;
-            btn(c, 64 + (i % 3) * 11.8f, 1.2f + (i / 3) * 5.2f, 11.2f, 4.6f, TABS[i],
+            btn(c, 64 + (i % 3) * 11.8f, 1.2f + (i / 3) * 5.2f, 11.2f, 5f, TABS[i],
                     tab == i ? 0xFFAD1457 : 0xCC241B4D,
                     () -> { tab = t; confirmChoice = -1; bossStart = System.currentTimeMillis(); });
         }
@@ -231,7 +231,7 @@ public final class Legend33 {
             text(c, "Sève du mois : " + m.optInt("sap") + "/" + m.optInt("goal"),
                     3.5f, 59.6f, 2.6f, Color.WHITE, Paint.Align.LEFT, true);
             final int mm = selectedMonth;
-            btn(c, 20, 57.2f, 10.5f, 4.2f, m.optBoolean("claimed") ? "★ Cueilli" : "🍎 Cueillir",
+            btn(c, 20, 56.8f, 10.5f, 5f, m.optBoolean("claimed") ? "★ Cueilli" : "🍎 Cueillir",
                     m.optBoolean("ready") ? 0xFFB91C1C : 0xFF37474F,
                     () -> command("legend_claim_fruit", extra("month", mm)));
         }
@@ -309,7 +309,7 @@ public final class Legend33 {
                 String label = opts == null ? "" : opts.optString(o);
                 int color = selected == o ? 0xFF2E7D32
                         : confirmChoice == i && confirmOption == o ? 0xFFB91C1C : 0xCC241B4D;
-                btn(c, 71.5f, y + 3 + o * 2.55f, 25, 2.3f,
+                btn(c, 71.5f + o * 8.4f, y + 3.2f, 8f, 5.2f,
                         (selected == o ? "★ " : confirmChoice == i && confirmOption == o
                                 ? "Confirmer ? " : "") + label,
                         color, () -> {
@@ -343,12 +343,12 @@ public final class Legend33 {
             float ratio = q.optInt("goal") <= 0 ? 1f
                     : Math.min(1f, (float) q.optInt("progress") / q.optInt("goal"));
             rr(c, x + 1.5f, y + 12.4f, 27.5f * ratio, 1.8f, 0xFF4ADE80);
-            text(c, q.optInt("progress") + "/" + q.optInt("goal"), x + 15.25f, y + 16.2f,
+            text(c, q.optInt("progress") + "/" + q.optInt("goal"), x + 15.25f, y + 13.9f,
                     2.7f, 0xFFFFE58A, Paint.Align.CENTER, true);
             final String launch = q.optString("launch");
-            btn(c, x + 1.5f, y + 16.8f, 13.5f, 2.8f, "▶ Jouer", 0xFF1565C0,
+            btn(c, x + 1.5f, y + 14.8f, 13.5f, 5f, "▶ Jouer", 0xFF1565C0,
                     () -> action(launch));
-            btn(c, x + 15.8f, y + 16.8f, 13.2f, 2.8f,
+            btn(c, x + 15.8f, y + 14.8f, 13.2f, 5f,
                     q.optBoolean("claimed") ? "★ Fait" : "🎁 Réclamer",
                     q.optBoolean("ready") ? 0xFFB91C1C : 0xFF37474F,
                     () -> command("legend_quest_claim", extra("id", q.optString("id"))));
@@ -374,7 +374,7 @@ public final class Legend33 {
                     x + 8.75f, 41.6f, 2.6f, Color.WHITE, Paint.Align.CENTER, true);
             if (current && st != null) {
                 final String branch = st.optString("branch");
-                btn(c, x + 1.5f, 43, 14.5f, 4, "▶ Jouer ce mode", 0xFFAD1457,
+                btn(c, x + 1.5f, 42.8f, 14.5f, 5f, "▶ Jouer ce mode", 0xFFAD1457,
                         () -> action(branch));
             }
             if (i < 4) text(c, "➜", x + 18.4f, 35, 4f, 0xFFFFD54F,
@@ -470,10 +470,8 @@ public final class Legend33 {
     }
 
     public boolean touch(float px, float py, float widthPx, float heightPx, long now) {
-        u = Math.min(widthPx / 100f, heightPx / 64f);
-        ox = (widthPx - 100f * u) / 2f;
-        oy = Math.max(0f, (heightPx - 64f * u) / 2f);
-        float x = (px - ox) / u, y = (py - oy) / u;
+        u = heightPx / 64f; ux = widthPx / 100f; vw = widthPx; vh = heightPx; ox = 0f; oy = 0f;
+        float x = px / ux, y = py / u;
         for (int i = btns.size() - 1; i >= 0; i--) {
             Btn b = btns.get(i);
             if (b.r.contains(x, y)) { b.act.run(); return true; }

@@ -105,7 +105,7 @@ public final class Raid25 {
         public float mana = 5f, elapsed = 0f, duration = 180f, speedMul = 1f;
         public int selected = 0, deployed = 0, initialBuildings = 1;
         public boolean started = false, finished = false, paused = false, resultSent = false;
-        public String message = "Choisis une carte puis touche la zone cyan pour déployer.";
+        public String message = "Choisis une carte puis touche le périmètre cyan autour de la base pour déployer.";
         private float defenderTimer = 8f;
         private final Random rng;
         private final Listener listener;
@@ -198,9 +198,31 @@ public final class Raid25 {
         }
 
         public int destruction() {
-            int dead = 0;
-            for (Building b : buildings) if (!b.alive) dead++;
-            return Math.round(dead * 100f / Math.max(1, initialBuildings));
+            // 36: murs pondérés faible (0,1) : le % reflète les vrais bâtiments,
+            // pas les 22 segments de mur. 100% exige toujours tout détruire.
+            float dead = 0f, total = 0f;
+            for (Building b : buildings) {
+                float wgt = b.kind == 7 ? 0.1f : 1f;
+                total += wgt; if (!b.alive) dead += wgt;
+            }
+            return Math.round(dead * 100f / Math.max(1f, total));
+        }
+        /** 36 butin lié aux bâtiments de butin réellement détruits (0..1). */
+        public float lootFraction() {
+            float got = 0f, total = 0f;
+            for (Building b : buildings) {
+                float wgt = b.kind == 2 || b.kind == 8 ? 3f : b.townHall ? 2f : 0f;
+                if (wgt <= 0f) continue;
+                total += wgt; if (!b.alive) got += wgt;
+            }
+            return total <= 0f ? 0f : got / total;
+        }
+        public boolean deployZoneOk(float x, float z) {
+            // 36 déploiement sur tout le périmètre de la base (pas seulement sud) :
+            // extérieur de l'ellipse des murs, dans les bornes du terrain.
+            if (x < -21f || x > 21f || z < -17f || z > 16f) return false;
+            float ex = x / 17f, ez = (z + 5f) / 11.5f;
+            return ex * ex + ez * ez >= 1f;
         }
         public boolean townHallDown() {
             for (Building b : buildings) if (b.townHall) return !b.alive;
@@ -217,8 +239,8 @@ public final class Raid25 {
             CardDef card = hand.get(selected);
             if (mana < card.cost) { message = "Mana insuffisant pour " + card.name + " (" + card.cost + ")."; return false; }
             x = Math.max(-21f, Math.min(21f, x)); z = Math.max(-17f, Math.min(16f, z));
-            if (!card.spell && z < 8.2f) {
-                message = "Déploie les unités dans la zone cyan au sud de la base ennemie.";
+            if (!card.spell && !deployZoneOk(x, z)) {
+                message = "Déploie sur le périmètre cyan autour de la base (nord, sud, est ou ouest).";
                 return false;
             }
             mana -= card.cost; started = true; deployed++;
@@ -239,7 +261,7 @@ public final class Raid25 {
                 }
                 effects.add(new Effect(x, z, 3.2f, 0.9f, 15, 0xFF22D3EE));
                 message = card.name + " déployé dans le royaume ennemi !";
-                replay.add(Math.round(elapsed) + "s — " + card.name + " déployé au sud de la base.");
+                replay.add(Math.round(elapsed) + "s — " + card.name + " déployé sur le périmètre de la base.");
                 if (listener != null) listener.onRaidSound("deploy");
             }
             // Rotation du deck : la carte jouée part derrière la file.
@@ -394,7 +416,7 @@ public final class Raid25 {
             Building best = null; float bd = 999;
             for (Building b : buildings) if (b.alive) {
                 float score = dist(u.x, u.z, b.x, b.z);
-                if (u.siege && b.kind == 7) score += 8f; // siège vise bâtiments, pas murs
+                if (b.kind == 7) score += u.siege ? 8f : 1.5f; // 36 murs = obstacle, pas cible prioritaire
                 if (b.kind == 1) score -= 1.2f;
                 if (score < bd) { bd = score; best = b; }
             }

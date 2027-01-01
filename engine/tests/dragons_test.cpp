@@ -1948,3 +1948,247 @@ TEST_CASE("35.0 Titans mecanismes completes sauvegarde v35") {
   exported["v35"] = {{"counts","pas-un-objet"},{"spark","beaucoup"}};
   REQUIRE(import_save(exported.dump()));
 }
+
+TEST_CASE("36.0 bonus35 branches et anti-farm refus avant paiement") {
+  reset_game();
+  int64_t t = 1767225600;
+  cmd("new_game", t);
+  cmd("tick", t + 8 * 3600);
+  cmd("collect", t + 8 * 3600);
+  auto s = cmd("state", t + 8 * 3600)[ "state" ];
+  int kingdom0 = s["kingdom"]["power"].get<int>();
+  int defense0 = s["modes36"]["defense_power"].get<int>();
+  int dragon0 = s["dragons"][0]["power"].get<int>();
+  // Runes branchées sur la puissance du pet.
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 1, {{"id","rune_set"},{"choice",3}})["ok"] == true);
+  s = cmd("state", t + 8 * 3600 + 2)["state"];
+  REQUIRE(s["dragons"][0]["power"].get<int>() > dragon0);
+  REQUIRE(s["modes35"]["bonus"]["rune_pct"] == 28);
+  // Même set : refus avant paiement.
+  int64_t gold1 = s["gold"].get<int64_t>();
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 3, {{"id","rune_set"},{"choice",3}})["ok"] == false);
+  REQUIRE(cmd("state", t + 8 * 3600 + 4)["state"]["gold"].get<int64_t>() == gold1);
+  // Recherche + garnison + meuble + production branchés royaume/défense.
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 5, {{"id","research"},{"choice",0}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 6, {{"id","garrison"},{"choice",0}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 7, {{"id","furniture_place"},{"choice",2},{"cell",5}})["ok"] == true);
+  for (int step = 0; step < 4; ++step)
+    REQUIRE(cmd("feature35", t + 8 * 3600 + 8 + step,
+        {{"id","production"},{"choice",step}})["ok"] == true);
+  s = cmd("state", t + 8 * 3600 + 20)["state"];
+  REQUIRE(s["kingdom"]["power"].get<int>() > kingdom0);
+  REQUIRE(s["modes36"]["defense_power"].get<int>() > defense0);
+  REQUIRE(s["modes35"]["bonus"]["kingdom"].get<int>() > 0);
+  // Meuble sur case pleine : déplacement sans repayer, confort inchangé.
+  int64_t gold2 = s["gold"].get<int64_t>();
+  int comfort2 = s["modes35"]["comfort"].get<int>();
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 21,
+      {{"id","furniture_place"},{"choice",4},{"cell",5}})["ok"] == true);
+  s = cmd("state", t + 8 * 3600 + 22)["state"];
+  REQUIRE(s["gold"].get<int64_t>() == gold2);
+  REQUIRE(s["modes35"]["comfort"].get<int>() == comfort2);
+  // Saison : 1 fois/jour, second refus sans récompense.
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 23, {{"id","season_claim"},{"quality",80}})["ok"] == true);
+  int64_t gold3 = cmd("state", t + 8 * 3600 + 24)["state"]["gold"].get<int64_t>();
+  int64_t gems3 = cmd("state", t + 8 * 3600 + 24)["state"]["gems"].get<int64_t>();
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 25, {{"id","season_claim"},{"quality",100}})["ok"] == false);
+  s = cmd("state", t + 8 * 3600 + 26)["state"];
+  REQUIRE(s["gold"].get<int64_t>() == gold3);
+  REQUIRE(s["gems"].get<int64_t>() == gems3);
+  // Production mine : quota 3/jour (1 déjà fait), 4e refus avant paiement nourriture.
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 27, {{"id","production"},{"choice",0}})["ok"] == true);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 28, {{"id","production"},{"choice",0}})["ok"] == true);
+  int64_t food4 = cmd("state", t + 8 * 3600 + 29)["state"]["food"].get<int64_t>();
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 30, {{"id","production"},{"choice",0}})["ok"] == false);
+  REQUIRE(cmd("state", t + 8 * 3600 + 31)["state"]["food"].get<int64_t>() == food4);
+}
+
+TEST_CASE("36.0 banniere pet reel, genome IV stocke, evolution reelle, presets valides") {
+  reset_game();
+  int64_t t = 1767225600;
+  cmd("new_game", t);
+  cmd("tick", t + 8 * 3600);
+  cmd("collect", t + 8 * 3600);
+  auto s = cmd("state", t + 8 * 3600)["state"];
+  int a = s["dragons"][0]["id"], b = s["dragons"][1]["id"];
+  // Génome : vrai pet avec IV/nature stockés + parents réels.
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 1,
+      {{"id","genome_parents"},{"dragon_a",a},{"dragon_b",b}})["ok"] == true);
+  size_t n0 = cmd("state", t + 8 * 3600 + 2)["state"]["dragons"].size();
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 3, {{"id","genome_hatch"}})["ok"] == true);
+  s = cmd("state", t + 8 * 3600 + 4)["state"];
+  REQUIRE(s["dragons"].size() == n0 + 1);
+  auto baby = s["dragons"].back();
+  REQUIRE(baby["iv36"].size() == 6);
+  for (auto& v : baby["iv36"]) REQUIRE(v.get<int>() >= 0);
+  REQUIRE(baby["nature36"].get<std::string>().size() > 0);
+  REQUIRE(baby["parent_a"] == a);
+  int baby_id = baby["id"];
+  int iv_total = baby["iv_total"].get<int>();
+  // Roundtrip sauvegarde : IV conservés.
+  auto exported = json::parse(export_save());
+  REQUIRE(import_save(exported.dump()));
+  s = cmd("state", t + 8 * 3600 + 5)["state"];
+  bool found = false;
+  for (auto& d : s["dragons"]) if (d["id"] == baby_id) {
+    found = true; REQUIRE(d["iv_total"] == iv_total); }
+  REQUIRE(found);
+  // Ancienne save sans iv36/nature36/v36 : tolérée.
+  for (auto& d : exported["dragons"]) { d.erase("iv36"); d.erase("nature36"); }
+  exported.erase("v36");
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", t + 8 * 3600 + 6)["state"]["dragons"].size() >= 3);
+  // Évolution refusée honnêtement si non éligible, sans paiement.
+  s = cmd("state", t + 8 * 3600 + 7)["state"];
+  int starter = s["dragons"][0]["id"];
+  int stage0 = s["dragons"][0]["stage"].get<int>();
+  int64_t food0 = s["food"].get<int64_t>();
+  auto evo = cmd("feature35", t + 8 * 3600 + 8,
+      {{"id","evo_condition"},{"choice",0},{"quality",100},{"dragon_id",starter}});
+  REQUIRE(evo["ok"] == false);
+  s = cmd("state", t + 8 * 3600 + 9)["state"];
+  REQUIRE(s["food"].get<int64_t>() == food0);
+  REQUIRE(s["dragons"][0]["stage"].get<int>() == stage0);
+  // Éligible après nourrissage : timing faible refusé avant paiement, puis évolution réelle.
+  for (int i = 0; i < 14; ++i) cmd("feed", t + 8 * 3600 + 10 + i, {{"dragon_id", starter}});
+  int64_t food1 = cmd("state", t + 8 * 3600 + 30)["state"]["food"].get<int64_t>();
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 31,
+      {{"id","evo_condition"},{"choice",1},{"quality",10},{"dragon_id",starter}})["ok"] == false);
+  REQUIRE(cmd("state", t + 8 * 3600 + 32)["state"]["food"].get<int64_t>() == food1);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 33,
+      {{"id","evo_condition"},{"choice",1},{"quality",80},{"dragon_id",starter}})["ok"] == true);
+  s = cmd("state", t + 8 * 3600 + 34)["state"];
+  REQUIRE(s["dragons"][0]["stage"].get<int>() == stage0 + 1);
+  // Presets : IDs invalides/doublons refusés, preset corrompu refusé sans toucher la formation.
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 35,
+      {{"id","preset_save"},{"choice",0},{"ids",json::array({9999})}})["ok"] == false);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 36,
+      {{"id","preset_save"},{"choice",0},{"ids",json::array({starter, starter})}})["ok"] == false);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 37,
+      {{"id","preset_save"},{"choice",0},{"ids",json::array({starter})}})["ok"] == true);
+  exported = json::parse(export_save());
+  exported["v35"]["presets"] = json::array({"9999,-1,-1,-1,-1,-1"});
+  REQUIRE(import_save(exported.dump()));
+  int form0 = cmd("state", t + 8 * 3600 + 38)["state"]["strategy12"]["formation"][0]["dragon_id"].get<int>();
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 39,
+      {{"id","preset_load"},{"choice",0}})["ok"] == false);
+  REQUIRE(cmd("state", t + 8 * 3600 + 40)["state"]["strategy12"]["formation"][0]["dragon_id"].get<int>() == form0);
+  // Bannière : pitié moteur = pet vedette réel même quality 0 ; spark idem.
+  exported = json::parse(export_save());
+  exported["gems"] = 100;
+  exported["v35"]["pity"] = 9;
+  exported["v35"]["spark"] = 29;
+  REQUIRE(import_save(exported.dump()));
+  size_t n1 = cmd("state", t + 8 * 3600 + 41)["state"]["dragons"].size();
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 42,
+      {{"id","banner_pull"},{"quality",0}})["ok"] == true);
+  s = cmd("state", t + 8 * 3600 + 43)["state"];
+  REQUIRE(s["dragons"].size() == n1 + 1);
+  REQUIRE(s["dragons"].back()["species"] == s["modes35"]["banner_species"]);
+  REQUIRE(s["modes35"]["spark"] == 30);
+  REQUIRE(cmd("feature35", t + 8 * 3600 + 44, {{"id","banner_spark"}})["ok"] == true);
+  REQUIRE(cmd("state", t + 8 * 3600 + 45)["state"]["dragons"].size() == n1 + 2);
+}
+
+TEST_CASE("36.0 combat tous agissent cible switch cooldown") {
+  reset_game();
+  int64_t t = 1767225600;
+  cmd("new_game", t);
+  cmd("tick", t + 8 * 3600);
+  auto s = cmd("state", t + 8 * 3600)["state"];
+  for (auto& d : s["dragons"])
+    for (int i = 0; i < 20; ++i) cmd("feed", t + 8 * 3600 + i, {{"dragon_id", d["id"]}});
+  auto start = cmd("battle_start", t + 8 * 3600 + 100, {{"mode","boss"},{"level",0}});
+  REQUIRE(start["ok"] == true);
+  std::vector<std::string> names;
+  for (auto& f : start["state"]["battle"]["player"]) names.push_back(f["name"]);
+  REQUIRE(names.size() == 3);
+  // Switch op dédiée, 1 fois/tour.
+  REQUIRE(cmd("battle_switch", t + 8 * 3600 + 101, {{"switch_index",1}})["ok"] == true);
+  REQUIRE(cmd("state", t + 8 * 3600 + 101)["state"]["battle"]["front_index"] == 1);
+  REQUIRE(cmd("battle_switch", t + 8 * 3600 + 101, {{"switch_index",2}})["ok"] == false);
+  // Ultime du front, cible choisie : les 3 pets joueurs agissent dans le log.
+  auto r = cmd("battle_action", t + 8 * 3600 + 102,
+      {{"skill",3},{"target_index",0},{"switch_index",1}});
+  REQUIRE(r["ok"] == true);
+  std::string log;
+  for (auto& line : r["state"]["battle"]["log"]) log += line.get<std::string>() + "\n";
+  for (auto& n : names) REQUIRE(log.find(n) != std::string::npos);
+  int turn1 = r["state"]["battle"]["turn"].get<int>();
+  REQUIRE(r["state"]["battle"]["player"][1]["cooldowns"][3].get<int>() > 0);
+  // Cooldown : réutiliser l'ultime est refusé sans consommer le tour.
+  auto refused = cmd("battle_action", t + 8 * 3600 + 103, {{"skill",3},{"target_index",0}});
+  REQUIRE(refused["ok"] == false);
+  REQUIRE(refused["state"]["battle"]["turn"].get<int>() == turn1);
+  // Attaque de base toujours possible.
+  if (r["state"]["battle"]["finished"] != true)
+    REQUIRE(cmd("battle_action", t + 8 * 3600 + 104, {{"skill",0}})["ok"] == true);
+}
+
+TEST_CASE("36.0 quarante-huit systemes six categories effets reels sauvegarde") {
+  reset_game();
+  int64_t t = 1767225600;
+  cmd("new_game", t);
+  cmd("tick", t + 8 * 3600);
+  cmd("collect", t + 8 * 3600);
+  auto s = cmd("state", t + 8 * 3600)["state"];
+  REQUIRE(s["modes36"]["total"] == 48);
+  REQUIRE(s["modes36"]["entries"].size() == 48);
+  std::map<std::string,int> cats;
+  for (auto& e : s["modes36"]["entries"]) {
+    cats[e["cat"].get<std::string>()]++;
+    REQUIRE(e.contains("id")); REQUIRE(e.contains("name"));
+    REQUIRE(e.contains("desc")); REQUIRE(e.contains("clue"));
+    REQUIRE(e["options"].size() == 3); REQUIRE(e.contains("correct"));
+    REQUIRE(e.contains("food_cost")); REQUIRE(e.contains("gold_cost"));
+    REQUIRE(e.contains("sprite_kind")); REQUIRE(e.contains("sprite"));
+    REQUIRE(e.contains("status")); REQUIRE(e.contains("count"));
+    REQUIRE(e.contains("level")); REQUIRE(e["today_max"] == 3);
+  }
+  REQUIRE(cats.size() == 6);
+  for (auto& kv : cats) REQUIRE(kv.second == 8);
+  // Guerre : puissance de guerre réelle branchée royaume/défense.
+  int war0 = s["modes36"]["war_power"].get<int>();
+  int kingdom0 = s["kingdom"]["power"].get<int>();
+  int defense0 = s["modes36"]["defense_power"].get<int>();
+  REQUIRE(cmd("feature36", t + 8 * 3600 + 1,
+      {{"id","siege36"},{"choice",0},{"quality",100}})["ok"] == true);
+  s = cmd("state", t + 8 * 3600 + 2)["state"];
+  REQUIRE(s["modes36"]["war_power"].get<int>() > war0);
+  REQUIRE(s["kingdom"]["power"].get<int>() > kingdom0);
+  REQUIRE(s["modes36"]["defense_power"].get<int>() > defense0);
+  REQUIRE(s["modes36"]["plays"] == 1);
+  REQUIRE(s["modes36"]["journal"].size() >= 1);
+  // Quota 3/jour puis refus sans paiement.
+  REQUIRE(cmd("feature36", t + 8 * 3600 + 3,
+      {{"id","siege36"},{"choice",0},{"quality",90}})["ok"] == true);
+  REQUIRE(cmd("feature36", t + 8 * 3600 + 4,
+      {{"id","siege36"},{"choice",0},{"quality",90}})["ok"] == true);
+  s = cmd("state", t + 8 * 3600 + 5)["state"];
+  int64_t gold1 = s["gold"].get<int64_t>(), food1 = s["food"].get<int64_t>();
+  REQUIRE(cmd("feature36", t + 8 * 3600 + 6,
+      {{"id","siege36"},{"choice",0},{"quality",90}})["ok"] == false);
+  s = cmd("state", t + 8 * 3600 + 7)["state"];
+  REQUIRE(s["gold"].get<int64_t>() == gold1);
+  REQUIRE(s["food"].get<int64_t>() == food1);
+  // Choix invalide et coût refusés avant paiement.
+  REQUIRE(cmd("feature36", t + 8 * 3600 + 8,
+      {{"id","murs36"},{"choice",9},{"quality",100}})["ok"] == false);
+  auto exported = json::parse(export_save());
+  REQUIRE(exported["schema"] == 17);
+  REQUIRE(exported.contains("v36"));
+  exported["gold"] = 0; exported["food"] = 0;
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("feature36", t + 8 * 3600 + 9,
+      {{"id","murs36"},{"choice",0},{"quality",100}})["ok"] == false);
+  s = cmd("state", t + 8 * 3600 + 10)["state"];
+  REQUIRE(s["gold"].get<int64_t>() == 0);
+  REQUIRE(s["modes36"]["plays"] == 3); // roundtrip v36 conservé
+  // Sans v36 puis v36 corrompu : partie gardée, 48 entrées.
+  exported.erase("v36");
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", t + 8 * 3600 + 11)["state"]["modes36"]["entries"].size() == 48);
+  exported["v36"] = {{"counts","pas-un-objet"},{"war","beaucoup"}};
+  REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", t + 8 * 3600 + 12)["state"]["dragons"].size() >= 3);
+}

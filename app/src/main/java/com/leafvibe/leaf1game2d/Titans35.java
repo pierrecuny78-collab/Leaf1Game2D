@@ -13,6 +13,7 @@ import org.json.JSONObject;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -29,10 +30,12 @@ public final class Titans35 {
     public interface Callback { void onCommand(String op, JSONObject extra); }
     private Callback cb; private JSONObject st; private Context ctx;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private float u = 10f, ox = 0f, oy = 0f;
+    private float u = 10f, ux = 10f, ox = 0f, oy = 0f, vw = 0f, vh = 0f; // 36 pleine largeur/hauteur
     private int tab = 0, titan = 20, parentA = 0, parentB = 20, furnItem = 0;
     private long cineStart = 0; private String cineSkill = "";
-    private final Map<String, Bitmap> cache = new HashMap<>();
+    private final Map<String, Bitmap> cache = new LinkedHashMap<String, Bitmap>(48, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String,Bitmap> e){return size()>80;}
+    }; // 36 cache borné (64 titans + fonds)
     private static final String[] TABS = {"🐲 Titans", "⚔️ Action", "🧬 Génome", "🔮 Runes/Bannière", "🏰 Royaume+"};
     private static final String[] SKILLS = {"Orbes élémentaires", "Chaînes cosmiques", "Engrenages du destin",
             "Planètes en orbite", "Griffes de cristal", "Harmonie yin-yang"};
@@ -58,21 +61,26 @@ public final class Titans35 {
             if(g!=null){parentA=g.optInt("parent_a",parentA);parentB=g.optInt("parent_b",parentB);}}}
     public void open(){tab=0;fighting=false;}
 
-    public Bitmap pet(int i){
-        String path="anime35/pets/pet"+String.format("%02d",Math.floorMod(i,64))+".webp";
+    private Bitmap loadSampled(String path,int maxDim){ // 36 inSampleSize
         Bitmap b=cache.get(path); if(b!=null||ctx==null)return b;
-        try(InputStream in=ctx.getAssets().open(path)){b=BitmapFactory.decodeStream(in);}
-        catch(Throwable ignored){b=null;}
+        try{
+            BitmapFactory.Options bounds=new BitmapFactory.Options();
+            bounds.inJustDecodeBounds=true;
+            try(InputStream in=ctx.getAssets().open(path)){BitmapFactory.decodeStream(in,null,bounds);}
+            int sample=1;
+            while(Math.max(bounds.outWidth,bounds.outHeight)/(sample*2)>=maxDim)sample*=2;
+            BitmapFactory.Options opts=new BitmapFactory.Options(); opts.inSampleSize=sample;
+            try(InputStream in=ctx.getAssets().open(path)){b=BitmapFactory.decodeStream(in,null,opts);}
+        }catch(Throwable ignored){b=null;}
         if(b!=null)cache.put(path,b); return b;
+    }
+    public Bitmap pet(int i){
+        return loadSampled("anime35/pets/pet"+String.format("%02d",Math.floorMod(i,64))+".webp",512);
     }
     public Bitmap bg(String n){
-        String path="anime35/bg/"+n+".webp"; Bitmap b=cache.get(path);
-        if(b!=null||ctx==null)return b;
-        try(InputStream in=ctx.getAssets().open(path)){b=BitmapFactory.decodeStream(in);}
-        catch(Throwable ignored){b=null;}
-        if(b!=null)cache.put(path,b); return b;
+        return loadSampled("anime35/bg/"+n+".webp",1280);
     }
-    private float X(float x){return ox+x*u;} private float Y(float y){return oy+y*u;}
+    private float X(float x){return ox+x*ux;} private float Y(float y){return oy+y*u;}
     private void panel(Canvas c,float x,float y,float w,float h,int col){
         p.setStyle(Paint.Style.FILL);p.setColor(col);
         c.drawRoundRect(new RectF(X(x),Y(y),X(x+w),Y(y+h)),1.1f*u,1.1f*u,p);
@@ -85,8 +93,8 @@ public final class Titans35 {
         p.setShadowLayer(size*u*0.14f,0,size*u*0.07f,0xCC000000);
         c.drawText(s==null?"":s,X(x),Y(y),p);p.clearShadowLayer();}
     private String fit(String s,float maxW,float size){p.setTextSize(size*u);
-        if(s==null)return ""; if(p.measureText(s)<=maxW*u)return s;
-        String o=s; while(o.length()>2&&p.measureText(o+"…")>maxW*u)o=o.substring(0,o.length()-1);
+        if(s==null)return ""; if(p.measureText(s)<=maxW*ux)return s;
+        String o=s; while(o.length()>2&&p.measureText(o+"…")>maxW*ux)o=o.substring(0,o.length()-1);
         return o+"…";}
     private void btn(Canvas c,float x,float y,float w,float h,String label,int col,Runnable act){
         btns.add(new Btn(x,y,w,h,act));panel(c,x,y,w,h,col);
@@ -96,12 +104,12 @@ public final class Titans35 {
     private void sprite(Canvas c,Bitmap b,float cx,float cy,float size){
         if(b==null)return;float sc=Math.min(size/Math.max(1,b.getWidth()),size/Math.max(1,b.getHeight()));
         float dw=b.getWidth()*sc,dh=b.getHeight()*sc;
-        c.drawBitmap(b,null,new RectF(X(cx-dw/2),Y(cy-dh/2),X(cx+dw/2),Y(cy+dh/2)),p);}
+        c.drawBitmap(b,null,new RectF(X(cx)-dw/2*u,Y(cy)-dh/2*u,X(cx)+dw/2*u,Y(cy)+dh/2*u),p);}
     private void drawBg(Canvas c,String name,float dim){
         Bitmap b=bg(name);
-        if(b!=null){float sc=Math.max(100f/b.getWidth(),64f/b.getHeight());
+        if(b!=null){float sc=Math.max(vw/b.getWidth(),vh/b.getHeight()); // 36 cover pleine zone
             float dw=b.getWidth()*sc,dh=b.getHeight()*sc;
-            c.drawBitmap(b,null,new RectF(X(50-dw/2),Y(32-dh/2),X(50+dw/2),Y(32+dh/2)),p);}
+            c.drawBitmap(b,null,new RectF((vw-dw)/2f,(vh-dh)/2f,(vw+dw)/2f,(vh+dh)/2f),p);}
         p.setColor((int)(dim*255)<<24|0x05030D);c.drawRect(X(0),Y(0),X(100),Y(64),p);}
     private void cmd(String id,int choice,int quality){
         if(cb==null)return;JSONObject e=new JSONObject();
@@ -110,8 +118,7 @@ public final class Titans35 {
     private void cmdExtra(JSONObject e){if(cb!=null)cb.onCommand("feature35",e);}
 
     public void draw(Canvas c,float wPx,float hPx,long now){
-        btns.clear();u=Math.min(wPx/100f,hPx/64f);
-        ox=(wPx-100f*u)/2f;oy=Math.max(0f,(hPx-64f*u)/2f);
+        btns.clear();u=hPx/64f;ux=wPx/100f;vw=wPx;vh=hPx;ox=0f;oy=0f; // 36 pleine zone au-dessus nav
         drawBg(c,tab==4?"kingdom":"battle",tab==0?0.18f:0.45f);
         text(c,"🐲 TITANS 35 — IA anime massifs",2,5.6f,4.1f,Color.WHITE,Paint.Align.LEFT,true);
         int total=st==null?0:st.optInt("total");
@@ -217,7 +224,7 @@ public final class Titans35 {
         btn(c,17,54,12,6,"A ▶",0xCC3949AB,()->{parentA=(parentA+1)%64;sendParents();});
         btn(c,71,54,12,6,"B ◀",0xCC6D28D9,()->{parentB=Math.floorMod(parentB-1,64);sendParents();});
         btn(c,84,54,12,6,"B ▶",0xCC6D28D9,()->{parentB=(parentB+1)%64;sendParents();});
-        panel(c,31,17,38,34,0xE6120A2E);
+        panel(c,31,17,38,36,0xE6120A2E);
         text(c,"🧬 IV hérités (avant élevage)",50,21.5f,3.2f,0xFFFFE58A,Paint.Align.CENTER,true);
         JSONArray ivs=g==null?null:g.optJSONArray("ivs");
         for(int i=0;i<6;i++){JSONObject e=ivs==null?null:ivs.optJSONObject(i);
@@ -225,14 +232,12 @@ public final class Titans35 {
                 " • B "+e.optInt("parent_b")+" → enfant "+e.optInt("child_min")+"–31 (55%)";
             text(c,line,50,26+i*3.6f,2.6f,Color.WHITE,Paint.Align.CENTER,false);}
         boolean lock=g!=null&&g.optInt("nature_lock")>0;
-        btn(c,33,48.5f,34,5.5f,lock?"🔒 Nature A verrouillée":"🔓 Verrouiller nature A",
+        btn(c,33,47.6f,34,5.2f,lock?"🔒 Nature A verrouillée":"🔓 Verrouiller nature A",
             lock?0xE6AD1457:0xCC3949AB,()->cmd("nature_lock",0,80));
-        btn(c,31,54,38,7,"🥚 Œuf génétique • 120 🍖",0xE6AD1457,()->cmd("genome_hatch",0,85));
+        btn(c,31,53.2f,38,5.4f,"🥚 Œuf génétique • 120 🍖",0xE6AD1457,()->cmd("genome_hatch",0,85));
         // Conditions d'évolution
-        panel(c,31,61,38,2.8f,0xCC0A0618);
-        text(c,"Évolution : "+(st==null?"":st.optString("evo_cond_name"))+" — touche pour éprouver",
-            50,63.1f,2.3f,0xFFA7F3D0,Paint.Align.CENTER,true);
-        hot(31,61,38,2.8f,()->cmd("evo_condition",(st==null?0:st.optInt("evo_cond")+1)%6,80));
+        btn(c,31,59f,38,5f,"Évolution : "+(st==null?"":st.optString("evo_cond_name"))+" — touche pour éprouver",
+            0xCC0A0618,()->cmd("evo_condition",(st==null?0:st.optInt("evo_cond")+1)%6,80)); // 36 zone >=~5u, au-dessus nav
     }
     private void sendParents(){JSONObject e=new JSONObject();
         try{e.put("id","genome_parents");e.put("a",parentA);e.put("b",parentB);}catch(Exception ignored){}
@@ -259,11 +264,11 @@ public final class Titans35 {
             ()->cmd("banner_pull",0,40+(int)(Math.random()*60)));
         btn(c,68,52,28,6.5f,spark>=30?"👑 Échanger spark":"Spark "+spark+"/30",
             spark>=30?0xE6EF6C00:0xCC475569,()->cmd("banner_spark",0,90));
-        text(c,"Presets d'équipe :",18,55,2.8f,Color.WHITE,Paint.Align.CENTER,true);
+        text(c,"Presets d'équipe (sauver / charger) :",18,51.8f,2.8f,Color.WHITE,Paint.Align.CENTER,true);
         for(int i=0;i<3;i++){final int s=i;
-            btn(c,3+i*11,57,10.4f,5.5f,"💾 "+(i+1),0xCC00695C,()->cmd("preset_save",s,80));}
+            btn(c,3+i*11,53,10.4f,5f,"💾 "+(i+1),0xCC00695C,()->cmd("preset_save",s,80));}
         for(int i=0;i<3;i++){final int s=i;
-            btn(c,67+i*11,61.5f,10.4f,2.6f,"Charger "+(i+1),0xCC3949AB,()->cmd("preset_load",s,80));}
+            btn(c,3+i*11,58.4f,10.4f,5f,"Charger "+(i+1),0xCC3949AB,()->cmd("preset_load",s,80));} // 36 >=5u
     }
 
     private void drawKingdom(Canvas c,long now){
@@ -308,20 +313,20 @@ public final class Titans35 {
         text(c,"⛏️ Minerai "+(prod==null?0:prod.optInt("minerai"))+" → lingots "+
             (prod==null?0:prod.optInt("lingots"))+" → armes "+(prod==null?0:prod.optInt("armes"))+
             " → équipées "+(prod==null?0:prod.optInt("equipes")),
-            72.5f,53,2.7f,0xFFFFE58A,Paint.Align.CENTER,true);
+            72.5f,52.4f,2.7f,0xFFFFE58A,Paint.Align.CENTER,true);
         String[] steps={"Miner","Fondre","Forger","Équiper"};
         for(int i=0;i<4;i++){final int s=i;
-            btn(c,48.5f+i*12.4f,54.5f,11.8f,5.5f,steps[i],0xCC6D28D9,()->cmd("production",s,80));}
-        btn(c,1.5f,59.5f,44,4.5f,"🏆 Saison de ligue "+((st==null?0:st.optInt("season"))+1)+
+            btn(c,48.5f+i*12.4f,53.4f,11.8f,5f,steps[i],0xCC6D28D9,()->cmd("production",s,80));}
+        btn(c,1.5f,58.8f,44,5.2f,"🏆 Saison de ligue "+((st==null?0:st.optInt("season"))+1)+
             " • "+(st==null?0:st.optInt("season_points"))+" pts — réclamer",
             0xE6AD1457,()->cmd("season_claim",0,70+(int)(Math.random()*30)));
-        btn(c,47,61.5f,51.5f,2.6f,"🌅 Fin de saison (28 jours) — récompense + reset",
+        btn(c,47,58.8f,51.5f,5.2f,"🌅 Fin de saison (28 jours) — récompense + reset",
             0xCC475569,()->cmd("season_reset",0,80));
     }
 
     public boolean touch(float xPx,float yPx,float wPx,float hPx,long now){
-        u=Math.min(wPx/100f,hPx/64f);ox=(wPx-100f*u)/2f;oy=Math.max(0f,(hPx-64f*u)/2f);
-        float x=(xPx-ox)/u,y=(yPx-oy)/u;
+        u=hPx/64f;ux=wPx/100f;vw=wPx;vh=hPx;ox=0f;oy=0f;
+        float x=xPx/ux,y=yPx/u;
         for(int i=btns.size()-1;i>=0;i--){Btn b=btns.get(i);
             if(b.r.contains(x,y)){b.act.run();return true;}}
         return false;

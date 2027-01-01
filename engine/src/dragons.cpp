@@ -428,6 +428,9 @@ struct Dragon {
   // LeafDragons 11.0 (schéma 12) : généalogie persistante.
   int parent_a=-1, parent_b=-1, generation=0;
   std::vector<std::string> inherited_traits;
+  // 36.0 additif : IV 0..31 par stat (-1 = inconnu, anciennes saves), nature.
+  std::array<int,6> iv36{{-1,-1,-1,-1,-1,-1}};
+  std::string nature36;
 };
 struct Egg { int id; std::string species; int64_t ready_at = 0, total = 60; bool shiny=false; int form=0; int xp_reward=0; int size_tier=0; bool secret=false;
   int parent_a=-1, parent_b=-1, generation=0; std::vector<std::string> inherited_traits; };
@@ -639,6 +642,13 @@ struct Game {
   int genome_a35=0, genome_b35=20, nature_lock35=0, evo_cond35=0, comfort35=0;
   int season35=0, season_points35=0; int64_t season_start35=-1;
   int action_best35=0, action_wins35=0;
+  int genome_dragon_a35=-1, genome_dragon_b35=-1; // vrais parents si choisis
+  std::map<std::string,int> daily35; // quotas anti-farm 36 (clé id:jour)
+  // Leaf of Legend 36.0 (schéma 17, champs additifs "v36") : 48 systèmes
+  // Guerre/Héros/Base/Guilde/Campagne/Collection, simulés hors ligne.
+  std::map<std::string,int> counts36, best36, daily36, values36;
+  std::vector<std::string> journal36;
+  int total36=0, wins36=0, war36=0; // war36 = puissance de guerre branchée
 };
 
 Game g;
@@ -722,6 +732,21 @@ int64_t kingdom_upgrade_cost(const KingdomBuildingInfo& b,int level){
   return int64_t(std::min(50000000.0,std::max(100.0,cost)));
 }
 int legend_choice33(const std::string& id){ auto it=g.choices33.find(id); return it==g.choices33.end()?-1:it->second; }
+// ---- 36.0 : bonus 35/36 réellement branchés (bornés, sans récursion) ----
+int map_get36(const std::map<std::string,int>& m,const std::string& k){
+  auto it=m.find(k); return it==m.end()?0:it->second; }
+int research_total35(){ int t=0; for(int i=0;i<6;++i)
+  t+=std::clamp(map_get36(g.research35,std::to_string(i)),0,10); return t; }
+int garrison_total35(){ int t=0; for(auto* r:{"avant","ailes","arriere"})
+  t+=std::clamp(map_get36(g.garrison35,r),0,100); return t; }
+int comfort35_real(){ return std::min<int>(int(g.furniture35.size()),36)*4; }
+int equipes35(){ return std::clamp(map_get36(g.prod35,"equipes"),0,20); }
+int rune_pct35(){ return std::clamp(g.rune_power35,0,60); }
+int war_power36(){ return std::clamp(g.war36,0,600); }
+int bonus35_kingdom(){ // recherche+garnison+équipements+confort+guerre36
+  int b=research_total35()*12+garrison_total35()*2+equipes35()*15
+        +comfort35_real()/2+war_power36();
+  return std::min(b,1500); }
 int kingdom_power(){
   int p=0; for(auto& b:kKingdomBuildings) p+=kingdom_level(b.id)*b.power;
   // 31.0 : pièges, murs renforcés, coffre-fort, château de clan et troupes données
@@ -735,6 +760,7 @@ int kingdom_power(){
   p+=g.hero_level*8+g.hero_talent*12+g.hero_equipment*10+g.hero_rune*10+g.museum_level*5;
   if(legend_choice33("couronne")==1) p=p*103/100; // choix permanent Défense
   for(int e=0;e<10;++e) if(g.tower_dragon[e]>=0) p+=15+g.tower_level[e]*3;
+  p+=bonus35_kingdom(); // 36.0 : systèmes 35 + guerre 36 comptent vraiment
   return p;
 }
 
@@ -1482,7 +1508,8 @@ int count31(const std::string& id){ auto it=g.counts31.find(id); return it==g.co
 bool claimed31_has(const std::string& key){
   return std::find(g.claimed31.begin(),g.claimed31.end(),key)!=g.claimed31.end(); }
 int defense_power31(){
-  int p=kingdom_power(); return p; }
+  // 36.0 : garnison/confort/guerre36 renforcent la défense au-delà du royaume.
+  return kingdom_power()+garrison_total35()*3+comfort35_real()/2+war_power36()/2; }
 int loot_bonus31_pct(){ return level31("research_loot31")*4+(legend_choice33("couronne")==2?5:0); }
 int prod_bonus31_pct(){ return level31("research_prod31")*6; }
 json modes31_json(int64_t now){
@@ -1647,176 +1674,517 @@ int count35(const std::string& id){ auto it=g.counts35.find(id); return it==g.co
 int genome_iv35(int parent,int stat,int seed){
   int base=8+((parent*37+stat*17+seed*13)%24);
   return std::clamp(base,0,31); }
+void discover_species(const std::string& id); // défini plus bas
+// 36.0 anti-farm 35 : quotas quotidiens persistés (daily35), refus avant paiement.
+int daily35_count(const std::string& id,int64_t now){
+  return map_get36(g.daily35,fmt::format("{}:{}",id,now/86400)); }
+void daily35_bump(const std::string& id,int64_t now){
+  g.daily35[fmt::format("{}:{}",id,now/86400)]=daily35_count(id,now)+1; }
+// Espèce vedette déterministe existante (rareté >=3), même pour bannière/spark.
+const Species* banner_species35(){
+  std::vector<const Species*> pool;
+  for(auto& sp:catalog()) if(sp.rarity>=3) pool.push_back(&sp);
+  return pool.empty()?&catalog()[0]:pool[35%pool.size()]; }
+Dragon* add_pet35(const Species* sp,int level,int stage){
+  Dragon d; d.id=g.next_id++; d.species=sp->id; d.name=sp->name;
+  d.level=level; d.stage=stage; d.habitat=-1;
+  g.dragons.push_back(d); discover_species(sp->id);
+  return &g.dragons.back(); }
+int parent_iv35(bool is_a,int stat){
+  int did=is_a?g.genome_dragon_a35:g.genome_dragon_b35;
+  Dragon* d=find_dragon(did);
+  if(d&&d->iv36[stat]>=0) return d->iv36[stat];
+  int idx=is_a?g.genome_a35:g.genome_b35;
+  return genome_iv35(idx,stat,is_a?1:2); }
+std::string parent_nature35(bool is_a){
+  int did=is_a?g.genome_dragon_a35:g.genome_dragon_b35;
+  Dragon* d=find_dragon(did);
+  if(d&&!d->nature36.empty()) return d->nature36;
+  int idx=is_a?g.genome_a35:g.genome_b35;
+  return kNatures35[((idx%8)+8)%8]; }
 json modes35_json(int64_t now){
-  (void)now;
   json ivs=json::array();
   static const char* stats[]={"PV","Attaque","Défense","Vitesse","Magie","Chance"};
   for(int i=0;i<6;++i){
-    int a=genome_iv35(g.genome_a35,i,1), b=genome_iv35(g.genome_b35,i,2);
+    int a=parent_iv35(true,i), b=parent_iv35(false,i);
     ivs.push_back({{"stat",stats[i]},{"parent_a",a},{"parent_b",b},
       {"child_min",std::min(a,b)},{"child_max",31},{"inherit_pct",55}});
   }
   json furn=json::array();
   for(auto& kv:g.furniture35) furn.push_back({{"cell",kv.first},{"item",kv.second}});
   json research=json::array();
-  for(int i=0;i<6;++i) research.push_back({{"id",i},{"name",kResearch35[i]},
-    {"level",g.research35.count(std::to_string(i))?g.research35.at(std::to_string(i)):0},
-    {"prereq",i==0?-1:i-1},{"cost_gold",800+i*700}});
+  for(int i=0;i<6;++i){ int lvl=std::clamp(map_get36(g.research35,std::to_string(i)),0,10);
+    research.push_back({{"id",i},{"name",kResearch35[i]},{"level",lvl},{"max_level",10},
+      {"prereq",i==0?-1:i-1},{"cost_gold",(800+i*700)*(lvl+1)}}); }
   json journal=json::array();
   for(size_t i=g.journal35.size()>6?g.journal35.size()-6:0;i<g.journal35.size();++i) journal.push_back(g.journal35[i]);
+  const Species* feat=banner_species35();
   return {{"total",g.total35},{"wins",g.wins35},
     {"genome",{{"parent_a",g.genome_a35},{"parent_b",g.genome_b35},
-      {"nature_a",kNatures35[g.genome_a35%8]},{"nature_b",kNatures35[g.genome_b35%8]},
+      {"dragon_a",g.genome_dragon_a35},{"dragon_b",g.genome_dragon_b35},
+      {"nature_a",parent_nature35(true)},{"nature_b",parent_nature35(false)},
       {"nature_lock",g.nature_lock35},{"ivs",ivs}}},
-    {"furniture",furn},{"comfort",g.comfort35},
-    {"evo_cond",g.evo_cond35},{"evo_cond_name",kEvoCond35[g.evo_cond35%6]},
+    {"furniture",furn},{"comfort",comfort35_real()},
+    {"evo_cond",g.evo_cond35},{"evo_cond_name",kEvoCond35[std::clamp(g.evo_cond35,0,5)]},
     {"rune_set",g.rune_set35},{"rune_set_name",kRuneSets35[std::clamp(g.rune_set35,0,4)]},
-    {"rune_power",g.rune_power35},
+    {"rune_power",rune_pct35()},
     {"spark",g.spark35},{"spark_goal",30},{"pity",g.pity35},
+    {"banner_species",feat->id},{"banner_species_name",feat->name},
+    {"banner_featured_pct",8},{"banner_pity_goal",10},
     {"presets",int(g.presets35.size())},
     {"research",research},
-    {"garrison",{{"avant",g.garrison35.count("avant")?g.garrison35.at("avant"):0},
-      {"ailes",g.garrison35.count("ailes")?g.garrison35.at("ailes"):0},
-      {"arriere",g.garrison35.count("arriere")?g.garrison35.at("arriere"):0}}},
+    {"garrison",{{"avant",map_get36(g.garrison35,"avant")},
+      {"ailes",map_get36(g.garrison35,"ailes")},
+      {"arriere",map_get36(g.garrison35,"arriere")}}},
     {"season",g.season35},{"season_points",g.season_points35},
-    {"production",{{"minerai",g.prod35.count("minerai")?g.prod35.at("minerai"):0},
-      {"lingots",g.prod35.count("lingots")?g.prod35.at("lingots"):0},
-      {"armes",g.prod35.count("armes")?g.prod35.at("armes"):0},
-      {"equipes",g.prod35.count("equipes")?g.prod35.at("equipes"):0}}},
+    {"production",{{"minerai",map_get36(g.prod35,"minerai")},
+      {"lingots",map_get36(g.prod35,"lingots")},
+      {"armes",map_get36(g.prod35,"armes")},
+      {"equipes",map_get36(g.prod35,"equipes")}}},
     {"action_best",g.action_best35},{"action_wins",g.action_wins35},
+    {"bonus",{{"kingdom",bonus35_kingdom()},{"rune_pct",rune_pct35()},
+      {"research_total",research_total35()},{"garrison_total",garrison_total35()},
+      {"equipes",equipes35()},{"comfort",comfort35_real()},{"war36",war_power36()},
+      {"kingdom_power",kingdom_power()},{"defense_power",defense_power31()}}},
+    {"quotas_today",{{"season_claim",daily35_count("season_claim",now)},
+      {"production",daily35_count("production",now)},
+      {"rune_set",daily35_count("rune_set",now)},
+      {"rune_reroll",daily35_count("rune_reroll",now)},
+      {"genome_hatch",daily35_count("genome_hatch",now)}}},
     {"journal",journal},
-    {"note","35.0 Titans anime : pets IA massifs originaux, génétique IV/nature, meubles, conditions d'évolution, sets de runes, spark, presets, recherche, garnison, saison, production et combat d'action esquive. Simulés hors ligne."}};
+    {"note","35/36 : bonus branchés puissance/défense/combat, quotas anti-farm, bannière 8% moteur + pitié 10 + spark 30 = pet vedette réel, génome = vrai pet IV/nature stockés. Simulés hors ligne."}};
 }
 std::string feature35_command(const json& cmd,int64_t now){
   std::string id=cmd.value("id",std::string(""));
   int choice=cmd.value("choice",0);
-  int quality=std::clamp(cmd.value("quality",50),0,100);
+  int quality=std::clamp(cmd.value("quality",50),0,100); // timing seulement
   auto done=[&](bool win,const std::string& msg){
     g.counts35[id]++; g.total35++; if(win)g.wins35++;
     g.journal35.push_back(msg);
     if(g.journal35.size()>80) g.journal35.erase(g.journal35.begin(),g.journal35.end()-80);
-    gain_player_xp(win?28:10); pass30_add(win?10:4,now);
+    // Anti-farm XP/passe : seuls les 3 premiers succès du jour par système comptent.
+    if(daily35_count("xp:"+id,now)<3){ daily35_bump("xp:"+id,now);
+      gain_player_xp(win?28:10); pass30_add(win?10:4,now); }
     return respond(true,msg,now).dump(); };
+  auto quota_refuse=[&](const std::string& qid,int maxq,const std::string& label)->std::string{
+    if(daily35_count(qid,now)>=maxq)
+      return respond(false,fmt::format("{} : quota du jour atteint ({}/{}), reviens demain — rien payé",label,maxq,maxq),now).dump();
+    return ""; };
   if(id=="genome_parents"){
+    int da=cmd.value("dragon_a",cmd.value("a_id",-1));
+    int db=cmd.value("dragon_b",cmd.value("b_id",-1));
+    if(da>=0||db>=0){
+      Dragon* A=find_dragon(da); Dragon* B=find_dragon(db);
+      if(!A||!B) return respond(false,"Parents génome introuvables dans ta collection — rien changé",now).dump();
+      if(da==db) return respond(false,"Choisis deux parents différents — rien changé",now).dump();
+      g.genome_dragon_a35=da; g.genome_dragon_b35=db;
+      g.genome_a35=std::abs(da)%64; g.genome_b35=std::abs(db)%64;
+      return done(true,fmt::format("🧬 Parents réels {} ({}) × {} ({}) : IV/natures affichés avant élevage",
+        A->name,parent_nature35(true),B->name,parent_nature35(false)));
+    }
+    g.genome_dragon_a35=-1; g.genome_dragon_b35=-1;
     g.genome_a35=std::clamp(cmd.value("a",0),0,63);
     g.genome_b35=std::clamp(cmd.value("b",20),0,63);
-    return done(true,fmt::format("🧬 Parents choisis : IV et natures {} × {} affichés avant élevage",
-      kNatures35[g.genome_a35%8],kNatures35[g.genome_b35%8])); }
+    return done(true,fmt::format("🧬 Parents titans choisis : IV et natures {} × {} affichés avant élevage",
+      parent_nature35(true),parent_nature35(false))); }
   if(id=="genome_hatch"){
-    if(g.food<120) return respond(false,"Il faut 120 nourriture pour l'œuf génétique",now).dump();
-    g.food-=120;
-    int perfect=0; for(int i=0;i<6;++i) if(genome_iv35(g.genome_a35,i,1)>=28||genome_iv35(g.genome_b35,i,2)>=28) perfect++;
-    int frags=4+perfect*2; g.universal_fragments+=frags; g.orbs+=2;
-    return done(true,fmt::format("🥚 Œuf génétique prêt : {} IV excellents hérités, nature {}, +{} fragments, +2 orbes",
-      perfect,kNatures35[(g.nature_lock35?g.genome_a35:g.genome_b35)%8],frags)); }
+    std::string q=quota_refuse("genome_hatch",3,"Œuf génétique"); if(!q.empty()) return q;
+    if(g.food<120) return respond(false,"Il faut 120 nourriture pour l'œuf génétique — rien payé",now).dump();
+    Dragon* A=find_dragon(g.genome_dragon_a35);
+    Dragon* B=find_dragon(g.genome_dragon_b35);
+    const Species* sp=nullptr;
+    if(A&&B) sp=find_species(rng_int(100)<50?A->species:B->species);
+    if(!sp) sp=&catalog()[(size_t(g.genome_a35*64+g.genome_b35)*37+11)%catalog().size()];
+    g.food-=120; daily35_bump("genome_hatch",now);
+    std::array<int,6> iv; int perfect=0,total_iv=0;
+    for(int i=0;i<6;++i){ int a=parent_iv35(true,i),b=parent_iv35(false,i);
+      int inherited=rng_int(100)<55?std::max(a,b):std::min(a,b);
+      iv[i]=std::clamp(inherited+rng_int(6)-2,0,31);
+      if(iv[i]>=28)perfect++; total_iv+=iv[i]; }
+    std::string nature=g.nature_lock35?parent_nature35(true):
+      (rng_int(100)<50?parent_nature35(true):parent_nature35(false));
+    Dragon* baby=add_pet35(sp,1,0);
+    baby->iv36=iv; baby->nature36=nature;
+    if(A&&B){ baby->parent_a=A->id; baby->parent_b=B->id;
+      baby->generation=std::max(A->generation,B->generation)+1; }
+    baby->inherited_traits.push_back("Nature "+nature);
+    int baby_id=baby->id; std::string baby_name=baby->name;
+    g.orbs+=2; g.hatched++;
+    return done(true,fmt::format("🥚 {} ({}) rejoint ta collection ! IV total {}/186, {} IV excellents, nature {} stockée sur le pet, +2 orbes",
+      baby_name,sp->name,total_iv,perfect,nature)); (void)baby_id; }
   if(id=="nature_lock"){ g.nature_lock35=g.nature_lock35?0:1;
     return done(true,g.nature_lock35?"🔒 Nature du parent A verrouillée pour l'héritage":"🔓 Verrou de nature retiré"); }
   if(id=="furniture_place"){
     int cell=std::clamp(cmd.value("cell",0),0,35);
     int item=std::clamp(choice,0,7);
-    if(g.gold<150) return respond(false,"Il faut 150 or pour poser un meuble",now).dump();
-    g.gold-=150; g.furniture35[std::to_string(cell)]=item;
-    g.comfort35=int(g.furniture35.size())*4;
-    return done(true,fmt::format("🛋️ Meuble posé : confort du royaume {} ({} meubles)",g.comfort35,int(g.furniture35.size()))); }
-  if(id=="furniture_clear"){ g.furniture35.clear(); g.comfort35=0;
+    std::string key=std::to_string(cell);
+    auto it=g.furniture35.find(key);
+    if(it!=g.furniture35.end()&&it->second==item)
+      return respond(false,"Ce meuble est déjà sur cette case — rien payé",now).dump();
+    std::string q=quota_refuse("furniture_place",10,"Meubles"); if(!q.empty()) return q;
+    bool occupied=it!=g.furniture35.end();
+    if(!occupied&&g.gold<150) return respond(false,"Il faut 150 or pour poser un meuble — rien payé",now).dump();
+    if(!occupied) g.gold-=150; // case pleine : déplacement/remplacement sans repayer
+    daily35_bump("furniture_place",now);
+    g.furniture35[key]=item; g.comfort35=comfort35_real();
+    return done(true,fmt::format("🛋️ Meuble {} : confort {} ({} meubles, +{} défense/royaume){}",
+      occupied?"déplacé sans repayer":"posé pour 150 or",g.comfort35,
+      int(g.furniture35.size()),comfort35_real()/2,occupied?"":"")); }
+  if(id=="furniture_clear"){
+    if(g.furniture35.empty()) return respond(false,"Maison déjà vide — rien à ranger",now).dump();
+    g.furniture35.clear(); g.comfort35=0;
     return done(true,"🧹 Maison rangée : tous les meubles retirés, aucun pet perdu"); }
   if(id=="evo_condition"){
-    g.evo_cond35=std::clamp(choice,0,5);
-    if(g.food<80) return respond(false,"Il faut 80 nourriture pour l'épreuve d'évolution",now).dump();
-    g.food-=80; bool win=quality>=45;
-    if(win){ g.orbs+=3; g.universal_fragments+=6; }
-    return done(win,fmt::format("{} Condition d'évolution « {} » {} : +3 orbes, +6 fragments",
-      win?"🌟":"🌿",kEvoCond35[g.evo_cond35],win?"réussie":"tentée, réessaie")); }
+    int cond=std::clamp(choice,0,5);
+    static const int need_levels[]={4,8,14,22,32,44,58,75};
+    Dragon* target=nullptr;
+    int did=cmd.value("dragon_id",-1);
+    if(did>=0){ target=find_dragon(did);
+      if(!target) return respond(false,"Pet d'évolution introuvable — rien payé",now).dump();
+      if(target->stage>=8) return respond(false,fmt::format("{} est déjà transcendant — rien payé",target->name),now).dump();
+      if(target->level<need_levels[target->stage])
+        return respond(false,fmt::format("{} doit être niveau {} pour évoluer (actuel {}) — rien payé, aucune récompense",
+          target->name,need_levels[target->stage],target->level),now).dump();
+    } else {
+      for(auto& d:g.dragons) if(d.stage<8&&d.level>=need_levels[d.stage])
+        if(!target||dragon_power(d)>dragon_power(*target)) target=&d;
+      if(!target) return respond(false,"Aucun pet éligible : nourris un pet jusqu'au niveau requis (4/8/14/22…) — rien payé, aucune récompense",now).dump();
+    }
+    if(quality<45) return respond(false,fmt::format("Timing {} /100 insuffisant pour « {} » (45 requis) — rien payé, réessaie le geste",quality,kEvoCond35[cond]),now).dump();
+    if(g.food<80) return respond(false,"Il faut 80 nourriture pour l'épreuve d'évolution — rien payé",now).dump();
+    g.food-=80; g.evo_cond35=cond;
+    std::string name=target->name; int old_stage=target->stage;
+    target->stage++; target->evolution_history.push_back(kEvoCond35[cond]);
+    g.evo16_species=target->species; g.evo16_stage=target->stage;
+    bool bonus=quality>=70;
+    if(bonus){ g.orbs+=3; g.universal_fragments+=6; }
+    return done(true,fmt::format("🌟 {} évolue réellement (stade {} -> {}) par « {} »{}",
+      name,old_stage,target->stage,kEvoCond35[cond],
+      bonus?" • bonus timing : +3 orbes, +6 fragments":" • pas de bonus timing (70 requis)")); }
   if(id=="rune_set"){
-    g.rune_set35=std::clamp(choice,0,4);
-    g.rune_power35=g.rune_set35==0?0:(g.rune_set35<=2?12:28);
-    return done(true,fmt::format("🔮 Set de runes équipé : {} (+{}% puissance)",kRuneSets35[g.rune_set35],g.rune_power35)); }
+    int set=std::clamp(choice,0,4);
+    if(set==g.rune_set35) return respond(false,fmt::format("Set « {} » déjà équipé — rien payé",kRuneSets35[set]),now).dump();
+    std::string q=quota_refuse("rune_set",3,"Changements de set de runes"); if(!q.empty()) return q;
+    if(g.gold<100) return respond(false,"Il faut 100 or pour changer de set de runes — rien payé",now).dump();
+    g.gold-=100; daily35_bump("rune_set",now);
+    int set_bonus=set==0?0:(set<=2?12:28);
+    int extra=std::clamp(g.rune_power35-(g.rune_set35==0?0:(g.rune_set35<=2?12:28)),0,32);
+    g.rune_set35=set; g.rune_power35=std::min(60,set_bonus+extra);
+    return done(true,fmt::format("🔮 Set de runes équipé : {} (+{}% puissance pets en combat, royaume {})",
+      kRuneSets35[set],rune_pct35(),kingdom_power())); }
   if(id=="rune_reroll"){
-    if(g.gems<3) return respond(false,"Il faut 3 gemmes pour relancer les sous-stats de rune",now).dump();
-    g.gems-=3; int bonus=4+quality/8; g.rune_power35=std::min(60,g.rune_power35+bonus);
-    return done(quality>=50,fmt::format("🎲 Reroll de rune : +{}% (puissance runes {}%)",bonus,g.rune_power35)); }
+    if(g.rune_set35==0) return respond(false,"Équipe d'abord un set de runes avant le reroll — rien payé",now).dump();
+    if(rune_pct35()>=60) return respond(false,"Puissance runes déjà au maximum (60%) — rien payé",now).dump();
+    std::string q=quota_refuse("rune_reroll",3,"Rerolls de rune"); if(!q.empty()) return q;
+    if(g.gems<3) return respond(false,"Il faut 3 gemmes pour relancer les sous-stats de rune — rien payé",now).dump();
+    g.gems-=3; daily35_bump("rune_reroll",now);
+    int bonus=2+rng_int(7)+(quality>=80?1:0); // tirage moteur, timing = +1 max
+    g.rune_power35=std::min(60,g.rune_power35+bonus);
+    return done(true,fmt::format("🎲 Reroll moteur : +{}% (puissance runes {}%, timing {} /100)",
+      bonus,rune_pct35(),quality)); }
   if(id=="banner_pull"){
-    if(g.gems<12) return respond(false,"Il faut 12 gemmes pour la bannière ciblée",now).dump();
+    if(g.gems<12) return respond(false,"Il faut 12 gemmes pour la bannière ciblée — rien payé",now).dump();
     g.gems-=12; g.spark35++; g.pity35++;
-    bool featured=g.pity35>=10||quality>=92;
-    if(featured){ g.pity35=0; g.orbs+=10; g.universal_fragments+=20; }
+    bool featured=g.pity35>=10||rng_int(100)<8; // taux affiché = tirage moteur
+    const Species* feat=banner_species35();
+    std::string pet_msg;
+    if(featured){ g.pity35=0; Dragon* pet=add_pet35(feat,5,1);
+      pet->earned_titles.push_back("vedette"); pet_msg=pet->name;
+      g.orbs+=10; g.universal_fragments+=20; }
     else { g.orbs+=2; g.universal_fragments+=4; }
-    return done(featured,fmt::format("{} Bannière ciblée : spark {}/30, pitié {}/10{}",
-      featured?"🌟":"✨",g.spark35,g.pity35,featured?" • PET VEDETTE obtenu (+10 orbes, +20 fragments)":" • +2 orbes, +4 fragments")); }
+    return done(featured,fmt::format("{} Bannière ciblée (vedette 8%, pitié 10) : spark {}/30, pitié {}/10{}",
+      featured?"🌟":"✨",g.spark35,g.pity35,
+      featured?fmt::format(" • {} rejoint ta collection ! (+10 orbes, +20 fragments)",pet_msg)
+              :" • +2 orbes, +4 fragments")); }
   if(id=="banner_spark"){
-    if(g.spark35<30) return respond(false,fmt::format("Spark {}/30 : continue la bannière ciblée",g.spark35),now).dump();
-    g.spark35-=30; g.orbs+=25; g.universal_fragments+=50;
-    return done(true,"👑 Spark échangé : pet vedette garanti, +25 orbes, +50 fragments"); }
+    if(g.spark35<30) return respond(false,fmt::format("Spark {}/30 : continue la bannière ciblée — rien échangé",g.spark35),now).dump();
+    g.spark35-=30; const Species* feat=banner_species35();
+    Dragon* pet=add_pet35(feat,5,1); pet->earned_titles.push_back("vedette");
+    std::string pet_name=pet->name;
+    g.orbs+=25; g.universal_fragments+=50;
+    return done(true,fmt::format("👑 Spark échangé : {} rejoint ta collection, +25 orbes, +50 fragments",pet_name)); }
   if(id=="preset_save"){
-    std::string cur; for(int i=0;i<6;++i){ if(i)cur+=","; cur+=std::to_string(g.formation_dragons[i]); }
+    std::array<int,6> ids=g.formation_dragons;
+    if(cmd.contains("ids")&&cmd["ids"].is_array()){
+      if(cmd["ids"].size()>6) return respond(false,"Preset : 6 pets maximum — rien sauvegardé",now).dump();
+      ids.fill(-1); std::vector<int> seen;
+      for(size_t i=0;i<cmd["ids"].size();++i){
+        if(!cmd["ids"][i].is_number_integer()) return respond(false,"Preset : identifiant invalide — rien sauvegardé",now).dump();
+        int pid=cmd["ids"][i].get<int>(); ids[i]=pid;
+        if(pid>=0){ if(!find_dragon(pid)) return respond(false,fmt::format("Preset : pet {} introuvable — rien sauvegardé",pid),now).dump();
+          if(std::find(seen.begin(),seen.end(),pid)!=seen.end()) return respond(false,"Preset : pet en double — rien sauvegardé",now).dump();
+          seen.push_back(pid); } }
+    } else {
+      std::vector<int> seen;
+      for(int pid:ids) if(pid>=0){
+        if(!find_dragon(pid)) return respond(false,fmt::format("Formation actuelle : pet {} introuvable — preset non sauvegardé",pid),now).dump();
+        if(std::find(seen.begin(),seen.end(),pid)!=seen.end()) return respond(false,"Formation actuelle : pet en double — preset non sauvegardé",now).dump();
+        seen.push_back(pid); }
+    }
+    std::string cur; for(int i=0;i<6;++i){ if(i)cur+=","; cur+=std::to_string(ids[i]); }
     int slot=std::clamp(choice,0,2);
     while(int(g.presets35.size())<=slot) g.presets35.push_back("");
     g.presets35[slot]=cur;
-    return done(true,fmt::format("💾 Preset d'équipe {} sauvegardé (6 pets)",slot+1)); }
+    return done(true,fmt::format("💾 Preset d'équipe {} sauvegardé (pets validés)",slot+1)); }
   if(id=="preset_load"){
     int slot=std::clamp(choice,0,2);
     if(slot>=int(g.presets35.size())||g.presets35[slot].empty())
       return respond(false,fmt::format("Preset {} vide : sauvegarde-le d'abord",slot+1),now).dump();
+    std::array<int,6> ids; ids.fill(-1);
     std::stringstream ss(g.presets35[slot]); std::string tok; int i=0;
-    while(std::getline(ss,tok,',')&&i<6){ try{g.formation_dragons[i]=std::stoi(tok);}catch(...){} i++; }
-    return done(true,fmt::format("⚔️ Preset d'équipe {} chargé",slot+1)); }
+    std::vector<int> seen;
+    while(std::getline(ss,tok,',')&&i<6){
+      int pid; try{ pid=std::stoi(tok); }catch(...){
+        return respond(false,"Preset corrompu (identifiant illisible) — formation inchangée",now).dump(); }
+      if(pid>=0){ if(!find_dragon(pid))
+          return respond(false,fmt::format("Preset : pet {} n'existe plus — formation inchangée",pid),now).dump();
+        if(std::find(seen.begin(),seen.end(),pid)!=seen.end())
+          return respond(false,"Preset : pet en double — formation inchangée",now).dump();
+        seen.push_back(pid); }
+      ids[i++]=pid; }
+    g.formation_dragons=ids; // atomique : seulement après validation complète
+    return done(true,fmt::format("⚔️ Preset d'équipe {} chargé ({} pets validés)",slot+1,int(seen.size()))); }
   if(id=="research"){
     int node=std::clamp(choice,0,5);
-    if(node>0&&(!g.research35.count(std::to_string(node-1))||g.research35.at(std::to_string(node-1))<1))
-      return respond(false,fmt::format("Prérequis manquant : recherche d'abord « {} »",kResearch35[node-1]),now).dump();
-    int64_t cost=800+node*700;
-    if(g.gold<cost) return respond(false,fmt::format("Il faut {} or pour « {} »",cost,kResearch35[node]),now).dump();
-    g.gold-=cost; g.research35[std::to_string(node)]++;
-    return done(true,fmt::format("🔬 Recherche « {} » niveau {} : bonus permanent du royaume",
-      kResearch35[node],g.research35[std::to_string(node)])); }
+    int lvl=std::clamp(map_get36(g.research35,std::to_string(node)),0,10);
+    if(lvl>=10) return respond(false,fmt::format("« {} » déjà au niveau maximum (10) — rien payé",kResearch35[node]),now).dump();
+    if(node>0&&map_get36(g.research35,std::to_string(node-1))<1)
+      return respond(false,fmt::format("Prérequis manquant : recherche d'abord « {} » — rien payé",kResearch35[node-1]),now).dump();
+    int64_t cost=int64_t(800+node*700)*(lvl+1);
+    if(g.gold<cost) return respond(false,fmt::format("Il faut {} or pour « {} » — rien payé",cost,kResearch35[node]),now).dump();
+    g.gold-=cost; g.research35[std::to_string(node)]=lvl+1;
+    return done(true,fmt::format("🔬 Recherche « {} » niveau {}/10 : royaume {}, défense {}",
+      kResearch35[node],lvl+1,kingdom_power(),defense_power31())); }
   if(id=="garrison"){
     static const char* roles[]={"avant","ailes","arriere"};
     std::string role=roles[std::clamp(choice,0,2)];
-    if(g.food<60) return respond(false,"Il faut 60 nourriture pour entraîner la garnison",now).dump();
-    g.food-=60; g.garrison35[role]+=5;
-    return done(true,fmt::format("🛡️ Garnison {} : {} défenseurs prêts",role,g.garrison35[role])); }
+    int cur=std::clamp(map_get36(g.garrison35,role),0,100);
+    if(cur>=100) return respond(false,fmt::format("Garnison {} pleine (100) — rien payé",role),now).dump();
+    int cost=60+(cur/5)*10;
+    if(g.food<cost) return respond(false,fmt::format("Il faut {} nourriture pour entraîner la garnison — rien payé",cost),now).dump();
+    g.food-=cost; g.garrison35[role]=std::min(100,cur+5);
+    return done(true,fmt::format("🛡️ Garnison {} : {} défenseurs, défense du royaume {}",
+      role,g.garrison35[role],defense_power31())); }
   if(id=="season_claim"){
+    std::string q=quota_refuse("season_claim",1,"Récompense de saison"); if(!q.empty()) return q;
     if(g.season_start35<0) g.season_start35=now;
-    int pts=20+quality/2; g.season_points35+=pts;
+    daily35_bump("season_claim",now);
+    int pts=20+quality/4; g.season_points35+=pts;
     int64_t gold=200+pts*4; g.gold+=gold; g.gems+=2;
-    return done(true,fmt::format("🏆 Saison de ligue {} : +{} points (total {}), +{} or, +2 gemmes",
+    return done(true,fmt::format("🏆 Saison de ligue {} : +{} points (total {}), +{} or, +2 gemmes (1 fois/jour)",
       g.season35+1,pts,g.season_points35,gold)); }
   if(id=="season_reset"){
     if(g.season_start35<0||now-g.season_start35<28*86400)
-      return respond(false,"La saison dure 28 jours avant réinitialisation des ligues",now).dump();
-    int reward=5+g.season_points35/100; g.gems+=reward;
+      return respond(false,"La saison dure 28 jours avant réinitialisation des ligues — rien changé",now).dump();
+    int reward=5+std::min(20,g.season_points35/100); g.gems+=reward;
     g.season35++; g.season_points35=0; g.season_start35=now;
     return done(true,fmt::format("🌅 Nouvelle saison {} : récompense de fin +{} gemmes, ligues réinitialisées",g.season35+1,reward)); }
   if(id=="production"){
     int step=std::clamp(choice,0,3);
-    if(step==0){ g.prod35["minerai"]+=6;
-      return done(true,fmt::format("⛏️ Mine : +6 minerai (stock {})",g.prod35["minerai"])); }
-    if(step==1){ if(g.prod35["minerai"]<3) return respond(false,"Il faut 3 minerai à fondre",now).dump();
+    std::string q=quota_refuse("production_step"+std::to_string(step),3,"Production"); if(!q.empty()) return q;
+    if(step==0){
+      if(g.food<30) return respond(false,"Il faut 30 nourriture pour faire travailler la mine — rien payé",now).dump();
+      g.food-=30; daily35_bump("production_step0",now); daily35_bump("production",now);
+      g.prod35["minerai"]+=6;
+      return done(true,fmt::format("⛏️ Mine : +6 minerai (stock {}, 3 fois/jour max)",g.prod35["minerai"])); }
+    if(step==1){ if(map_get36(g.prod35,"minerai")<3) return respond(false,"Il faut 3 minerai à fondre — rien consommé",now).dump();
+      daily35_bump("production_step1",now); daily35_bump("production",now);
       g.prod35["minerai"]-=3; g.prod35["lingots"]+=2;
       return done(true,fmt::format("🔥 Fonte : +2 lingots (stock {})",g.prod35["lingots"])); }
-    if(step==2){ if(g.prod35["lingots"]<2) return respond(false,"Il faut 2 lingots à forger",now).dump();
+    if(step==2){ if(map_get36(g.prod35,"lingots")<2) return respond(false,"Il faut 2 lingots à forger — rien consommé",now).dump();
+      daily35_bump("production_step2",now); daily35_bump("production",now);
       g.prod35["lingots"]-=2; g.prod35["armes"]+=1;
       return done(true,fmt::format("🔨 Forge : +1 arme légendaire (stock {})",g.prod35["armes"])); }
-    if(g.prod35["armes"]<1) return respond(false,"Forge d'abord une arme à équiper",now).dump();
-    g.prod35["armes"]-=1; g.prod35["equipes"]+=1; g.rune_power35=std::min(80,g.rune_power35+5);
-    return done(true,fmt::format("⚔️ Arme équipée sur ton équipe : +5% puissance ({} équipements)",g.prod35["equipes"])); }
+    if(equipes35()>=20) return respond(false,"Équipements au maximum (20) — arme non consommée",now).dump();
+    if(map_get36(g.prod35,"armes")<1) return respond(false,"Forge d'abord une arme à équiper — rien consommé",now).dump();
+    daily35_bump("production_step3",now); daily35_bump("production",now);
+    g.prod35["armes"]-=1; g.prod35["equipes"]+=1;
+    g.rune_power35=std::min(60,g.rune_power35+2);
+    return done(true,fmt::format("⚔️ Arme équipée : {} équipements, royaume {}, runes {}%",
+      g.prod35["equipes"],kingdom_power(),rune_pct35())); }
   if(id=="action_result"){
-    int score=std::clamp(cmd.value("score",0),0,100000);
-    bool win=cmd.value("win",0)!=0;
-    int dodges=std::clamp(cmd.value("dodges",0),0,999);
+    std::string q=quota_refuse("action_result",3,"Combat d'action récompensé"); if(!q.empty()) return q;
+    daily35_bump("action_result",now);
+    int score=std::clamp(cmd.value("score",0),0,10000);
+    bool win=cmd.value("win",0)!=0&&score>=500;
+    int dodges=std::clamp(cmd.value("dodges",0),0,99);
     g.action_best35=std::max(g.action_best35,score);
     if(win)g.action_wins35++;
     int64_t gold=150+score/10+dodges*15; g.gold+=gold; g.food+=60;
     if(win){ g.gems+=3; g.universal_fragments+=8; }
-    return done(win,fmt::format("{} Combat d'action {} : score {}, {} esquives, +{} or, +60 nourriture{}",
-      win?"🌟":"🌿",win?"gagné":"terminé",score,dodges,gold,win?", +3 gemmes, +8 fragments":"")); }
+    return done(win,fmt::format("{} Combat d'action {} : score {}, {} esquives, +{} or, +60 nourriture{} (3 récompenses/jour)",
+      win?"🌟":"🌿",win?"gagné":"terminé sans victoire validée",score,dodges,gold,
+      win?", +3 gemmes, +8 fragments":"")); }
   if(id=="duo_trial"){
-    if(g.food<100) return respond(false,"Il faut 100 nourriture pour l'épreuve du duo yin-yang",now).dump();
+    if(g.food<100) return respond(false,"Il faut 100 nourriture pour l'épreuve du duo yin-yang — rien payé",now).dump();
     g.food-=100; bool win=quality>=50;
     if(win){ g.orbs+=6; g.universal_fragments+=12; }
-    return done(win,fmt::format("{} Duo Soleil×Lune yin-yang {} : +6 orbes, +12 fragments",
-      win?"☯️":"🌿",win?"en harmonie":"à réaccorder")); }
+    return done(win,fmt::format("{} Duo Soleil×Lune yin-yang {}{}",
+      win?"☯️":"🌿",win?"en harmonie":"à réaccorder",
+      win?" : +6 orbes, +12 fragments":" : aucune récompense, réessaie le timing")); }
   return "";
+}
+
+// ---- Leaf of Legend 36.0 : 48 systèmes jouables (6 catégories) ----
+// Inspirés des mécaniques génériques des jeux de Pierre (guerre de base,
+// héros, guilde, campagne, collection) : noms/assets originaux, adversaires
+// simulés hors ligne, choix éclairé + timing, refus avant paiement,
+// quota 3/jour/système, effets réels branchés (guerre36 -> royaume/défense).
+struct Feature36{const char* id;const char* name;const char* cat;const char* desc;
+  const char* clue;const char* opt0;const char* opt1;const char* opt2;int correct;
+  int food_cost;int gold_cost;int sprite_kind;int sprite;};
+constexpr std::array<Feature36,48> kFeatures36={{
+ {"siege36","Raid du territoire ennemi","Guerre","Entre dans la base dense simulée : butin selon la destruction, étoiles selon le bâtiment principal et le pourcentage détruit.","La porte en bois cède avant la pierre.","Porte en bois","Tour de pierre","Toit doré",0,50,100,1,7},
+ {"eclaireur36","Éclaireur de raid","Guerre","Repère le butin et les pièges d'un royaume simulé avant l'attaque.","Les traces fraîches mènent au coffre.","Suivre les traces","Foncer tête baissée","Dormir au camp",0,30,0,0,4},
+ {"vagues36","Défense de base dense","Guerre","Murs, tours et garnison de ta base dense face aux vagues simulées qui arrivent par l'est.","L'ennemi vient de l'est, protège ce côté.","Gardes à l'est","Gardes à l'ouest","Aucun garde",0,40,80,1,0},
+ {"artillerie36","Artillerie de feuilles","Guerre","Règle l'angle de la catapulte sur la tour simulée.","Viser la base fragilise toute la tour.","Sommet","Base","Ciel",1,40,120,1,7},
+ {"pieges36","Atelier de pièges","Guerre","Pose pièges ressort et mines sur le chemin des attaquants simulés.","Le chemin étroit force l'ennemi à passer là.","Chemin étroit","Plaine ouverte","Lac profond",0,20,150,2,5},
+ {"escouade36","Déploiement de cartes","Guerre","Déploie tes pets depuis leurs cartes sur le territoire ennemi simulé, au bon endroit.","Déployer près des tours les fait tomber avant les murs.","Près des tours","Loin de tout","Sur les pièges",0,60,0,0,2},
+ {"banniere36","Jauge de compétence héros","Guerre","Charge la jauge du héros en frappant, puis libère sa compétence de zone simulée.","La jauge pleine au milieu des défenseurs fait le plus de dégâts.","Jauge pleine au centre","Jauge vide","Compétence sur le vide",0,0,100,2,3},
+ {"revanche36","Revanche ciblée","Guerre","Reprends ton butin à l'attaquant simulé par le flanc faible.","Son flanc sud est sans tour.","Flanc sud","Porte principale","Attendre demain",0,50,0,0,9},
+ {"entrainement36","Entraînement du héros","Héros","Séance d'entraînement du héros avec ton meilleur pet.","Régularité plutôt que force brute.","Séance régulière","Séance géante unique","Sieste",0,60,0,0,1},
+ {"talent36","Talent caché","Héros","Révèle le talent caché d'un pet par un exercice adapté.","Observer avant de pousser.","Observer puis guider","Forcer","Ignorer",0,40,100,0,8},
+ {"artefact36","Artefact du héros","Héros","Charge l'artefact du héros à la source de lumière.","La lumière du matin charge le cristal.","Aube","Minuit","Pluie",0,0,150,2,7},
+ {"monture36","Monture ailée","Héros","Apprivoise la monture qui portera ton héros en exploration.","La patience et les fruits doux gagnent sa confiance.","Fruits doux","Corde serrée","Course forcée",0,50,0,0,15},
+ {"serment36","Serment du gardien","Héros","Prête serment devant l'arbre gardien pour un lien renforcé.","Un serment simple tenu chaque jour.","Promesse quotidienne","Promesse impossible","Aucune promesse",0,0,0,1,2},
+ {"duel36","Duel d'honneur","Héros","Duel simulé contre un héros voisin, sans perte de pet.","Lire l'adversaire avant de frapper.","Observer puis frapper","Frapper au hasard","Fuir",0,50,50,0,6},
+ {"forgeheros36","Forge du héros","Héros","Améliore l'équipement du héros à la forge du royaume.","Un métal chauffé lentement est plus solide.","Chauffe lente","Chauffe éclair","Métal froid",0,0,200,1,3},
+ {"aura36","Aura de chef","Héros","Développe l'aura qui motive toute l'équipe en combat.","Protéger les plus faibles inspire l'équipe.","Protéger les faibles","Crier fort","Se cacher",0,30,0,0,12},
+ {"murs36","Murs, tours et portes","Base","Base dense manipulable : renforce murs, tours et portes contre les raids simulés, ressources protégées.","La porte est toujours le point faible.","Renforcer la porte","Peindre les murs","Ouvrir tout",0,0,180,1,0},
+ {"ferme36","Ferme royale","Base","Optimise les récoltes de nourriture du royaume.","Récolter à maturité donne le plus.","À maturité","Trop tôt","Trop tard",0,0,80,1,5},
+ {"mine36","Mine du royaume","Base","Creuse le filon de minerai pour la chaîne de production.","Le filon brillant est le plus riche.","Filon brillant","Roche vide","Sable",0,40,0,1,11},
+ {"entrepot36","Entrepôts protégés","Base","Protège or et nourriture dans les entrepôts fortifiés.","Répartir les stocks limite les pertes.","Stocks répartis","Tout au même endroit","Dehors",0,0,150,1,11},
+ {"ouvriers36","Ouvriers du royaume","Base","Planifie les chantiers pour ne jamais laisser un ouvrier inactif.","Un chantier fini en libère un autre.","Enchaîner les chantiers","Tout commencer","Rien lancer",0,30,100,1,14},
+ {"habitats36","Habitats confortables","Base","Améliore le confort des habitats pour des pets heureux.","Chaque élément aime son décor.","Décor élémentaire","Décor unique","Pas de décor",0,50,100,1,4},
+ {"marche36","Marché du royaume","Base","Vends le surplus au meilleur prix du jour simulé.","Vendre quand la demande monte.","Demande haute","Demande basse","Jamais vendre",0,0,0,1,8},
+ {"energie36","Énergie du royaume","Base","Relie moulins et sources pour alimenter les ateliers.","Le vent et l'eau se complètent.","Vent + eau","Vent seul","Rien",0,20,120,1,14},
+ {"quete36","Quête de guilde","Guilde","Accomplis la quête commune de ta guilde simulée.","Partager l'effort finit plus vite.","Effort partagé","Solo égoïste","Abandonner",0,50,0,0,13},
+ {"don36","Don au coffre","Guilde","Verse au coffre de guilde pour les projets communs.","Les petits dons réguliers construisent grand.","Don régulier","Tout d'un coup","Jamais",0,0,150,2,11},
+ {"bossguilde36","Boss de guilde","Guilde","Boss colossal de guilde simulé : dégâts comptés, récompense selon ta part.","Viser ensemble le même point faible.","Point faible commun","Chacun son coin","Regarder",0,80,0,0,10},
+ {"guerre36","Guerre de guildes","Guilde","Prépare l'attaque coordonnée contre la guilde simulée rivale.","Coordonner les heures d'attaque.","Attaque coordonnée","Attaque désordre","Dormir",0,60,100,0,9},
+ {"entraide36","Entraide de guilde","Guilde","Envoie des troupes d'aide à un allié simulé attaqué.","Aider vite sauve sa base.","Aide immédiate","Aide demain","Refuser",0,40,0,0,3},
+ {"conseil36","Conseil de guilde","Guilde","Vote la stratégie de la semaine avec les membres simulés.","Écouter avant de décider.","Écouter puis voter","Imposer","Ignorer",0,0,0,2,1},
+ {"banquet36","Banquet de guilde","Guilde","Organise le banquet qui soude la guilde simulée.","Un repas partagé crée des liens.","Repas partagé","Chacun chez soi","Pas de repas",0,70,50,1,13},
+ {"banniereg36","Bannière de guilde","Guilde","Améliore la bannière que tous les membres simulés portent.","Un symbole simple se reconnaît de loin.","Symbole simple","Symbole confus","Pas de symbole",0,0,120,2,3},
+ {"chapitre36","Chapitre d'aventure","Campagne","Avance dans le chapitre en choisissant la route sûre.","La route éclairée évite les embuscades.","Route éclairée","Raccourci sombre","Retour",0,50,0,0,4},
+ {"donjon36","Donjons en étages","Campagne","Donjons simulés en étages : héros déployés depuis leurs cartes, compétences à jauge, butin croissant.","Garder une potion pour le gardien.","Potion pour le gardien","Tout boire tôt","Jeter les potions",0,60,0,0,10},
+ {"tour36","Tour sans fin","Campagne","Monte la tour étage par étage contre des gardiens simulés.","Le repos entre étages conserve l'équipe.","Repos régulier","Foncer sans pause","Redescendre",0,50,50,1,7},
+ {"expedition36","Expédition lointaine","Campagne","Envoie une expédition vers l'île lointaine simulée.","Préparer vivres et carte avant de partir.","Vivres + carte","Partir sans rien","Nager",0,70,0,0,8},
+ {"boss36","Boss de campagne","Campagne","Affronte le gardien du chapitre, faiblesse élémentaire visible.","Son élément craint le tien bien choisi.","Contre-élément","Même élément","Hasard",0,80,0,0,6},
+ {"tresor36","Chasse au trésor","Campagne","Suis la carte au trésor avec les indices du terrain.","La croix est près du vieil arbre.","Vieil arbre","Milieu du lac","Sommet nu",0,40,0,2,5},
+ {"escorte36","Escorte de caravane","Campagne","Protège la caravane simulée sur la route des îles.","Les gardes à l'arrière stoppent les embuscades.","Gardes arrière","Gardes devant seuls","Aucun garde",0,60,80,0,9},
+ {"survie36","Arène des héros","Campagne","Arène simulée : héros et pets déployés depuis leurs cartes, étoiles et butin à la clé.","Soigner entre les vagues prolonge la tenue.","Soin entre vagues","Attaque seule","Fuir vague 1",0,60,0,0,2},
+ {"index36","Index des espèces","Collection","Complète l'index en étudiant une espèce inconnue.","Observer l'habitat révèle l'espèce.","Observer l'habitat","Deviner","Ignorer",0,20,0,2,15},
+ {"fragments36","Fragments de race","Collection","Assemble les fragments d'une race peu connue.","Les fragments d'une même race s'assemblent.","Même race","Mélanger tout","Jeter",0,0,100,2,7},
+ {"shiny36","Chasse chromatique","Collection","Cherche la variante chromatique dans l'habitat simulé.","Les reflets rares brillent à l'aube.","Chercher à l'aube","Chercher la nuit noire","Ne pas chercher",0,50,0,0,12},
+ {"oeuf36","Œuf mystère","Collection","Choisis l'œuf mystère dont les motifs promettent le plus.","Les motifs dorés annoncent une rareté.","Motifs dorés","Motifs ternes","Coquille cassée",0,0,150,2,14},
+ {"evolution36","Arbre d'évolutions","Collection","Étudie l'arbre d'évolutions mystère d'un pet.","Nourriture et niveau révèlent la forme.","Nourrir et monter","Fragments seuls","Attendre sans rien",0,60,0,0,1},
+ {"trade36","Échange équitable","Collection","Propose un échange équitable à un dresseur simulé.","La valeur des titres compte dans l'échange.","Compter les titres","Ignorer la valeur","Tout donner",0,0,0,0,13},
+ {"album36","Album de collection","Collection","Range tes plus beaux pets dans l'album du royaume.","Un thème cohérent rend l'album précieux.","Thème cohérent","Désordre total","Album vide",0,10,50,2,2},
+ {"genetique36","Génétique et natures","Collection","Étudie IV et natures avant la prochaine reproduction.","Les meilleurs IV des parents se transmettent souvent.","Choisir les parents IV","Hasard total","Ignorer les natures",0,40,80,0,11},
+}};
+const Feature36* find_feature36(const std::string& id){
+  for(auto& f:kFeatures36) if(id==f.id) return &f; return nullptr; }
+int count36(const std::string& id){ return map_get36(g.counts36,id); }
+json modes36_json(int64_t now){
+  json entries=json::array(); int64_t day=now/86400;
+  for(auto& f:kFeatures36){
+    int cnt=count36(f.id);
+    int today=map_get36(g.daily36,fmt::format("{}:{}",f.id,day));
+    entries.push_back({{"id",f.id},{"name",f.name},{"cat",f.cat},{"desc",f.desc},
+      {"clue",f.clue},{"options",json::array({f.opt0,f.opt1,f.opt2})},
+      {"correct",f.correct},{"food_cost",f.food_cost},{"gold_cost",f.gold_cost},
+      {"sprite_kind",f.sprite_kind},{"sprite",f.sprite},
+      {"count",cnt},{"level",1+cnt/5},{"best",map_get36(g.best36,f.id)},
+      {"today",today},{"today_max",3},
+      {"status",today>=3?"Fait 3 fois aujourd'hui, reviens demain":
+        fmt::format("Niveau {} • fait {} fois • {}/3 aujourd'hui",1+cnt/5,cnt,today)}});
+  }
+  json journal=json::array();
+  for(size_t i=g.journal36.size()>6?g.journal36.size()-6:0;i<g.journal36.size();++i)
+    journal.push_back(g.journal36[i]);
+  return {{"entries",entries},{"total",int(kFeatures36.size())},
+    {"plays",g.total36},{"wins",g.wins36},{"journal",journal},
+    {"war_power",war_power36()},{"kingdom_power",kingdom_power()},
+    {"defense_power",defense_power31()},
+    {"categories",json::array({"Guerre","Héros","Base","Guilde","Campagne","Collection"})},
+    {"note","36.0 : 48 systèmes Guerre/Héros/Base/Guilde/Campagne/Collection, choix + timing, effets réels (guerre36 branchée royaume/défense/raid), simulés hors ligne, aucun asset copié."}};
+}
+std::string feature36_command(const json& cmd,int64_t now){
+  std::string id=cmd.value("id",std::string(""));
+  const Feature36* f=find_feature36(id);
+  if(!f) return "";
+  int choice=cmd.value("choice",-1);
+  int quality=std::clamp(cmd.value("quality",0),0,100); // timing seulement
+  if(choice<0||choice>2) return respond(false,"Choisis une des trois options du système",now).dump();
+  int64_t day=now/86400;
+  std::string dkey=fmt::format("{}:{}",id,day);
+  int today=map_get36(g.daily36,dkey);
+  if(today>=3) return respond(false,fmt::format("{} déjà fait 3 fois aujourd'hui : reviens demain (rien payé)",f->name),now).dump();
+  if(g.food<f->food_cost) return respond(false,fmt::format("Il faut {} nourriture pour {} (rien payé)",f->food_cost,f->name),now).dump();
+  if(g.gold<f->gold_cost) return respond(false,fmt::format("Il faut {} or pour {} (rien payé)",f->gold_cost,f->name),now).dump();
+  g.food-=f->food_cost; g.gold-=f->gold_cost;
+  bool right=choice==f->correct;
+  int score=std::clamp(int(quality*0.7)+(right?30:8),0,100);
+  bool win=score>=55;
+  int lvl=1+count36(id)/5;
+  int64_t gold=(win?160+score*3:50+score)*(100+lvl*5)/100;
+  int64_t food=win?35+score/2:12;
+  int gems=(win&&score>=85)?2:0;
+  int orbs=0, frags=(win&&score>=80)?2:0;
+  std::string effect;
+  std::string cat=f->cat;
+  if(cat=="Guerre"){
+    int gain=win?8+score/10:3;
+    int before=war_power36(); g.war36=std::min(600,g.war36+gain);
+    g.war_attack_points+=win?25:8; if(win)g.trophies+=4;
+    effect=fmt::format("puissance de guerre {} -> {} (royaume {}, défense {})",
+      before,war_power36(),kingdom_power(),defense_power31());
+  } else if(cat=="Héros"){
+    orbs=win?3:1;
+    Dragon* best=nullptr; for(auto& d:g.dragons) if(!best||d.companion) best=&d;
+    if(best){ best->xp+=win?40:15; best->bond=std::min(100,best->bond+(win?3:1));
+      effect=fmt::format("{} +{} XP pet, lien {}/100, +{} orbes",best->name,win?40:15,best->bond,orbs); }
+    else effect=fmt::format("+{} orbes",orbs);
+  } else if(cat=="Base"){
+    g.wood+=win?30:10; g.stone+=win?20:6; g.tools+=win?3:1;
+    if(win)g.prod35["minerai"]+=2;
+    int before=war_power36(); g.war36=std::min(600,g.war36+(win?4:1));
+    effect=fmt::format("+{} bois, +{} pierre, +{} outils{} • défense de base {} -> {} (défense totale {})",
+      win?30:10,win?20:6,win?3:1,win?", +2 minerai (production)":"",
+      before,war_power36(),defense_power31());
+  } else if(cat=="Guilde"){
+    int gx=win?45:15; g.guild_xp+=gx; g.guild16_coffers+=win?60:20;
+    g.guild_boss_hp=std::max(0,g.guild_boss_hp-(win?150+score*2:40));
+    if(g.guild_boss_hp==0){ g.guild_boss_hp=5000+g.guild_level*1000; g.gems+=2; }
+    if(g.guild_xp>=g.guild_level*200){ g.guild_xp-=g.guild_level*200; g.guild_level++; }
+    frags+=win?3:1;
+    effect=fmt::format("guilde simulée +{} XP (niveau {}), coffre +{}",gx,g.guild_level,win?60:20);
+  } else if(cat=="Campagne"){
+    int dmg=win?200+score*4:60; g.boss_damage33+=dmg; frags+=win?4:1;
+    if(win){ g.arena_points+=10; g.raid_stars=std::min(999,g.raid_stars+1); }
+    effect=fmt::format("campagne/donjons/arène +{} dégâts de boss annuel, +{} fragments{}",dmg,frags,win?", +10 points d'arène, +1 étoile de raid":"");
+  } else { // Collection
+    orbs=win?2:0; frags+=win?5:2;
+    const Species& sp=catalog()[(count36(id)*131+int(id.size())*17)%int(catalog().size())];
+    g.species_fragments[sp.id]+=win?5:2;
+    effect=fmt::format("+{} fragments {}, +{} fragments universels{}",win?5:2,sp.name,frags,
+      orbs?fmt::format(", +{} orbes",orbs):std::string(""));
+  }
+  g.gold+=gold; g.food+=food; g.gems+=gems; g.orbs+=orbs;
+  g.universal_fragments+=frags;
+  g.counts36[id]++; g.daily36[dkey]=today+1; g.total36++; if(win)g.wins36++;
+  g.best36[id]=std::max(map_get36(g.best36,id),score);
+  g.values36[id]=choice;
+  gain_player_xp(win?32:12); pass30_add(win?12:5,now);
+  std::string line=fmt::format("{} {} [{}] — score {}/100{} • {}",
+    win?"🌟":"🌿",f->name,cat,score,right?" • bon choix":" • l'indice disait autre chose",effect);
+  g.journal36.push_back(line);
+  if(g.journal36.size()>80) g.journal36.erase(g.journal36.begin(),g.journal36.end()-80);
+  return respond(true,fmt::format("{} {} : score {}/100{} • +{} or, +{} nourriture{} • {} • niveau {} ({}/3 aujourd'hui)",
+    win?"🌟":"🌿",f->name,score,right?" (bon choix !)":" (l'indice guidait ailleurs)",
+    gold,food,gems?fmt::format(", +{} gemmes",gems):std::string(""),effect,
+    1+count36(id)/5,today+1),now).dump();
 }
 
 
@@ -1995,7 +2363,12 @@ std::string legend_record33(const std::string& op,const json& cmd,int64_t now){
   legend_refresh_week33(now);
   std::string cat; int sap=2;
   auto has=[&](const char* s){ return op.find(s)!=std::string::npos; };
-  if(op=="feature35"){ cat="collection"; sap=5;
+  if(op=="feature36"){
+    const Feature36* f=find_feature36(cmd.value("id",std::string("")));
+    std::string c=f?f->cat:"";
+    cat=c=="Guerre"||c=="Campagne"?"raid":c=="Héros"?"elevage":c=="Guilde"?"guilde":
+        c=="Collection"?"collection":"royaume"; sap=5;
+  } else if(op=="feature35"){ cat="collection"; sap=5;
   } else if(op=="feature34"){
     const Feature34* f=find_feature34(cmd.value("id",std::string("")));
     std::string c=f?f->cat:"";
@@ -2379,10 +2752,15 @@ void auto_deck(){
 int dragon_power(const Dragon& d) {
   const Species* s = find_species(d.species);
   if (!s) return 0;
-  return int(s->total() * (1.0 + (d.level - 1) * 0.12) * (1.0 + d.stage * 0.35) *
+  int iv_total=0,iv_n=0;
+  for(int v:d.iv36) if(v>=0){ iv_total+=std::clamp(v,0,31); iv_n++; }
+  double iv_pct=iv_n?std::max(0.0,(iv_total/double(iv_n)-10.0))/200.0:0.0; // max ~10%
+  double base=s->total() * (1.0 + (d.level - 1) * 0.12) * (1.0 + d.stage * 0.35) *
              (1.0 + d.stars*0.18 + d.rank*0.10 + d.grade*0.07 + (d.shiny?0.12:0) + d.form*0.16
-              + std::clamp(d.size_tier,0,2)*0.22 + (d.deck_slot>=0?0.10:0)))
-         + tower_defense_for_dragon(d.id)*2;
+              + std::clamp(d.size_tier,0,2)*0.22 + (d.deck_slot>=0?0.10:0));
+  // 36.0 : runes 35 (moitié en puissance affichée) + IV stockés comptent.
+  return int(base*(1.0+rune_pct35()/200.0+iv_pct))
+         + tower_defense_for_dragon(d.id)*2 + (iv_n?iv_total/3:0);
 }
 std::vector<const TitleInfo*> titles_for_dragon(const Dragon& d,const Species* sp){
   std::vector<const TitleInfo*> out; if(sp) out=titles_for_species(*sp);
@@ -3285,7 +3663,9 @@ json save_json() {
                             {"evolution_pity",d.evolution_pity},{"evolution_attempts",d.evolution_attempts},
                             {"evolution_history",d.evolution_history},{"evolution_branch",d.evolution_branch},
                             {"size_tier",d.size_tier},{"locked",d.locked},{"deck_slot",d.deck_slot},
-                            {"parent_a",d.parent_a},{"parent_b",d.parent_b},{"generation",d.generation},{"inherited_traits",d.inherited_traits}});
+                            {"parent_a",d.parent_a},{"parent_b",d.parent_b},{"generation",d.generation},{"inherited_traits",d.inherited_traits},
+                            {"iv36",json::array({d.iv36[0],d.iv36[1],d.iv36[2],d.iv36[3],d.iv36[4],d.iv36[5]})},
+                            {"nature36",d.nature36}});
   j["eggs"] = json::array();
   for (auto& e : g.eggs) { const Species* esp=find_species(e.species);
     j["eggs"].push_back({{"id", e.id}, {"species", e.species},
@@ -3465,7 +3845,12 @@ json save_json() {
     {"genome_a",g.genome_a35},{"genome_b",g.genome_b35},{"nature_lock",g.nature_lock35},
     {"evo_cond",g.evo_cond35},{"comfort",g.comfort35},{"season",g.season35},
     {"season_points",g.season_points35},{"season_start",g.season_start35},
-    {"action_best",g.action_best35},{"action_wins",g.action_wins35}};
+    {"action_best",g.action_best35},{"action_wins",g.action_wins35},
+    {"genome_dragon_a",g.genome_dragon_a35},{"genome_dragon_b",g.genome_dragon_b35},
+    {"daily",g.daily35}};
+  j["v36"]={{"counts",g.counts36},{"best",g.best36},{"daily",g.daily36},
+    {"values",g.values36},{"journal",g.journal36},{"total",g.total36},
+    {"wins",g.wins36},{"war",g.war36}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -3514,6 +3899,14 @@ bool load_json(const json& j) {
       d.parent_a=dj.value("parent_a",-1); d.parent_b=dj.value("parent_b",-1);
       d.generation=std::clamp(dj.value("generation",0),0,999);
       d.inherited_traits=dj.value("inherited_traits",std::vector<std::string>{});
+      try{ // 36.0 additif tolérant : absent/corrompu = IV inconnus, partie gardée
+        if(dj.contains("iv36")&&dj["iv36"].is_array())
+          for(size_t i=0;i<std::min<size_t>(dj["iv36"].size(),6);++i)
+            if(dj["iv36"][i].is_number_integer())
+              d.iv36[i]=std::clamp(dj["iv36"][i].get<int>(),-1,31);
+        if(dj.contains("nature36")&&dj["nature36"].is_string())
+          d.nature36=dj["nature36"].get<std::string>().substr(0,32);
+      }catch(...){}
       ng.dragons.push_back(d);
     }
     for (auto& ej : j.value("eggs", json::array())) {
@@ -3984,9 +4377,33 @@ bool load_json(const json& j) {
       ng.season_start35=v.value("season_start",int64_t(-1));
       ng.action_best35=std::clamp(v.value("action_best",0),0,100000000);
       ng.action_wins35=std::clamp(v.value("action_wins",0),0,100000000);
+      ng.genome_dragon_a35=v.value("genome_dragon_a",-1);
+      ng.genome_dragon_b35=v.value("genome_dragon_b",-1);
+      ng.daily35=v.value("daily",std::map<std::string,int>{});
+      for(auto& kv:ng.daily35) kv.second=std::clamp(kv.second,0,100);
+      for(auto& kv:ng.research35) kv.second=std::clamp(kv.second,0,10);
+      for(auto& kv:ng.garrison35) kv.second=std::clamp(kv.second,0,100);
+      for(auto& kv:ng.prod35) kv.second=std::clamp(kv.second,0,100000);
+      for(auto& kv:ng.furniture35) kv.second=std::clamp(kv.second,0,7);
+      ng.comfort35=std::min<int>(int(ng.furniture35.size()),36)*4;
       if(ng.journal35.size()>80) ng.journal35.erase(ng.journal35.begin(),ng.journal35.end()-80);
       if(ng.presets35.size()>3) ng.presets35.resize(3);
     }catch(...){ /* champs 35.0 corrompus : défauts, partie gardée */ }
+    try{ auto v=j.value("v36",json::object()); // 36.0 additif schéma 17
+      ng.counts36=v.value("counts",std::map<std::string,int>{});
+      ng.best36=v.value("best",std::map<std::string,int>{});
+      ng.daily36=v.value("daily",std::map<std::string,int>{});
+      ng.values36=v.value("values",std::map<std::string,int>{});
+      ng.journal36=v.value("journal",std::vector<std::string>{});
+      ng.total36=std::clamp(v.value("total",0),0,100000000);
+      ng.wins36=std::clamp(v.value("wins",0),0,100000000);
+      ng.war36=std::clamp(v.value("war",0),0,600);
+      for(auto& kv:ng.counts36) kv.second=std::clamp(kv.second,0,1000000);
+      for(auto& kv:ng.best36) kv.second=std::clamp(kv.second,0,100);
+      for(auto& kv:ng.daily36) kv.second=std::clamp(kv.second,0,3);
+      for(auto& kv:ng.values36) kv.second=std::clamp(kv.second,0,2);
+      if(ng.journal36.size()>80) ng.journal36.erase(ng.journal36.begin(),ng.journal36.end()-80);
+    }catch(...){ /* champs 36.0 corrompus : défauts, partie gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -4018,6 +4435,7 @@ struct Fighter {
   bool shiny=false, monster=false; int form=0, stars=0;
   std::string role="Frappe"; int endurance=50, force=10, energy=2, position=0, bond=0;
   std::string main_title="Commun"; int title_bonus=0;
+  std::array<int,4> cooldowns{{0,0,0,0}}; // 36.0 par compétence
   bool alive() const { return hp > 0; }
 };
 struct Battle {
@@ -4030,6 +4448,7 @@ struct Battle {
   bool finished = false, won = false;
   std::string terrain="Plaine Leaf", weather="Clair", bot_id;
   int combo=0, cards_used=0;
+  int front_index=0, last_switch_turn=-1; // 36.0 switch / cible
 };
 Battle g_battle;
 
@@ -4051,6 +4470,15 @@ Fighter make_fighter(const Dragon& d) {
   f.max_hp=f.hp=int(f.max_hp*(1.0+f.endurance/500.0+f.title_bonus/220.0)); f.atk=int(f.force*(1.0+f.title_bonus/180.0)); f.def=int(f.def*(1.0+f.title_bonus/260.0));
   if(d.rune=="rune_vitesse") f.spd+=6; if(d.equipment=="equipement_aile") f.spd+=4;
   f.def += tower_defense_for_dragon(d.id);  // gardien de tour : défense réelle (5.0)
+  if(d.id>=0){ // 36.0 : runes/confort/équipements/recherche/IV en combat réel
+    int iv_atk=d.iv36[1]>=0?d.iv36[1]:0, iv_def=d.iv36[2]>=0?d.iv36[2]:0;
+    int iv_hp=d.iv36[0]>=0?d.iv36[0]:0, iv_spd=d.iv36[3]>=0?d.iv36[3]:0;
+    f.atk=int(f.atk*(100+rune_pct35())/100.0)+iv_atk/2+research_total35()/2;
+    f.def=int(f.def*(100+rune_pct35()/2+std::min(10,equipes35()))/100.0)+iv_def/2;
+    f.max_hp=f.hp=int(f.max_hp*(100+comfort35_real()/10)/100.0)+iv_hp*2;
+    f.spd+=iv_spd/8+(g.rune_set35==2?3:g.rune_set35==4?2:0);
+    f.force=f.atk;
+  }
   return f;
 }
 Fighter make_enemy(int power_level, int element_hint) {
@@ -4077,7 +4505,7 @@ Fighter* first_alive(std::vector<Fighter>& t) {
 }
 void battle_log(const std::string& s) {
   g_battle.log.push_back(s);
-  if (g_battle.log.size() > 14) g_battle.log.erase(g_battle.log.begin());
+  if (g_battle.log.size() > 30) g_battle.log.erase(g_battle.log.begin());
 }
 void apply_hit(Fighter& atk, Fighter& def, const Skill& skill) {
   if (skill.kind == 1) {  // heal weakest ally handled by caller target=self team
@@ -4339,7 +4767,8 @@ json fighter_json(const Fighter& f) {
           {"shield", f.shield}, {"dragon_id", f.dragon_id},{"shiny",f.shiny},{"form",f.form},{"stars",f.stars},{"monster",f.monster},
           {"role",f.role},{"endurance",f.endurance},{"force",f.force},{"energy",f.energy},{"position",f.position},{"bond",f.bond},
           {"main_title",f.main_title},{"title_bonus",f.title_bonus},
-          {"atk",f.atk},{"def",f.def},{"spd",f.spd}};
+          {"atk",f.atk},{"def",f.def},{"spd",f.spd},
+          {"cooldowns",json::array({f.cooldowns[0],f.cooldowns[1],f.cooldowns[2],f.cooldowns[3]})}};
 }
 json snapshot(int64_t now, bool full=false) {
   ensure_quest_day(now);
@@ -4434,6 +4863,9 @@ json snapshot(int64_t now, bool full=false) {
                             {"multiplier_x100",pet_multiplier_x100(d)},{"trade_value",dragon_trade_value(d)},
                             {"parent_a",d.parent_a},{"parent_b",d.parent_b},{"generation",d.generation},
                             {"inherited_traits",d.inherited_traits},
+                            {"iv36",json::array({d.iv36[0],d.iv36[1],d.iv36[2],d.iv36[3],d.iv36[4],d.iv36[5]})},
+                            {"iv_total",[&]{int t=0;for(int v:d.iv36)if(v>=0)t+=v;return t;}()},
+                            {"nature36",d.nature36},
                             {"parents",[&]{ json arr=json::array(); for(int pid:{d.parent_a,d.parent_b}){ const Dragon* pd=find_dragon(pid); if(pd) arr.push_back({{"id",pd->id},{"name",pd->name},{"species",pd->species},{"generation",pd->generation}}); } return arr; }()},
                             {"grandparents",[&]{ json arr=json::array(); for(int pid:{d.parent_a,d.parent_b}){ const Dragon* pd=find_dragon(pid); if(!pd) continue; for(int gid:{pd->parent_a,pd->parent_b}){ const Dragon* gd=find_dragon(gid); if(gd) arr.push_back({{"id",gd->id},{"name",gd->name},{"species",gd->species},{"generation",gd->generation}}); } } return arr; }()},
                             {"children",[&]{ json arr=json::array(); for(auto& c:g.dragons) if(c.parent_a==d.id||c.parent_b==d.id) arr.push_back({{"id",c.id},{"name",c.name},{"species",c.species},{"generation",c.generation}}); return arr; }()},
@@ -4629,6 +5061,7 @@ json snapshot(int64_t now, bool full=false) {
     b["enemy"] = json::array();
     for (auto& f : g_battle.enemy) b["enemy"].push_back(fighter_json(f));
     b["log"] = g_battle.log; b["terrain"]=g_battle.terrain; b["weather"]=g_battle.weather; b["combo"]=g_battle.combo; b["cards_used"]=g_battle.cards_used;
+    b["front_index"]=g_battle.front_index;
     s["battle"] = b;
   }
   // ---- LeafDragons 3.0 living world snapshot ----
@@ -4882,7 +5315,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -5597,53 +6030,125 @@ std::string handle_command_inner33(const std::string& command_json) {
       start_battle(mode, level_index, team);
       return respond(true, "Combat commencé !", now).dump();
     }
+    if (op == "battle_switch") {
+      // 36.0 : changer le pet de front (1 fois par tour, sans consommer le tour).
+      if (!g_battle.active || g_battle.finished) return respond(false, "Aucun combat en cours", now).dump();
+      int idx=cmd.value("switch_index",cmd.value("switch_to",cmd.value("index",-1)));
+      if(idx<0||idx>=int(g_battle.player.size())||!g_battle.player[idx].alive())
+        return respond(false,"Switch impossible : pet introuvable ou K.O. — front inchangé",now).dump();
+      if(g_battle.last_switch_turn==g_battle.turn)
+        return respond(false,"Switch déjà utilisé ce tour — front inchangé",now).dump();
+      g_battle.front_index=idx; g_battle.last_switch_turn=g_battle.turn;
+      battle_log(fmt::format("{} passe en front !",g_battle.player[idx].name));
+      return respond(true,fmt::format("{} en front : il utilisera la compétence choisie et sera ciblé en priorité",
+        g_battle.player[idx].name),now).dump();
+    }
     if (op == "battle_action") {
+      // 36.0 : chaque pet vivant des deux camps agit, ordre de vitesse.
+      // Payload compatible : {skill} ; nouveau : {target_index, switch_index}.
       if (!g_battle.active || g_battle.finished) return respond(false, "Aucun combat en cours", now).dump();
       int skill_idx = std::clamp(cmd.value("skill", 0), 0, 3);
+      int target_index = cmd.value("target_index", -1);
+      int switch_index = cmd.value("switch_index", cmd.value("switch_to", -1));
+      if(switch_index>=0){
+        if(switch_index>=int(g_battle.player.size())||!g_battle.player[switch_index].alive())
+          return respond(false,"Switch impossible : pet introuvable ou K.O. — tour non consommé",now).dump();
+        g_battle.front_index=switch_index;
+      }
+      if(g_battle.front_index<0||g_battle.front_index>=int(g_battle.player.size())||
+         !g_battle.player[g_battle.front_index].alive()){
+        g_battle.front_index=0;
+        for(size_t i=0;i<g_battle.player.size();++i)
+          if(g_battle.player[i].alive()){ g_battle.front_index=int(i); break; }
+      }
       Fighter* hero = first_alive(g_battle.player);
       Fighter* foe = first_alive(g_battle.enemy);
       if (!hero || !foe) { finish_battle_if_done(now); return respond(true, "", now).dump(); }
-      ++g_battle.turn;
-      hero->energy=std::min(5,hero->energy+1);
+      Fighter& front=g_battle.player[g_battle.front_index];
       int skill_cost=skill_idx==3?2:skill_idx==0?0:1;
-      if(hero->energy<skill_cost) return respond(false,fmt::format("Énergie insuffisante : {}/{} (attaque de base gratuite)",hero->energy,skill_cost),now).dump();
-      hero->energy-=skill_cost;
-      fighter_upkeep(*hero);
-      if (hero->alive() && hero->stun_turns > 0) {
-        --hero->stun_turns;
-        battle_log(hero->name + " est étourdi et perd son tour !");
-      } else if (hero->alive()) {
-        const Skill& skill = skills()[hero->element][skill_idx];
-        if (skill.kind == 1 || skill.kind == 2) {
-          // Heal/shield the weakest living ally.
-          Fighter* target = hero;
-          for (auto& f : g_battle.player)
-            if (f.alive() && f.hp * 1.0 / f.max_hp < target->hp * 1.0 / target->max_hp) target = &f;
-          apply_hit(*hero, *target, skill);
+      // Refus avant tout effet : cooldown/énergie du front (tick du tour inclus).
+      int eff_cd=std::max(0,front.cooldowns[skill_idx]-1);
+      if(eff_cd>0) return respond(false,fmt::format(
+        "Compétence « {} » en recharge encore {} tour(s) pour {} — tour non consommé",
+        skills()[front.element][skill_idx].name,eff_cd,front.name),now).dump();
+      if(std::min(5,front.energy+1)<skill_cost) return respond(false,fmt::format(
+        "Énergie insuffisante : {}/{} (attaque de base gratuite) — tour non consommé",
+        std::min(5,front.energy+1),skill_cost),now).dump();
+      ++g_battle.turn;
+      for(auto& f:g_battle.player) for(int& c:f.cooldowns) c=std::max(0,c-1);
+      for(auto& f:g_battle.enemy) for(int& c:f.cooldowns) c=std::max(0,c-1);
+      auto weakest=[&](std::vector<Fighter>& team)->Fighter*{
+        Fighter* best=nullptr;
+        for(auto& f:team) if(f.alive()&&(!best||
+          f.hp*1.0/std::max(1,f.max_hp)<best->hp*1.0/std::max(1,best->max_hp))) best=&f;
+        return best; };
+      struct Actor{bool player;int idx;int spd;};
+      std::vector<Actor> order;
+      for(size_t i=0;i<g_battle.player.size();++i)
+        if(g_battle.player[i].alive()) order.push_back({true,int(i),g_battle.player[i].spd});
+      for(size_t i=0;i<g_battle.enemy.size();++i)
+        if(g_battle.enemy[i].alive()) order.push_back({false,int(i),g_battle.enemy[i].spd});
+      std::sort(order.begin(),order.end(),[](const Actor& a,const Actor& b){
+        if(a.spd!=b.spd) return a.spd>b.spd;
+        if(a.player!=b.player) return a.player;
+        return a.idx<b.idx; });
+      for(auto actor:order){
+        if(!team_alive(g_battle.player)||!team_alive(g_battle.enemy)) break;
+        Fighter& f=actor.player?g_battle.player[actor.idx]:g_battle.enemy[actor.idx];
+        if(!f.alive()) continue;
+        f.energy=std::min(5,f.energy+1);
+        fighter_upkeep(f);
+        if(!f.alive()) continue;
+        if(f.stun_turns>0){ --f.stun_turns;
+          battle_log(f.name+" est étourdi et perd son action !"); continue; }
+        int idx=0;
+        if(actor.player&&actor.idx==g_battle.front_index) idx=skill_idx;
+        else if(actor.player){
+          // Alliés : soin si un allié est bas et compétence prête, sinon base.
+          Fighter* low=weakest(g_battle.player);
+          const Skill& s2=skills()[f.element][2];
+          if(low&&low->hp*2<low->max_hp&&(s2.kind==1||s2.kind==2)&&
+             f.cooldowns[2]==0&&f.energy>=1) idx=2;
+          else idx=0;
         } else {
-          apply_hit(*hero, *foe, skill);
-          g_battle.combo++; if(g_battle.combo>=3){ g_battle.combo=0; hero->energy=std::min(5,hero->energy+1); battle_log("Combo x3 : +1 énergie tactique !"); }
+          int want=f.hp*2<f.max_hp&&rng_chance(55)?2:rng_chance(45)?1:rng_chance(35)?3:0;
+          int cost=want==3?2:want==0?0:1;
+          idx=(f.cooldowns[want]==0&&f.energy>=cost)?want:0;
+        }
+        int cost=idx==3?2:idx==0?0:1;
+        if(f.cooldowns[idx]>0||f.energy<cost){ idx=0; cost=0; }
+        f.energy-=cost;
+        f.cooldowns[idx]=idx==3?3:idx==0?0:2;
+        const Skill& skill=skills()[f.element][idx];
+        if(skill.kind==1||skill.kind==2){
+          std::vector<Fighter>& team=actor.player?g_battle.player:g_battle.enemy;
+          Fighter* target=nullptr;
+          if(actor.player&&actor.idx==g_battle.front_index&&target_index>=0&&
+             target_index<int(team.size())&&team[target_index].alive())
+            target=&team[target_index];
+          if(!target) target=weakest(team);
+          if(target) apply_hit(f,*target,skill);
+        } else {
+          std::vector<Fighter>& foes=actor.player?g_battle.enemy:g_battle.player;
+          Fighter* target=nullptr;
+          if(actor.player&&actor.idx==g_battle.front_index&&target_index>=0&&
+             target_index<int(foes.size())&&foes[target_index].alive())
+            target=&foes[target_index]; // cible choisie par le joueur
+          if(!target&&!actor.player&&g_battle.front_index>=0&&
+             g_battle.front_index<int(foes.size())&&foes[g_battle.front_index].alive()&&
+             rng_chance(65))
+            target=&foes[g_battle.front_index]; // front ciblé en priorité
+          if(!target) target=weakest(foes); // défaut intelligent : plus faible
+          if(target){
+            apply_hit(f,*target,skill);
+            if(actor.player){ g_battle.combo++;
+              if(g_battle.combo>=3){ g_battle.combo=0;
+                f.energy=std::min(5,f.energy+1);
+                battle_log("Combo x3 : +1 énergie tactique !"); } }
+          }
         }
       }
       finish_battle_if_done(now);
-      if (!g_battle.finished) {
-        Fighter* enemy = first_alive(g_battle.enemy);
-        Fighter* target = first_alive(g_battle.player);
-        for(auto& f:g_battle.player) if(f.alive()&&target&&(f.hp*1.0/std::max(1,f.max_hp)<target->hp*1.0/std::max(1,target->max_hp)||element_multiplier(enemy?enemy->element:0,f.element)>1.2)) target=&f;
-        if (enemy && target) {
-          fighter_upkeep(*enemy);
-          if (enemy->alive() && enemy->stun_turns > 0) {
-            --enemy->stun_turns;
-            battle_log(enemy->name + " est étourdi !");
-          } else if (enemy->alive()) {
-            int idx = enemy->hp*2<enemy->max_hp&&rng_chance(55)?2:rng_chance(45)?1:rng_chance(35)?3:0;
-            const Skill& skill = skills()[enemy->element][idx];
-            if (skill.kind == 1 || skill.kind == 2) apply_hit(*enemy, *enemy, skill);
-            else apply_hit(*enemy, *target, skill);
-          }
-        }
-        finish_battle_if_done(now);
-      }
       return respond(true, g_battle.finished ? (g_battle.won ? "Victoire !" : "Défaite") : "", now).dump();
     }
     if (op == "battle_flee") {
@@ -7186,6 +7691,11 @@ std::string handle_command_inner33(const std::string& command_json) {
           ?fmt::format(" • 🏆 PROMOTION ligue {} !",league_name_after):std::string("")),now).dump();
     }
 
+    if(op=="feature36"){
+      std::string r36=feature36_command(cmd,now);
+      if(!r36.empty()) return r36;
+      return respond(false,"Système 36.0 inconnu",now).dump();
+    }
     if(op=="feature35"){
       std::string r35=feature35_command(cmd,now);
       if(!r35.empty()) return r35;
