@@ -187,7 +187,10 @@ public class MainActivity extends Activity {
     private int mode26 = 0; // 0 village 1 ville 2 arène 3 boss 4 campagne 5 MMO 6 raid 7 ligues/clan
     // 29 : showcase hebdo (duo auto, aperçu manuel) + rangées menu défilantes.
     private int showcaseDuo29 = -1;
-    private int hubCat37 = -1; private float petYaw37 = 0f; private int cineFromStage37 = -1; // -1 auto semaine, 0 Soleil/Lune, 1 Épée/Bouclier
+    private int hubCat37 = -1; private float petYaw37 = 0f; private int cineFromStage37 = -1;
+    private int menuPet40Id = -1; private String menuReact40 = ""; private long menuReact40Start = 0;
+    private float menuPet40Yaw = 0f, menuPet40Zoom = 1f;
+    private float menuPet40X = -999, menuPet40Y = -999, menuPet40W = 0, menuPet40H = 0; // -1 auto semaine, 0 Soleil/Lune, 1 Épée/Bouclier
     private float menuRowA29 = 0f, menuRowB29 = 0f; // décalages horizontaux des rangées
     private float menuRowsTop29 = 0f, menuRowsBottom29 = 0f; // zone tactile des rangées
     private int social26Index = 0, boss26Wave = 1, mmo26Chat = 0;
@@ -916,9 +919,10 @@ public class MainActivity extends Activity {
                 cine = true; cineKind = kind; cineTitle = title; cineMsg = msg; cineCount = cnt;
                 cineStart = System.currentTimeMillis();
                 long base = "egg".equals(kind) ? (cnt >= 10 ? 9500 : cnt >= 3 ? 6800 : 4600)
-                        : "portal".equals(kind) ? (cnt >= 10 ? 8000 : 4800) : 4200;
+                        : "portal".equals(kind) ? (cnt >= 10 ? 8000 : 4800)
+                        : "evolution".equals(kind) ? 7200 : 4200; // 40 évolution maximale plein écran
                 if (prefs != null && prefs.getBoolean("cine_auto", false)) base = base * 2 / 3;
-                if (calmMode()) base = 2600;
+                if (calmMode()) base = "evolution".equals(kind) ? 3600 : 2600;
                 cineDuration = base;
                 JSONArray dr = state == null ? null : state.optJSONArray("dragons");
                 cineDragonId = extra != null && extra.has("dragon_id") ? extra.optInt("dragon_id")
@@ -1786,6 +1790,55 @@ public class MainActivity extends Activity {
                 c.drawBitmap(b, null, new RectF((x-size/2)*u(), (y-size/2)*u(), (x+size/2)*u(), (y+size/2)*u()), paint);
             }
             paint.setAlpha(255);
+        }
+        // ===== 40 interactions visibles + décors/effets IA originaux anime40 =====
+        private Bitmap anime40Bitmap(String name) {
+            String path = "anime40/" + name + ".webp";
+            Bitmap b = artCache.get(path);
+            if (b == null) { b = decodeSampledAsset(path, 1280); if (b != null) artCache.put(path, b); }
+            return b;
+        }
+        private void drawAnime40Cover(Canvas c, String name, float x, float y, float w, float h) {
+            Bitmap b = anime40Bitmap(name); if (b == null) { drawArtCover(c, "kingdom", x, y, w, h); return; }
+            float scale = Math.max(w / b.getWidth(), h / b.getHeight());
+            float dw = b.getWidth() * scale, dh = b.getHeight() * scale;
+            float drift = calmMode() ? 0 : (float)Math.sin(System.currentTimeMillis()/5200.0) * Math.min(1.2f, w*0.012f);
+            c.save(); c.clipRect(x*u(), y*u(), (x+w)*u(), (y+h)*u());
+            paint.setShader(null); paint.setAlpha(255);
+            c.drawBitmap(b, null, new RectF((x+(w-dw)/2+drift)*u(), (y+(h-dh)/2)*u(),
+                    (x+(w+dw)/2+drift)*u(), (y+(h+dh)/2)*u()), paint);
+            c.restore();
+        }
+        private void drawFx40(Canvas c, int idx, float cx, float cy, float size, int alpha) {
+            Bitmap b = anime40Bitmap(String.format("fx%02d", Math.floorMod(idx,16))); if (b == null) return;
+            paint.setShader(null); paint.setAlpha(Math.max(0, Math.min(255, alpha)));
+            c.drawBitmap(b, null, new RectF((cx-size/2)*u(), (cy-size/2)*u(), (cx+size/2)*u(), (cy+size/2)*u()), paint);
+            paint.setAlpha(255);
+        }
+        private void drawAnimatedDecor40(Canvas c, float left, float top, float w, float h) {
+            if (calmMode()) return;
+            double t = System.currentTimeMillis()/1000.0;
+            int[] fx = {0,1,5,12,14,15};
+            for (int i=0;i<fx.length;i++) {
+                float x = left + w*(0.07f+i*0.17f) + (float)Math.sin(t*0.65+i*1.9)*1.4f;
+                float y = top + h*(0.14f+(i%3)*0.25f) + (float)Math.cos(t*0.8+i)*1.1f;
+                drawFx40(c, fx[i], x, y, 4.6f+(i%3)*1.3f, 135);
+            }
+        }
+        private void interact40(JSONObject d, String kind) {
+            if (d == null) return;
+            menuPet40Id = d.optInt("id"); menuReact40 = kind; menuReact40Start = System.currentTimeMillis();
+            vibrate("jouer".equals(kind) ? 45 : 25);
+            if ("nourrir".equals(kind)) command("feed_batch", extra("dragon_id", menuPet40Id, "count", 1), true);
+            else command("pet_interact40", extra("dragon_id", menuPet40Id, "kind", kind), true);
+            invalidate();
+        }
+        private void startDuel40(JSONObject d) {
+            if (d == null) return;
+            menuPet40Id = d.optInt("id");
+            JSONArray team = new JSONArray(); team.put(menuPet40Id);
+            command("battle_start", extra("mode", "duel40", "level", 0, "team", team), true);
+            goScreen(SCR_BATTLE, "Duel 1 VS 1", "Ton pet énorme contre un rival simulé hors ligne…", "⚔️");
         }
         private int animQuality() { return calmMode() ? 0 : glQuality() == 0 ? 1 : glQuality() == 1 ? 2 : 3; }
         private float smooth(float a, float b, float x) {
@@ -3379,7 +3432,7 @@ public class MainActivity extends Activity {
             // (glisser horizontal ou flèches) avec TOUS les modes visibles.
             float left = -ox() / u(), right = left + getWidth() / u(), hU = viewH(), W = right - left;
             float navTop = hU - 9f;
-            drawArtCover(c, "kingdom", left, 0, W, navTop);
+            drawAnime40Cover(c, "menu", left, 0, W, navTop); drawAnimatedDecor40(c, left, 0, W, navTop);
             paint.setColor(0x4205030D); c.drawRect(left * u(), 0, right * u(), navTop * u(), paint);
             // Bandeau haut : titre + profil/ressources, rien d'autre.
             textW(c, "LEAF OF LEGEND", left + 3, 6.4f, 5.4f, Color.WHITE, true, Math.max(20f, (right - 47f) - (left + 3f)));
@@ -3403,8 +3456,8 @@ public class MainActivity extends Activity {
             c.save();
             c.clipRect((showX + 0.8f) * u(), (showY + 0.8f) * u(),
                     (showX + showW - 0.8f) * u(), (showY + showH - 0.8f) * u());
-            drawArtCover(c, duo == 0 ? "sunmoon" : "swordshield",
-                    showX + 0.8f, showY + 0.8f, showW - 1.6f, showH - 1.6f);
+            drawAnime40Cover(c, "menu", showX + 0.8f, showY + 0.8f, showW - 1.6f, showH - 1.6f);
+            drawAnimatedDecor40(c, showX, showY, showW, showH);
             paint.setColor(0x3005030D);
             c.drawRect(showX * u(), showY * u(), (showX + showW) * u(), (showY + showH) * u(), paint);
             c.restore();
@@ -3437,12 +3490,45 @@ public class MainActivity extends Activity {
                     if ((pass == 0) != (d.optInt("deck_slot", -1) >= 0)) continue;
                     menuPets.add(d);
                 }
+            if (!menuPets.isEmpty() && dragonById(menuPet40Id) == null) menuPet40Id = menuPets.get(0).optInt("id");
+            JSONObject selected40 = null;
             for (int i = 0; i < menuPets.size(); i++) {
                 JSONObject d = menuPets.get(i);
-                drawDragonEx(c, showX + showW * (i == 0 ? 0.30f : 0.70f), petY, petSize,
+                boolean sel40 = d.optInt("id") == menuPet40Id;
+                if (sel40) selected40 = d;
+                float px40 = showX + showW * (i == 0 ? 0.29f : 0.71f);
+                float reactP = sel40 && !calmMode() ? Math.min(1f, (System.currentTimeMillis()-menuReact40Start)/900f) : 1f;
+                float jump40 = sel40 && reactP < 1f ? -(float)Math.sin(reactP*Math.PI) * petSize*0.38f : 0f;
+                float size40 = petSize * (sel40 ? 1.18f * menuPet40Zoom : 0.92f);
+                if (sel40) { menuPet40X = px40-size40; menuPet40Y = petY-size40; menuPet40W = size40*2; menuPet40H = size40*1.9f; }
+                drawDragonEx(c, px40 + (sel40 ? menuPet40Yaw*2.2f : 0), petY + jump40, size40,
                         speciesOf(d.optString("species")), d.optInt("stage"), i == 1, d);
-                textCenterFit(c, d.optString("name"), showX + showW * (i == 0 ? 0.30f : 0.70f),
-                        petY + petSize * 0.95f, 2.8f, Color.WHITE, true, showW * 0.36f);
+                if (sel40 && reactP < 1f) {
+                    int fx40 = "jouer".equals(menuReact40) ? 3 : "appeler".equals(menuReact40) ? 1
+                            : "danser".equals(menuReact40) ? 5 : "nourrir".equals(menuReact40) ? 2 : 0;
+                    for (int k=0;k<5;k++) drawFx40(c, fx40, px40+(k-2)*4.2f,
+                            petY-petSize*0.75f-reactP*5f+Math.abs(k-2)*1.2f, 5.2f, (int)(255*(1-reactP*0.55f)));
+                    textCenterFit(c, "appeler".equals(menuReact40) ? "♪ Miaou-légende !" : "jouer".equals(menuReact40) ? "★ Hop !" : "♥",
+                            px40, petY-petSize*1.25f, 3.4f, 0xFFFFE58A, true, showW*0.38f);
+                }
+                textCenterFit(c, (sel40 ? "♥ " : "") + d.optString("name") + " • lien " + d.optInt("bond") + "/100", px40,
+                        petY + petSize * 0.95f, 2.8f, sel40 ? 0xFFFFE58A : Color.WHITE, true, showW * 0.40f);
+                final JSONObject pet40 = d;
+                touch(px40-petSize, petY-petSize, petSize*2, petSize*1.9f, () -> interact40(pet40, "caresse"));
+            }
+            if (selected40 != null) {
+                float by40 = showY + showH - 23.2f;
+                String[][] acts40 = {{"♥ Caresser","caresse"},{"🍖 Nourrir","nourrir"},{"⚽ Jouer","jouer"},
+                        {"♪ Appeler","appeler"},{"★ Danser","danser"},{"⚔️ 1 VS 1","duel"}};
+                float bw40 = (showW - 5f) / 6f;
+                for (int i=0;i<acts40.length;i++) {
+                    final String act40 = acts40[i][1]; final JSONObject pet40 = selected40;
+                    button(c, showX+2+i*(bw40+0.2f), by40, bw40-0.2f, 6.4f, acts40[i][0],
+                            "duel".equals(act40) ? 0xFFB91C1C : 0xE617082E,
+                            () -> { if ("duel".equals(act40)) startDuel40(pet40); else interact40(pet40, act40); });
+                }
+                textCenterFit(c, "Touche ton pet • glisse pour tourner • pince ou ＋/－ pour zoomer",
+                        showX+showW/2, by40-1.2f, 2.45f, Color.WHITE, true, showW-4);
             }
             if (menuPets.isEmpty()) drawArtCellAnim(c, 8, showX + showW / 2f, petY, petSize, false, 6, 9, 4, 0.85f);
             // Taux réels du moteur summon15 + garantie x10.
@@ -4505,8 +4591,10 @@ public class MainActivity extends Activity {
             float left = -ox() / u(), right = left + getWidth() / u(), hU = viewH(), W = right - left;
             suppressGLFrame = true;
             buttons.clear(); // 36 modal plein écran : tap = passer, rien ne traverse
-            drawArtCover(c, "battle".equals(cineKind) || "victory".equals(cineKind) || "defeat".equals(cineKind)
+            if ("evolution".equals(cineKind) || "fusion".equals(cineKind)) drawAnime40Cover(c, "evo", left, 0, W, hU);
+            else drawArtCover(c, "battle".equals(cineKind) || "victory".equals(cineKind) || "defeat".equals(cineKind)
                     || "boss".equals(cineKind) ? "battle" : "kingdom", left, 0, W, hU, 255, 0.05f);
+            drawAnimatedDecor40(c, left, 0, W, hU);
             paint.setShader(null); paint.setColor(0x660B0620); c.drawRect(left * u(), 0, right * u(), getHeight(), paint);
             float cx = 50, cy = hU * 0.44f;
             // faisceaux + particules
@@ -4612,9 +4700,12 @@ public class MainActivity extends Activity {
                     paint.setShader(new LinearGradient(0,0,0,getHeight(),0x00FFFFFF,0xCCB9F6CA,Shader.TileMode.CLAMP));
                     c.drawRect((cx-8)*u(),0,(cx+8)*u(),getHeight(),paint); paint.setShader(null);
                 }
-                float evoSize = 19f * (0.65f + 0.35f * Math.min(1f, p * 1.8f));
+                float evoSize = (evo37 ? 27f : 19f) * (0.55f + 0.45f * Math.min(1f, p * 1.8f)); // 40 prend tout l’écran
                 drawDragonEx(c, cx, cy - (calmMode() ? 0 : (float) Math.sin(p * Math.PI) * 3f),
                         evoSize, sp, stage, "defeat".equals(cineKind), d);
+                if (evo37) for (int k=0;k<8;k++) drawFx40(c, k%2==0?15:14,
+                        cx+(float)Math.cos(k*Math.PI/4+age/900.0)*24f,
+                        cy+(float)Math.sin(k*Math.PI/4+age/900.0)*15f, 7f, 220);
                 if (evo37) drawArmor37(c, cx, cy, evoSize * 0.62f,
                         sp == null ? 0 : sp.optInt("element"), stage, 0f);
                 if (evo37 && p >= 0.52f && p < 0.66f) {
@@ -8592,7 +8683,9 @@ public class MainActivity extends Activity {
                 button(c, 67, y, 30, 9, "🏰 Visiter un royaume", 0xFF312E81,
                         () -> command("visit_kingdom15", null, true));
                 y += 12;
-                button(c, 8, y, 84, 11, "🏆 Arène — " + state.optString("arena_league")
+                button(c, 3, y, 45, 11, "⚔️ DUEL 1 VS 1 plein écran", 0xFFB91C1C,
+                        () -> startDuel40(list.isEmpty() ? null : list.get(0)));
+                button(c, 50, y, 47, 11, "🏆 Arène 3v3 — " + state.optString("arena_league")
                                 + " (" + state.optInt("arena_points") + " pts)", 0xFFEF6C00,
                         () -> command("battle_start", extra("mode", "arene", "level", 0), true));
                 y += 14;
@@ -8700,7 +8793,7 @@ public class MainActivity extends Activity {
             Path arenaClip = new Path();
             arenaClip.addRect(new RectF(2 * u(), y * u(), 98 * u(), (y + 84) * u()), Path.Direction.CW);
             c.clipPath(arenaClip);
-            drawArtCover(c, "battle", 2, y, 96, 84, 255, 0f);
+            drawAnime40Cover(c, "duel40".equals(battle.optString("mode")) ? "duel" : "battle", 2, y, 96, 84); drawAnimatedDecor40(c, 2, y, 96, 84);
             paint.setShader(new LinearGradient(0, y * u(), 0, (y + 84) * u(),
                     0x22060A24, 0x33060A24, Shader.TileMode.CLAMP));
             c.drawRect(2 * u(), y * u(), 98 * u(), (y + 84) * u(), paint);
@@ -8723,14 +8816,14 @@ public class MainActivity extends Activity {
                 for (int i = 0; i < enemy.length(); i++) {
                     JSONObject f = enemy.optJSONObject(i);
                     if (f == null) continue;
-                    float cx = enemy.length() == 1 ? 50 : 20 + i * 30;
+                    float cx = "duel40".equals(battle.optString("mode")) ? 74 : enemy.length() == 1 ? 50 : 20 + i * 30;
                     paint.setColor(0x66000000);
                     c.drawOval(new RectF((cx - 15) * u(), (y + 19) * u(), (cx + 15) * u(), (y + 25) * u()), paint);
                     paint.setColor(0x33FFFFFF);
                     c.drawOval(new RectF((cx - 15) * u(), (y + 17.5f) * u(), (cx + 15) * u(), (y + 23.5f) * u()), paint);
                     int savedPoseE = poseOverride; poseOverride = f.optInt("hp") > 0 ? 7 : 5;
                     pushGLClip(cx - 15, y + 0.5f, 30, 23.5f);
-                    drawDragonEx(c, cx, y + 13, enemy.length() == 1 ? 17 : 13.5f,
+                    drawDragonEx(c, cx, y + 13, "duel40".equals(battle.optString("mode")) ? 21f : enemy.length() == 1 ? 17 : 13.5f,
                             speciesOf(f.optString("species")), f.optInt("stage"), true, f);
                     popGLClip();
                     poseOverride = savedPoseE;
@@ -8745,7 +8838,8 @@ public class MainActivity extends Activity {
                 }
             }
             y += 37;
-            textCenter(c, "— VS —", 50, y + 4, 4.5f, 0xFFFFE58A, true);
+            textCenter(c, "duel40".equals(battle.optString("mode")) ? "⚔️ 1 VS 1 ⚔️" : "— VS —", 50, y + 4, "duel40".equals(battle.optString("mode")) ? 6f : 4.5f, 0xFFFFE58A, true);
+            if ("duel40".equals(battle.optString("mode"))) { drawFx40(c, 9, 50, y+4, 10f, 220); drawFx40(c, 11, 42, y+4, 7f, 190); drawFx40(c, 10, 58, y+4, 7f, 190); }
             y += 7;
             JSONObject hero = null;
             if (player != null) {
@@ -8753,14 +8847,14 @@ public class MainActivity extends Activity {
                     JSONObject f = player.optJSONObject(i);
                     if (f == null) continue;
                     if (hero == null && f.optInt("hp") > 0) hero = f;
-                    float cx = 20 + i * 30;
+                    float cx = "duel40".equals(battle.optString("mode")) ? 26 : 20 + i * 30;
                     paint.setColor(0x66000000);
                     c.drawOval(new RectF((cx - 15) * u(), (y + 19) * u(), (cx + 15) * u(), (y + 25) * u()), paint);
                     paint.setColor(0x33FFFFFF);
                     c.drawOval(new RectF((cx - 15) * u(), (y + 17.5f) * u(), (cx + 15) * u(), (y + 23.5f) * u()), paint);
                     int savedPoseP = poseOverride; poseOverride = f.optInt("hp") > 0 ? 3 : 5;
                     pushGLClip(cx - 15, y + 0.5f, 30, 23.5f);
-                    drawDragonEx(c, cx, y + 12, 16.5f, speciesOf(f.optString("species")), f.optInt("stage"), false, f);
+                    drawDragonEx(c, cx, y + 12, "duel40".equals(battle.optString("mode")) ? 21f : 16.5f, speciesOf(f.optString("species")), f.optInt("stage"), false, f);
                     popGLClip();
                     poseOverride = savedPoseP;
                     textCenterFit(c, f.optString("name") + " Niv." + f.optInt("level"), cx, y + 25.5f, 3.6f, Color.WHITE, true, 28.5f);
@@ -11406,13 +11500,18 @@ public class MainActivity extends Activity {
                             && yUnits >= islandSceneTop - scroll && yUnits <= islandSceneBottom - scroll;
                     return true;
                 case MotionEvent.ACTION_POINTER_DOWN:
-                    if ((screen == SCR_KINGDOM || screen == SCR_WORLD3D || screen == SCR_RAID_BATTLE25) && event.getPointerCount() >= 2) {
+                    if ((screen == SCR_KINGDOM || screen == SCR_WORLD3D || screen == SCR_RAID_BATTLE25 || screen == SCR_MENU) && event.getPointerCount() >= 2) {
                         pinchDist = (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
                         pinchMidX = (event.getX(0)+event.getX(1))/2f; pinchMidY = (event.getY(0)+event.getY(1))/2f;
                         dragged = true;
                     }
                     return true;
                 case MotionEvent.ACTION_MOVE:
+                    if (screen == SCR_MENU && event.getPointerCount() >= 2 && pinchDist > 0) {
+                        float nd40 = (float) Math.hypot(event.getX(0)-event.getX(1), event.getY(0)-event.getY(1));
+                        menuPet40Zoom = Math.max(0.75f, Math.min(1.65f, menuPet40Zoom * nd40 / pinchDist));
+                        pinchDist = nd40; dragged = true; invalidate(); return true;
+                    }
                     if ((screen == SCR_KINGDOM || screen == SCR_WORLD3D || screen == SCR_RAID_BATTLE25) && event.getPointerCount() >= 2 && pinchDist > 0) {
                         float nd = (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
                         float mx=(event.getX(0)+event.getX(1))/2f, my=(event.getY(0)+event.getY(1))/2f;
@@ -11428,6 +11527,13 @@ public class MainActivity extends Activity {
                     }
                     float dy = (lastY - y) / u();
                     if (Math.abs(y - downY) > 14 || Math.abs(x - downX) > 14) dragged = true;
+                    if (dragged && screen == SCR_MENU && menuPet40W > 0
+                            && downX/u() >= menuPet40X && downX/u() <= menuPet40X+menuPet40W
+                            && downY/u() >= menuPet40Y && downY/u() <= menuPet40Y+menuPet40H) {
+                        menuPet40Yaw = Math.max(-1f, Math.min(1f, menuPet40Yaw + (x-lastX)/u()*0.08f));
+                        menuPet40Zoom = Math.max(0.75f, Math.min(1.65f, menuPet40Zoom - (y-lastY)/u()*0.01f));
+                        lastX=x; lastY=y; invalidate(); return true;
+                    }
                     // 29 : glisser horizontal sur les rangées du menu = défilement des icônes.
                     if (dragged && screen == SCR_MENU && downY / u() >= menuRowsTop29
                             && downY / u() <= menuRowsBottom29) {

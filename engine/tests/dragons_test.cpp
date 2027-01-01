@@ -2287,3 +2287,28 @@ TEST_CASE("38 camera raid 360 zoom pan sauvegarde v38") {
   REQUIRE(s["modes38"]["coevo_count"].get<int>() >= 1);
   REQUIRE(s["food"].get<int64_t>() == 10000 - 120);
 }
+
+TEST_CASE("40 interactions menu duel 1v1 sauvegarde v40") {
+  reset_game(); cmd("state", 970001);
+  auto s = cmd("state", 970002)["state"];
+  REQUIRE(s["dragons"].size() >= 1);
+  int id = s["dragons"][0]["id"]; int bond0 = s["dragons"][0]["bond"];
+  REQUIRE(cmd("pet_interact40", 970003, {{"dragon_id", id}, {"kind", "jouer"}})["ok"] == true);
+  REQUIRE(cmd("pet_interact40", 970004, {{"dragon_id", id}, {"kind", "inconnu"}})["ok"] == false);
+  REQUIRE(cmd("pet_interact40", 970005, {{"dragon_id", -999}, {"kind", "caresse"}})["ok"] == false);
+  s = cmd("state", 970006)["state"];
+  REQUIRE(s["dragons"][0]["bond"].get<int>() == std::min(100, bond0 + 3));
+  REQUIRE(s["modes40"]["interactions"] == 1);
+  REQUIRE(cmd("battle_start", 970007, {{"mode", "duel40"}, {"level", 0}, {"team", json::array({id})}})["ok"] == true);
+  s = cmd("state", 970008)["state"];
+  REQUIRE(s["battle"]["mode"] == "duel40");
+  REQUIRE(s["battle"]["player"].size() == 1);
+  REQUIRE(s["battle"]["enemy"].size() == 1);
+  REQUIRE(s["modes40"]["duel_played"] == 1);
+  auto exported = json::parse(export_save());
+  REQUIRE(exported["schema"] == 17); REQUIRE(exported.contains("v40"));
+  REQUIRE(import_save(exported.dump()));
+  exported.erase("v40"); REQUIRE(import_save(exported.dump()));
+  exported["v40"] = {{"interactions", "beaucoup"}}; REQUIRE(import_save(exported.dump()));
+  REQUIRE(cmd("state", 970009)["state"]["dragons"].size() >= 1);
+}

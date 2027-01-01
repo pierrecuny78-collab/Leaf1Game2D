@@ -658,6 +658,7 @@ struct Game {
   // Castle Clash 360°/zoom/pan mémorisée dans la sauvegarde du jeu.
   double cam38_yaw=-0.62, cam38_pitch=0.84, cam38_dist=46.0;
   double cam38_panx=0.0, cam38_panz=-2.0; int cam38_uses=0, coevo38_count=0;
+  int interact40_count=0, duel40_wins=0, duel40_played=0; std::map<std::string,int> interact40_kinds;
 };
 
 Game g;
@@ -3920,6 +3921,8 @@ json save_json() {
     {"panx",g.cam38_panx},{"panz",g.cam38_panz},{"uses",g.cam38_uses},{"coevo",g.coevo38_count}};
   j["v39"]={{"kingdom_player_placements_only",true},{"raid_owned_pets_only",true},
     {"direction","Castle Clash + Yo-kai Watch + Pokemon, aucun Elvenar"}};
+  j["v40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},
+    {"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -4492,6 +4495,13 @@ bool load_json(const json& j) {
       ng.cam38_panz=std::clamp(v.value("panz",-2.0),-18.0,12.0);
       ng.cam38_uses=std::clamp(v.value("uses",0),0,1000000);
       ng.coevo38_count=std::clamp(v.value("coevo",0),0,1000000);
+    try{ auto v=j.value("v40",json::object()); // 40 additif schéma 17
+      ng.interact40_count=std::clamp(v.value("interactions",0),0,100000000);
+      ng.interact40_kinds=v.value("kinds",std::map<std::string,int>{});
+      ng.duel40_wins=std::clamp(v.value("duel_wins",0),0,100000000);
+      ng.duel40_played=std::clamp(v.value("duel_played",0),0,100000000);
+      for(auto& kv:ng.interact40_kinds) kv.second=std::clamp(kv.second,0,1000000);
+    }catch(...){ /* v40 corrompu : défauts, sauvegarde gardée */ }
     }catch(...){ /* champs 38.0 corrompus : défauts, partie gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
@@ -5481,7 +5491,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}};
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}};
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -5669,6 +5679,7 @@ void start_battle(const std::string& mode, int level_index, const std::vector<in
     for (size_t i = 0; i < std::min<size_t>(sorted.size(), 3); ++i) team.push_back(sorted[i]);
   }
   std::sort(team.begin(),team.end(),[](Dragon* a,Dragon* b){return a->formation<b->formation;});
+  if(mode=="duel40" && team.size()>1) team.resize(1); // 40 vrai 1 VS 1
   for (auto* d : team) g_battle.player.push_back(make_fighter(*d));
   if(mode=="raid"||mode=="defense"){
     // Bâtiments/héros réels mais bornés : le royaume aide sans rendre le combat trivial.
@@ -5685,13 +5696,15 @@ void start_battle(const std::string& mode, int level_index, const std::vector<in
                     : mode == "tournoi" ? 3 + g.tournament_round * 2
                     : mode == "monstre" ? 2 + g.player_level
                     : mode == "raid" || mode=="defense" ? 3 + level_index/3 + g.player_level/2
+                    : mode == "duel40" ? (team.empty()?2:team[0]->level+1)
                     : mode == "bot" || mode=="guerre" ? 4 + g.player_level + level_index/4
                                      : 2 + g.arena_points / 60 + rng_int(3);
-  int enemy_count = (mode == "boss" || mode=="guilde" || mode=="monstre") ? 1 : 3;
+  int enemy_count = (mode == "boss" || mode=="guilde" || mode=="monstre" || mode=="duel40") ? 1 : 3;
   for (int i = 0; i < enemy_count; ++i) {
     Fighter e = make_enemy(enemy_level + rng_int(2), -1);
     if (mode == "boss" || mode=="guilde") { e.max_hp = e.hp = e.max_hp * 3; e.name = "Gardien " + e.name; }
     if (mode == "monstre") { e.monster=true; e.max_hp=e.hp=e.max_hp*2; e.name="Monstre "+e.name; }
+    if (mode == "duel40") { e.max_hp=e.hp=int(e.max_hp*1.35); e.atk=int(e.atk*1.08); }
     if (rng_chance(2)) e.shiny=true;
     g_battle.enemy.push_back(e);
   }
@@ -5716,6 +5729,9 @@ void finish_battle_if_done(int64_t now) {
       int stars = std::clamp(alive, 1, 3);
       if (stars > g.stars[idx]) g.stars[idx] = stars;
       gold += idx * 15; xp += idx * 3;
+    } else if (g_battle.mode == "duel40") {
+      g.duel40_wins++; gold += 260; food += 70; xp += 45; g.arena_points += 18;
+      if(rng_chance(35)) g.gems += 1;
     } else if (g_battle.mode == "arene") {
       g.arena_points += 30; ++g.arena_wins; gold += 150;
       if (rng_chance(30)) g.gems += 1;
@@ -6209,6 +6225,18 @@ std::string handle_command_inner33(const std::string& command_json) {
       return respond(true, fmt::format("Expédition terminée : +{} or, +{} nourriture{}", gold, food,
                                        gems ? fmt::format(", +{} gemmes", gems) : ""), now).dump();
     }
+    if (op == "pet_interact40") { // 40 menu vivant : caresser/jouer/appeler
+      Dragon* d=find_dragon(cmd.value("dragon_id",-1));
+      std::string kind=cmd.value("kind",std::string("caresse"));
+      if(!d) return respond(false,"Pet introuvable — aucune interaction appliquée",now).dump();
+      if(kind!="caresse"&&kind!="jouer"&&kind!="appeler"&&kind!="danser")
+        return respond(false,"Interaction inconnue — aucun effet",now).dump();
+      int gain=kind=="jouer"?3:kind=="danser"?2:1;
+      d->bond=std::min(100,d->bond+gain); d->xp+=kind=="jouer"?4:2;
+      g.interact40_count++; g.interact40_kinds[kind]++;
+      std::string cry=kind=="appeler"?"répond par un petit cri joyeux !":kind=="jouer"?"saute partout avec sa balle !":kind=="danser"?"tourne et danse avec des étoiles !":"ferme les yeux, tout content !";
+      return respond(true,fmt::format("{} {} Lien {}/100 • interactions {}",d->name,cry,d->bond,g.interact40_count),now).dump();
+    }
     if (op == "battle_start") {
       std::string mode = cmd.value("mode", std::string("aventure"));
       int level_index = cmd.value("level", 0);
@@ -6220,6 +6248,7 @@ std::string handle_command_inner33(const std::string& command_json) {
           return respond(false, "Termine d'abord le niveau précédent", now).dump();
       }
       if (g.dragons.empty()) return respond(false, "Aucun dragon pour combattre", now).dump();
+      if(mode=="duel40") g.duel40_played++;
       start_battle(mode, level_index, team);
       return respond(true, "Combat commencé !", now).dump();
     }
