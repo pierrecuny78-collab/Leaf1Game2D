@@ -667,6 +667,12 @@ struct Game {
   bool battle42_active=false; int battle42_enemy_hp=0,battle42_enemy_max=0,battle42_turn=0;
   int battle42_energy=0,battle42_shield=0,battle42_trap=-1,battle42_enemy_ult=0;
   std::vector<int> hand42; std::string battle42_log;
+  // Leaf of Legend 43.0 (schéma 17, bloc additif "v43") : menu 2D déplaçable,
+  // MMO 4D (couches temps), sauvage 5D (dimensions), jeux nommés, style pets.
+  int menu43_x=500, menu43_pet=-1, layer43=1, biome43=0;
+  std::map<std::string,int> counts43, wins43;
+  std::map<std::string,std::string> style43; // dragon_id -> "aura|accessoire|palette|traînée"
+  std::vector<std::string> journal43;
 };
 
 Game g;
@@ -3939,6 +3945,9 @@ json save_json() {
     {"enemy_max",g.battle42_enemy_max},{"turn",g.battle42_turn},{"energy",g.battle42_energy},
     {"shield",g.battle42_shield},{"trap",g.battle42_trap},{"enemy_ult",g.battle42_enemy_ult},
     {"hand",g.hand42},{"battle_log",g.battle42_log}};
+  j["v43"]={{"menu_x",g.menu43_x},{"menu_pet",g.menu43_pet},{"layer",g.layer43},
+    {"biome",g.biome43},{"counts",g.counts43},{"wins",g.wins43},
+    {"style",g.style43},{"journal",g.journal43}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -4545,6 +4554,19 @@ bool load_json(const json& j) {
       ng.battle42_log=v.value("battle_log",std::string(""));
       if(ng.battle42_enemy_hp<=0) ng.battle42_active=false;
     }catch(...){ /* v42 corrompu : défauts, sauvegarde gardée */ }
+    try{ auto v=j.value("v43",json::object()); // 43 additif schéma 17
+      ng.menu43_x=std::clamp(v.value("menu_x",500),0,1000);
+      ng.menu43_pet=v.value("menu_pet",-1);
+      ng.layer43=std::clamp(v.value("layer",1),0,3);
+      ng.biome43=std::clamp(v.value("biome",0),0,4);
+      ng.counts43=v.value("counts",std::map<std::string,int>{});
+      ng.wins43=v.value("wins",std::map<std::string,int>{});
+      for(auto& kv:ng.counts43) kv.second=std::clamp(kv.second,0,1000000);
+      for(auto& kv:ng.wins43) kv.second=std::clamp(kv.second,0,1000000);
+      ng.style43=v.value("style",std::map<std::string,std::string>{});
+      ng.journal43=v.value("journal",std::vector<std::string>{});
+      if(ng.journal43.size()>40) ng.journal43.erase(ng.journal43.begin(),ng.journal43.end()-40);
+    }catch(...){ /* v43 absent/corrompu : défauts, sauvegarde gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -5032,6 +5054,56 @@ json modes42_json(int64_t now){
 void journal42_push(const std::string& msg){
   g.journal42.push_back(msg);
   if(g.journal42.size()>40) g.journal42.erase(g.journal42.begin(),g.journal42.end()-40);
+}
+void journal43_push(const std::string& msg){
+  g.journal43.push_back(msg);
+  if(g.journal43.size()>40) g.journal43.erase(g.journal43.begin(),g.journal43.end()-40);
+}
+json modes43_json(int64_t now){
+  (void)now;
+  static const char* layers[]={"Aube des échos","Jour partagé","Crépuscule des guildes","Nuit des portails"};
+  static const char* layer_desc[]={"Les échos d'hier rejouent tes victoires en fantômes dorés.",
+    "Ville partagée : dresseurs, marché et guilde visibles (simulés hors ligne).",
+    "Les guildes se rassemblent : boss, dons et guerre simulés hors ligne.",
+    "Portails temporels : saute d'une couche à l'autre, trésors de nuit."};
+  static const char* biomes[]={"Forêt de cristal","Désert flottant","Récif sous bulle","Îles volcaniques","Aurore cosmique"};
+  static const char* biome_desc[]={"Esprits de sève et de lumière entre les cristaux.",
+    "Dunes suspendues, vents de sable doré, pets du soleil.",
+    "Bulle d'océan dans le ciel : coraux, bulles et pets abyssaux.",
+    "Îles de lave douce, forges naturelles et pets de feu.",
+    "Ciel d'aurores, étoiles basses et pets cosmiques."};
+  json lj=json::array(), bj=json::array();
+  for(int i=0;i<4;++i) lj.push_back({{"index",i},{"name",layers[i]},{"desc",layer_desc[i]},{"active",i==g.layer43}});
+  for(int i=0;i<5;++i) bj.push_back({{"index",i},{"name",biomes[i]},{"desc",biome_desc[i]},{"active",i==g.biome43}});
+  struct G43{const char* id;const char* name;const char* desc;};
+  static const G43 games[]={
+    {"1vs1","⚔️ 1 VS 1","Duel plein écran, ton pet contre un rival."},
+    {"2vs2","⚔️ 2 VS 2","Duo synchronisé, combos croisés."},
+    {"3vs3","⚔️ 3 VS 3","Équipe de 3, compétences et ultimes."},
+    {"4vs4","⚔️ 4 VS 4","Escouade élargie, rôles avant/arrière."},
+    {"5vs5","⚔️ 5 VS 5","Bataille de guilde simulée hors ligne."},
+    {"6vs6","⚔️ 6 VS 6","Escouade complète + cartes Magie/Piège."},
+    {"cartes","🃏 Arène cartes","Voies, élixir, couronnes et ligues."},
+    {"raid","🏰 Raid losange","Base ennemie en losange, cartes = tes pets possédés."},
+    {"tower","🏹 Tower Defense","Tours, vagues et boss sur le chemin."},
+    {"boss","👹 Boss géant","Coopération simulée, aucun pet perdu."},
+    {"course","🐾 Course de pets","Couloirs, obstacles et étoiles."},
+    {"capture","🎯 Capture sauvage","Approche, affaiblis, capture au timing."}};
+  json gj=json::array();
+  for(auto& gm:games) gj.push_back({{"id",gm.id},{"name",gm.name},{"desc",gm.desc},
+    {"played",g.counts43.count(gm.id)?g.counts43[gm.id]:0},
+    {"wins",g.wins43.count(gm.id)?g.wins43[gm.id]:0}});
+  json styles=json::array();
+  for(auto& kv:g.style43) styles.push_back({{"dragon_id",kv.first},{"style",kv.second}});
+  return {{"menu_x",g.menu43_x},{"menu_pet",g.menu43_pet},
+    {"layer",g.layer43},{"layers",lj},{"biome",g.biome43},{"biomes",bj},
+    {"games",gj},{"counts",g.counts43},{"wins",g.wins43},{"journal",g.journal43},
+    {"styles",styles},
+    {"auras",json::array({"Aucune","Soleil","Lune","Éclairs","Pétales","Engrenages","Étoiles","Flammes douces"})},
+    {"accessories",json::array({"Aucun","Écharpe","Couronne de feuilles","Lunettes rondes","Casque étoilé","Cape courte","Clochette","Masque de fête"})},
+    {"palettes",json::array({"Naturelle","Pastel","Néon","Crépuscule","Glacier","Bonbon","Obsidienne","Aurore"})},
+    {"trails",json::array({"Aucune","Étoiles","Bulles","Feuilles","Notes","Cristaux","Cœurs","Comètes"})},
+    {"note","MMO 4D et guildes simulés hors ligne : aucun vrai multijoueur, aucun achat réel."}};
 }
 json modes37_json(int64_t now){
   struct Hub{const char* id;const char* name;const char* desc;std::vector<const char*> entries;};
@@ -5652,7 +5724,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -6082,7 +6154,7 @@ std::string handle_command_inner33(const std::string& command_json) {
         if (d->stage >= 8) return respond(false, d->name + " est déjà transcendant", now).dump();
         int need = kEvoNeed37[std::clamp(d->stage,0,7)];
         int lvl = d->level, xp = d->xp; count = 0;
-        while (lvl < need && count < 500) { xp += 30; ++count;
+        while (lvl < need && count < 5000) { xp += 30; ++count; // 43 plafond sûr > besoin réel
           while (xp >= xp_for_level(lvl) && lvl < 100) { xp -= xp_for_level(lvl); ++lvl; } }
         if (count == 0) count = 1; // seuil déjà atteint (ancienne save) : 1 repas déclenche
       }
@@ -8289,6 +8361,83 @@ std::string handle_command_inner33(const std::string& command_json) {
     }
 
 
+    if(op.rfind("dim43_",0)==0){ // 43 dimensions : menu 2D, MMO 4D, sauvage 5D, jeux, style
+      auto bump43=[&](const std::string& k){ g.counts43[k]++; };
+      if(op=="dim43_move"){
+        g.menu43_x=std::clamp(cmd.value("x",g.menu43_x),0,1000);
+        int pid=cmd.value("pet_id",-1);
+        if(pid>=0 && find_dragon(pid)) g.menu43_pet=pid;
+        bump43("menu_move");
+        Dragon* d=find_dragon(g.menu43_pet);
+        std::string m=fmt::format("🚶 {} marche dans le village 2D (position {}/1000)",
+          d?d->name:std::string("Ton pet"),g.menu43_x);
+        return respond(true,m,now).dump();
+      }
+      if(op=="dim43_layer"){
+        g.layer43=std::clamp(cmd.value("layer",g.layer43),0,3);
+        bump43("layer"); gain_player_xp(8);
+        static const char* names[]={"Aube des échos","Jour partagé","Crépuscule des guildes","Nuit des portails"};
+        std::string m=fmt::format("🕰️ Monde MMO 4D : couche « {} » (dresseurs et guilde simulés hors ligne)",names[g.layer43]);
+        journal43_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="dim43_echo"){
+        bump43("echo"); gain_player_xp(20);
+        int64_t gold=120+g.layer43*60+g.player_level*8; g.gold+=gold; g.food+=60;
+        std::string m=fmt::format("✨ Écho temporel récolté : +{} or, +60 nourriture (couche {}/4)",gold,g.layer43+1);
+        journal43_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="dim43_portal"){
+        g.layer43=(g.layer43+1)%4; bump43("portal"); gain_player_xp(15);
+        if(rng_chance(35)){ g.gems+=1; }
+        std::string m=fmt::format("🌀 Portail temporel traversé : nouvelle couche {}/4{}",g.layer43+1,
+          std::string(""));
+        journal43_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="dim43_biome"){
+        g.biome43=std::clamp(cmd.value("biome",g.biome43),0,4);
+        bump43("biome"); gain_player_xp(8);
+        static const char* names[]={"Forêt de cristal","Désert flottant","Récif sous bulle","Îles volcaniques","Aurore cosmique"};
+        std::string m=fmt::format("🌌 Monde sauvage 5D : dimension « {} » ({}/5)",names[g.biome43],g.biome43+1);
+        journal43_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="dim43_radar"){
+        bump43("radar5d"); gain_player_xp(18);
+        const Species& sp=catalog()[rng_int(int(catalog().size()))];
+        discover_species(sp.id); g.food+=40;
+        std::string m=fmt::format("📡 Radar 5D : esprit de {} repéré dans cette dimension (+40 nourriture, fiche Index révélée)",sp.name);
+        journal43_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="dim43_style"){
+        int pid=cmd.value("dragon_id",-1); Dragon* d=find_dragon(pid);
+        if(!d) return respond(false,"Choisis d'abord un de tes pets",now).dump();
+        std::string style=cmd.value("style",std::string(""));
+        if(style.empty()||style.size()>80) return respond(false,"Style invalide",now).dump();
+        g.style43[std::to_string(pid)]=style; bump43("style"); gain_player_xp(6);
+        std::string m=fmt::format("🎨 {} porte maintenant : {} (personnalisation Leaf originale)",d->name,style);
+        journal43_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="dim43_game"){
+        std::string id=cmd.value("id",std::string("2vs2"));
+        static const char* ids[]={"1vs1","2vs2","3vs3","4vs4","5vs5","6vs6","cartes","raid","tower","boss","course","capture"};
+        bool ok=false; for(auto* x:ids) if(id==x) ok=true;
+        if(!ok) return respond(false,"Mode inconnu",now).dump();
+        auto deck=deck_dragons();
+        if(deck.empty()) return respond(false,"Aucun pet possédé pour jouer",now).dump();
+        int power=0; for(auto* d:deck) power+=dragon_power(*d);
+        int need=(id=="2vs2"?2:id=="4vs4"?4:id=="5vs5"?5:id=="6vs6"?6:id=="3vs3"?3:1);
+        int win=std::clamp(52+(power/ std::max(1,int(deck.size()))-220)/18-(need-1)*3,12,94);
+        bump43(id); gain_player_xp(25);
+        if(rng_int(100)<win){ g.wins43[id]++;
+          int64_t gold=180+need*70+g.player_level*10; g.gold+=gold; g.food+=50;
+          std::string m=fmt::format("🏆 {} gagné ({}% annoncé, équipe de {} pets possédés) : +{} or, +50 nourriture",
+            id,win,need,gold);
+          journal43_push(m); return respond(true,m,now).dump(); }
+        std::string m=fmt::format("💫 {} perdu de peu ({}% annoncé) : aucun pet perdu, réessaie après nourrissage",
+          id,win);
+        journal43_push(m); return respond(false,m,now).dump();
+      }
+      return respond(false,"Dimension 43 inconnue",now).dump();
+    }
     if(op.rfind("hybrid42_",0)==0){ // 42 GDD hybride, 5 piliers, aucun achat réel
       auto bump42=[&](const std::string& k){ g.counts42[k]++; };
       if(op=="hybrid42_radar"){

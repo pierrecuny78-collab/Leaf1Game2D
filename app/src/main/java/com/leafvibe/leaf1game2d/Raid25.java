@@ -162,7 +162,11 @@ public final class Raid25 {
             // Murs selon disposition : anneau, couloirs, îlots ou spirale.
             for (int i = 0; i < 16; i++) {
                 float x, z;
-                if (layout == 0) { double a = i * Math.PI * 2 / 16; x = (float)Math.cos(a) * 15.5f; z = -5f + (float)Math.sin(a) * 10.5f; }
+                // 43 murs en losange (carré tourné, Castle Clash) pour la disposition 0.
+                if (layout == 0) { float t = i / 16f * 4f; int edge = (int) t; float f = t - edge;
+                    float[][] pts = {{0,-15.5f},{15.5f,-5f},{0,5.5f},{-15.5f,-5f},{0,-15.5f}};
+                    x = pts[edge][0] + (pts[edge+1][0] - pts[edge][0]) * f;
+                    z = pts[edge][1] + (pts[edge+1][1] - pts[edge][1]) * f; }
                 else if (layout == 1) { x = -15 + (i % 8) * 4.3f; z = i < 8 ? 7.5f : -14.5f; if (Math.abs(x) < 2) x += 3; }
                 else if (layout == 2) { x = (i % 2 == 0 ? -1 : 1) * (5 + (i / 2 % 3) * 4.5f); z = -13 + (i / 6) * 6.5f; }
                 else { double a = i * 0.62; float r = 6 + i * 0.45f; x = (float)Math.cos(a) * r; z = -5f + (float)Math.sin(a) * r * 0.68f; }
@@ -207,11 +211,10 @@ public final class Raid25 {
             return total <= 0f ? 0f : got / total;
         }
         public boolean deployZoneOk(float x, float z) {
-            // 36 déploiement sur tout le périmètre de la base (pas seulement sud) :
-            // extérieur de l'ellipse des murs, dans les bornes du terrain.
+            // 43 base en LOSANGE (carré tourné, Castle Clash) : déploiement
+            // à l'extérieur du losange |x|/19 + |z+5|/13 >= 1, dans le terrain.
             if (x < -21f || x > 21f || z < -17f || z > 16f) return false;
-            float ex = x / 17f, ez = (z + 5f) / 11.5f;
-            return ex * ex + ez * ez >= 1f;
+            return Math.abs(x) / 19f + Math.abs(z + 5f) / 13f >= 1f;
         }
         public boolean townHallDown() {
             for (Building b : buildings) if (b.townHall) return !b.alive;
@@ -229,7 +232,7 @@ public final class Raid25 {
             if (mana < card.cost) { message = "Mana insuffisant pour " + card.name + " (" + card.cost + ")."; return false; }
             x = Math.max(-21f, Math.min(21f, x)); z = Math.max(-17f, Math.min(16f, z));
             if (!card.spell && !deployZoneOk(x, z)) {
-                message = "Déploie sur le périmètre cyan autour de la base (nord, sud, est ou ouest).";
+                message = "Déploie sur le losange cyan autour de la base (les 4 côtés).";
                 return false;
             }
             mana -= card.cost; started = true; deployed++;

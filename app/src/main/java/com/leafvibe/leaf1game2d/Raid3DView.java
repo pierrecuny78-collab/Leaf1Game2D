@@ -205,8 +205,9 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
             float r = 0.8f + hash(seed + i * 7) * 1.7f;
             mesh.disc(x, -0.03f, z, r, r * 0.62f, withAlpha(accent, 0x30), 10);
         }
-        // 41 base simple continue, aucun damier/compartiment/allée géométrique.
-        mesh.quad(-22, 0, -18, 22, 0, -18, 22, 0, 8, -22, 0, 8, groundA);
+        // 43 plateforme en losange (carré tourné, Castle Clash).
+        mesh.quad(0, 0, -20, 22, 0, -5, 0, 0, 10, -22, 0, -5, groundA);
+        mesh.quad(0, 0.01f, -16.5f, 17.5f, 0.01f, -5, 0, 0.01f, 6.5f, -17.5f, 0.01f, -5, groundB);
         // Socles, portées de tours, ombres de contact, décombres plats.
         for (Raid25.Building b : battle.buildings) {
             if (!b.alive) {
@@ -233,13 +234,15 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
             if (u.hero && u.friendly && u.ultimate >= 100f)
                 mesh.ring(u.x, 0.09f, u.z, 1.8f + (float) Math.sin(t * 6) * 0.18f, 0xCCFFD54F, t);
         }
-        // 37 périmètre exact deployZoneOk : ellipse tout le tour.
-        for (int i = 0; i < 48; i++) {
-            double a1 = i * Math.PI * 2 / 48, a2 = (i + 1) * Math.PI * 2 / 48;
-            float x1 = (float) Math.cos(a1) * 17f, z1 = -5f + (float) Math.sin(a1) * 11.5f;
-            float x2 = (float) Math.cos(a2) * 17f, z2 = -5f + (float) Math.sin(a2) * 11.5f;
-            mesh.ribbon(x1, z1, x2, z2, 0.55f, 0.08f, 0xCC22D3EE);
-            if (i % 2 == 0) mesh.disc(x1, 0.09f, z1, 0.34f, 0.22f, 0xCC22D3EE, 10);
+        // 43 périmètre exact deployZoneOk : losange |x|/19+|z+5|/13=1.
+        float[][] dia = {{0,-18},{19,-5},{0,8},{-19,-5},{0,-18}};
+        for (int e = 0; e < 4; e++) {
+            mesh.ribbon(dia[e][0], dia[e][1], dia[e+1][0], dia[e+1][1], 0.55f, 0.08f, 0xCC22D3EE);
+            for (int i = 0; i <= 8; i++) {
+                float f = i / 8f;
+                mesh.disc(dia[e][0] + (dia[e+1][0]-dia[e][0]) * f, 0.09f,
+                        dia[e][1] + (dia[e+1][1]-dia[e][1]) * f, 0.34f, 0.22f, 0xCC22D3EE, 10);
+            }
         }
         // Projectiles : ombre au sol seulement (le point lumineux est dessiné
         // par l'overlay sprites) ; impacts en anneaux plats.

@@ -43,7 +43,10 @@ public final class Arena27 {
     }
     private void drawSprite(Canvas c, Bitmap b, float cx, float cy, float size, boolean flip) {
         if (b == null) return;
-        RectF dst = new RectF(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2);
+        // 43 contain : ratio natif préservé, jamais étiré.
+        float sc43 = Math.min(size / Math.max(1, b.getWidth()), size / Math.max(1, b.getHeight()));
+        float dw43 = b.getWidth() * sc43, dh43 = b.getHeight() * sc43;
+        RectF dst = new RectF(cx - dw43 / 2, cy - dh43 / 2, cx + dw43 / 2, cy + dh43 / 2);
         p.setShader(null); p.setAlpha(255); p.setStyle(Paint.Style.FILL);
         if (flip) { c.save(); c.scale(-1, 1, cx, cy); c.drawBitmap(b, null, dst, p); c.restore(); }
         else c.drawBitmap(b, null, dst, p);

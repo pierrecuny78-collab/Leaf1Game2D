@@ -701,9 +701,9 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
             float r = 0.8f + hash(battle.seed + i * 7) * 1.7f;
             trans.disc(x, -0.03f, z, r, r * 0.62f, withAlpha(accent, 0x30), 10);
         }
-        for (int x = -11; x < 11; x += 2) for (int z = -9; z < 4; z += 2)
-            opaque.quad(x * 2f, 0, z * 2f, x * 2f + 4, 0, z * 2f, x * 2f + 4, 0, z * 2f + 4, x * 2f, 0, z * 2f + 4,
-                    ((x + z) & 2) == 0 ? groundA : groundB);
+        // 43 plateforme en losange (carré tourné) + losange intérieur.
+        opaque.quad(0, 0, -20, 22, 0, -5, 0, 0, 10, -22, 0, -5, groundA);
+        opaque.quad(0, 0.01f, -16.5f, 17.5f, 0.01f, -5, 0, 0.01f, 6.5f, -17.5f, 0.01f, -5, groundB);
         trans.disc(0, 0.03f, -5.5f, 9.5f, 6.8f, withAlpha(plaza, 0xB8), 26);
         trans.ring(0, 0.05f, -5.5f, 9.5f, withAlpha(accent, 0x66), 0f);
         trans.disc(-6.5f, 0.03f, -6.5f, 4.4f, 3.4f, withAlpha(0xFFFFD54F, 0x2E), 18);
@@ -722,14 +722,15 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
                 trans.ribbon(prevWall.x, prevWall.z, b.x, b.z, 0.85f, 0.045f, withAlpha(accent, 0x59));
             prevWall = b;
         }
-        // 37 périmètre dessiné = deployZoneOk exact : ellipse (17, 11.5)
-        // centrée (0,-5), bornes x[-21,21] z[-17,16], tout le tour.
-        for (int i = 0; i < 48; i++) {
-            double a1 = i * Math.PI * 2 / 48, a2 = (i + 1) * Math.PI * 2 / 48;
-            float x1 = (float) Math.cos(a1) * 17f, z1 = -5f + (float) Math.sin(a1) * 11.5f;
-            float x2 = (float) Math.cos(a2) * 17f, z2 = -5f + (float) Math.sin(a2) * 11.5f;
-            trans.ribbon(x1, z1, x2, z2, 0.55f, 0.08f, 0xCC22D3EE);
-            if (i % 2 == 0) trans.disc(x1, 0.09f, z1, 0.34f, 0.22f, 0xCC22D3EE, 10);
+        // 43 périmètre dessiné = deployZoneOk exact : losange |x|/19+|z+5|/13=1.
+        float[][] dia = {{0,-18},{19,-5},{0,8},{-19,-5},{0,-18}};
+        for (int e = 0; e < 4; e++) {
+            trans.ribbon(dia[e][0], dia[e][1], dia[e+1][0], dia[e+1][1], 0.55f, 0.08f, 0xCC22D3EE);
+            for (int i = 0; i <= 8; i++) {
+                float f = i / 8f;
+                trans.disc(dia[e][0] + (dia[e+1][0]-dia[e][0]) * f, 0.09f,
+                        dia[e][1] + (dia[e+1][1]-dia[e][1]) * f, 0.34f, 0.22f, 0xCC22D3EE, 10);
+            }
         }
         staticOpaque = uploadStatic(opaque, instOpaque);
         staticTransparent = uploadStatic(trans, instTransparent);

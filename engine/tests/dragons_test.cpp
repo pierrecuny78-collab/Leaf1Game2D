@@ -2387,3 +2387,66 @@ TEST_CASE("42 sanctuaire tribus amitie invocation combat cartes sauvegarde v42")
   REQUIRE(import_save(exported.dump()));
   REQUIRE(cmd("state", 980032)["state"]["dragons"].size() >= 3);
 }
+
+TEST_CASE("43 dimensions, menu 2D, style et sauvegarde v43") {
+  reset_game();
+  cmd("new_game", 1000);
+  int id = cmd("state", 1000)["state"]["dragons"][0]["id"];
+  auto mv = cmd("dim43_move", 1100, {{"x", 5000}, {"pet_id", id}});
+  REQUIRE(mv["ok"] == true);
+  REQUIRE(mv["state"]["modes43"]["menu_x"] == 1000); // borné
+  REQUIRE(mv["state"]["modes43"]["menu_pet"] == id);
+  REQUIRE(cmd("dim43_layer", 1100, {{"layer", 3}})["state"]["modes43"]["layer"] == 3);
+  REQUIRE(cmd("dim43_portal", 1100)["state"]["modes43"]["layer"] == 0);
+  REQUIRE(cmd("dim43_biome", 1100, {{"biome", 4}})["state"]["modes43"]["biome"] == 4);
+  REQUIRE(cmd("dim43_radar", 1100)["ok"] == true);
+  REQUIRE(cmd("dim43_echo", 1100)["ok"] == true);
+  auto st = cmd("dim43_style", 1100, {{"dragon_id", id},
+      {"style", "Aura Soleil • Écharpe • Palette Pastel • Traînée Étoiles"}});
+  REQUIRE(st["ok"] == true);
+  REQUIRE(st["state"]["modes43"]["styles"].size() == 1);
+  REQUIRE(st["state"]["modes43"]["games"].size() == 12);
+  // Sauvegarde v43 aller-retour, puis bloc absent et corrompu sans perte.
+  std::string save = export_save();
+  REQUIRE(save.find("\"v43\"") != std::string::npos);
+  reset_game(); REQUIRE(import_save(save));
+  REQUIRE(cmd("state", 1200)["state"]["modes43"]["menu_x"] == 1000);
+  { auto sv = json::parse(save); sv.erase("v43");
+    reset_game(); REQUIRE(import_save(sv.dump()));
+    REQUIRE(cmd("state", 1200)["state"]["dragons"].size() >= 3); }
+  { auto sv = json::parse(save); sv["v43"] = "corrompu";
+    reset_game(); REQUIRE(import_save(sv.dump()));
+    REQUIRE(cmd("state", 1200)["state"]["dragons"].size() >= 3); }
+}
+
+TEST_CASE("43 nourrir jusqu'a l'evolution aux hauts niveaux (bug corrige)") {
+  reset_game();
+  cmd("new_game", 1000);
+  // Pet niveau 58, stade 7 : seuil 75, plus de 1000 repas nécessaires.
+  auto sv = json::parse(export_save());
+  sv["dragons"][0]["level"] = 58;
+  sv["dragons"][0]["stage"] = 7;
+  sv["dragons"][0]["xp"] = 0;
+  sv["food"] = 100000000;
+  int id = sv["dragons"][0]["id"];
+  REQUIRE(import_save(sv.dump()));
+  auto r = cmd("feed_batch", 2000, {{"dragon_id", id}, {"until_stage", 1}});
+  REQUIRE(r["ok"] == true);
+  REQUIRE(r["msg"].get<std::string>().find("ÉVOLUTION") != std::string::npos);
+  REQUIRE(r["state"]["dragons"][0]["level"].get<int>() >= 75);
+  REQUIRE(r["state"]["dragons"][0]["stage"].get<int>() == 8);
+  // Transcendant : refus clair, rien payé.
+  int64_t foodBefore = r["state"]["food"].get<int64_t>();
+  auto r2 = cmd("feed_batch", 2001, {{"dragon_id", id}, {"until_stage", 1}});
+  REQUIRE(r2["ok"] == false);
+  REQUIRE(r2["state"]["food"].get<int64_t>() == foodBefore);
+  // Nourriture insuffisante : refus avant paiement, coût exact annoncé.
+  auto sv2 = json::parse(export_save());
+  sv2["dragons"][0]["level"] = 58; sv2["dragons"][0]["stage"] = 7;
+  sv2["dragons"][0]["xp"] = 0; sv2["food"] = 100;
+  REQUIRE(import_save(sv2.dump()));
+  auto r3 = cmd("feed_batch", 2002, {{"dragon_id", id}, {"until_stage", 1}});
+  REQUIRE(r3["ok"] == false);
+  REQUIRE(r3["state"]["food"].get<int64_t>() == 100);
+  REQUIRE(r3["msg"].get<std::string>().find("rien payé") != std::string::npos);
+}

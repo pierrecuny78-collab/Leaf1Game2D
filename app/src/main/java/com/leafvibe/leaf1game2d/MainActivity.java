@@ -95,7 +95,8 @@ public class MainActivity extends Activity {
             SCR_RAID25 = 31, SCR_RAID_BATTLE25 = 32, SCR_MODE26 = 33,
             SCR_ARENA27 = 34, SCR_CLAN27 = 35, SCR_SHEET27 = 36, SCR_KINGDOMS28 = 37,
             SCR_PLAY32 = 38, SCR_LEGEND33 = 39, SCR_ATELIER34 = 40, SCR_TITANS35 = 41,
-            SCR_WAR36 = 42, SCR_EVO_TREE38 = 43, SCR_DEVELOP38 = 44, SCR_HYBRID42 = 45; // 42 Sanctuaire des Tribus
+            SCR_WAR36 = 42, SCR_EVO_TREE38 = 43, SCR_DEVELOP38 = 44, SCR_HYBRID42 = 45,
+            SCR_DIM43 = 46; // 43 Dimensions : menu 2D, MMO 4D, sauvage 5D, combat-jeux
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -203,6 +204,9 @@ public class MainActivity extends Activity {
     private final Titans35 titans35 = new Titans35(); // 35 titans IA massifs
     private final War36 war36 = new War36(); // 36 guerre/base/guilde Castle Clash originale
     private final Hybrid42 hybrid42 = new Hybrid42(); // 42 GDD hybride 5 piliers
+    private final Dimensions43 dimensions43 = new Dimensions43(); // 43 dimensions
+    private float menu43Pos = -1f, menu43Target = -1f; private boolean menu43Flip = false;
+    private boolean menuSummon43 = false;
     private String sheet27Item = "tour_cristal", sheet27Label = "Tour Cristal Leaf";
     private boolean raidResultShown = false;
     private boolean filamentFailed = false;
@@ -289,7 +293,7 @@ public class MainActivity extends Activity {
         {"boutique","0","🛍️","Boutique"},{"visiter","0","👀","Visiter / Scout"},
         {"ages","0","🏰","Âges & rivaux"},{"tours","0","🗼","Tours gardiennes"},
         {"personnaliser","0","🎨","Personnaliser"},
-        {"sanctuaire42","1","🏰","Sanctuaire 42"},{"raid","1","🏰","Raid ennemi"},{"guerre","1","⚔️","Guerre"},
+        {"dimensions43","1","🌌","Dimensions 43"},{"sanctuaire42","1","🏰","Sanctuaire 42"},{"raid","1","🏰","Raid ennemi"},{"guerre","1","⚔️","Guerre"},
         {"combat","1","⚔️","Combat & donjons"},{"arene","1","🃏","Arène cartes"},
         {"clan","1","🏆","Guerre de clan"},{"aventure","1","🗺️","Aventure"},
         {"guilde","1","🛡️","Guilde"},{"boss","1","👹","Boss par vagues"},
@@ -316,6 +320,7 @@ public class MainActivity extends Activity {
             case "ages": goScreen(SCR_AGES,"Âges & rivaux","Histoire, défense, raids et musée…","🏰"); break;
             case "tours": goScreen(SCR_TOWERS,"Tours gardiennes","Gardiens élémentaires…","🗼"); break;
             case "personnaliser": goScreen(SCR_CUSTOMIZE,"Personnaliser","Thème, sol, bannière, avatar…","🎨"); break;
+            case "dimensions43": openDimensions43(0); break;
             case "sanctuaire42": openHybrid42(); break;
             case "raid": raidScope="world"; goScreen(SCR_RAID25,"Raid ennemi","Scout, tes pets GLB sur la base ennemie…","⚔️"); break;
             case "guerre": openWar36(); break;
@@ -469,6 +474,65 @@ public class MainActivity extends Activity {
         hybrid42.open();
         goScreen(SCR_HYBRID42, "Sanctuaire 42", "Amitié, tribus, cartes, sanctuaire, radar…", "🏰");
     }
+    // 43.0 : Dimensions — MMO 4D, sauvage 5D, hub Combat-jeux, élevage, style.
+    private void openDimensions43(int tab) {
+        dimensions43.setContext(this);
+        dimensions43.setState(state == null ? null : state.optJSONObject("modes43"),
+                state == null ? null : state.optJSONArray("dragons"));
+        dimensions43.setCallback(action -> {
+            if (action.startsWith("dim43_layer:"))
+                command("dim43_layer", extra("layer", Integer.parseInt(action.substring(12))), true);
+            else if (action.equals("dim43_echo")) command("dim43_echo", null, true);
+            else if (action.equals("dim43_portal")) command("dim43_portal", null, true);
+            else if (action.startsWith("dim43_biome:"))
+                command("dim43_biome", extra("biome", Integer.parseInt(action.substring(12))), true);
+            else if (action.equals("dim43_radar")) command("dim43_radar", null, true);
+            else if (action.startsWith("style:")) {
+                String[] parts = action.split(":", 3);
+                command("dim43_style", extra("dragon_id", Integer.parseInt(parts[1]),
+                        "style", parts.length > 2 ? parts[2] : ""), true);
+            } else if (action.startsWith("game:")) {
+                String id = action.substring(5);
+                switch (id) {
+                    case "1vs1": { JSONObject d = dragonById(menuPet40Id);
+                        if (d == null && state != null && state.optJSONArray("dragons") != null
+                                && state.optJSONArray("dragons").length() > 0)
+                            d = state.optJSONArray("dragons").optJSONObject(0);
+                        if (d != null && view != null) view.startDuel40(d); break; }
+                    case "3vs3": case "6vs6": openHybrid42(); break;
+                    case "cartes": openMode26(2); break;
+                    case "raid": openRoute37("raid"); break;
+                    case "tower": openPlay32("td32"); break;
+                    case "boss": openMode26(3); break;
+                    case "course": openPlay32("course32"); break;
+                    case "capture": openPlay32("capture32"); break;
+                    default: command("dim43_game", extra("id", id), true); break;
+                }
+                return;
+            } else if (action.startsWith("route:")) {
+                switch (action.substring(6)) {
+                    case "jeux": openPlay32(null); break;
+                    case "atelier": openAtelier34(); break;
+                    case "guerre": openWar36(); break;
+                    case "oeufs": openRoute37("oeufs"); break;
+                    case "elevage": openRoute37("elevage"); break;
+                    case "nourrir": openRoute37("mespets"); break;
+                    case "inventaire": openRoute37("inventaire"); break;
+                    case "equipes": openRoute37("equipe"); break;
+                    case "trade": openRoute37("trade"); break;
+                    case "summon": screen = SCR_MENU; menuSummon43 = true; if (view != null) view.invalidate(); break;
+                    case "sanctuaire": openHybrid42(); break;
+                    default: break;
+                }
+                return;
+            }
+            dimensions43.setState(state == null ? null : state.optJSONObject("modes43"),
+                    state == null ? null : state.optJSONArray("dragons"));
+            if (view != null) view.invalidate();
+        });
+        dimensions43.open(tab);
+        goScreen(SCR_DIM43, "Dimensions 43", "MMO 4D, sauvage 5D, combat et jeux…", "🌌");
+    }
     private void goScreen(int target, String title, String subtitle, String icon) {
         saveScroll(); showTransition(title, subtitle, icon, () -> { screen = target; scroll = scrollFor(target); if (target == SCR_EXPLORE) syncAvatarFromState(); });
     }
@@ -513,7 +577,7 @@ public class MainActivity extends Activity {
                     boolean overlayAnim = nowMs < transitionUntil || nowMs < toastUntil
                             || !cineKind.isEmpty() || nowMs < rewardBurstUntil;
                     boolean realtime = screen == SCR_RAID_BATTLE25 || screen == SCR_ARENA27
-                            || screen == SCR_CLAN27 || screen == SCR_PLAY32 || screen == SCR_TITANS35 || screen == SCR_WAR36 || screen == SCR_HYBRID42
+                            || screen == SCR_CLAN27 || screen == SCR_PLAY32 || screen == SCR_TITANS35 || screen == SCR_WAR36 || screen == SCR_HYBRID42 || screen == SCR_DIM43
                             || screen == SCR_ATELIER34 || screen == SCR_WORLD3D || screen == SCR_EXPLORE;
                     boolean animated = overlayAnim || realtime || screen == SCR_MENU
                             || screen == SCR_KINGDOM || screen == SCR_LEGEND33 || screen == SCR_BATTLE
@@ -1103,6 +1167,7 @@ public class MainActivity extends Activity {
             case SCR_TITANS35: return "Titans";
             case SCR_WAR36: return "Guerre";
             case SCR_HYBRID42: return "Sanctuaire 42";
+            case SCR_DIM43: return "Dimensions 43";
             default: return "Leaf of Legend";
         }
     }
@@ -1785,7 +1850,7 @@ public class MainActivity extends Activity {
                 float y = top + h * (0.16f + (i % 3) * 0.24f) + (float)Math.cos(t * 0.9 + i) * 1.0f;
                 float size = 5.5f + (i % 3) * 1.6f;
                 paint.setAlpha(150); paint.setShader(null);
-                c.drawBitmap(b, null, new RectF((x-size/2)*u(), (y-size/2)*u(), (x+size/2)*u(), (y+size/2)*u()), paint);
+                drawContain43(c, b, x, y, size, size); // 43 contain : jamais étiré
             }
             paint.setAlpha(255);
         }
@@ -1807,10 +1872,34 @@ public class MainActivity extends Activity {
                     (x+(w+dw)/2+drift)*u(), (y+(h+dh)/2)*u()), paint);
             c.restore();
         }
+        /** 43 : dessin "contain" — ratio natif préservé, centré, jamais étiré. */
+        private void drawContain43(Canvas c, Bitmap b, float cx, float cy, float boxW, float boxH) {
+            if (b == null) return;
+            float sc = Math.min(boxW / Math.max(1, b.getWidth()), boxH / Math.max(1, b.getHeight()));
+            float dw = b.getWidth() * sc, dh = b.getHeight() * sc;
+            c.drawBitmap(b, null, new RectF((cx - dw/2) * u(), (cy - dh/2) * u(),
+                    (cx + dw/2) * u(), (cy + dh/2) * u()), paint);
+        }
+        private Bitmap anime43Bitmap(String name) {
+            String path = "anime43/" + name + ".webp"; Bitmap b = artCache.get(path);
+            if (b == null) { b = decodeSampledAsset(path, 1280); if (b != null) artCache.put(path, b); }
+            return b;
+        }
+        private void drawAnime43Cover(Canvas c, String name, float x, float y, float w, float h) {
+            Bitmap b = anime43Bitmap(name);
+            if (b == null) { drawAnime41Cover(c, "village", x, y, w, h); return; }
+            float scale = Math.max(w / b.getWidth(), h / b.getHeight());
+            float dw = b.getWidth() * scale, dh = b.getHeight() * scale;
+            c.save(); c.clipRect(x*u(), y*u(), (x+w)*u(), (y+h)*u());
+            paint.setShader(null); paint.setAlpha(255);
+            c.drawBitmap(b, null, new RectF((x+(w-dw)/2)*u(), (y+(h-dh)/2)*u(),
+                    (x+(w+dw)/2)*u(), (y+(h+dh)/2)*u()), paint);
+            c.restore();
+        }
         private void drawFx40(Canvas c, int idx, float cx, float cy, float size, int alpha) {
             Bitmap b = anime40Bitmap(String.format("fx%02d", Math.floorMod(idx,16))); if (b == null) return;
             paint.setShader(null); paint.setAlpha(Math.max(0, Math.min(255, alpha)));
-            c.drawBitmap(b, null, new RectF((cx-size/2)*u(), (cy-size/2)*u(), (cx+size/2)*u(), (cy+size/2)*u()), paint);
+            drawContain43(c, b, cx, cy, size, size); // 43 contain : jamais étiré
             paint.setAlpha(255);
         }
         private void drawAnimatedDecor40(Canvas c, float left, float top, float w, float h) {
@@ -1831,7 +1920,7 @@ public class MainActivity extends Activity {
             else command("pet_interact40", extra("dragon_id", menuPet40Id, "kind", kind), true);
             invalidate();
         }
-        private void startDuel40(JSONObject d) {
+        void startDuel40(JSONObject d) {
             if (d == null) return;
             menuPet40Id = d.optInt("id");
             JSONArray team = new JSONArray(); team.put(menuPet40Id);
@@ -2014,7 +2103,13 @@ public class MainActivity extends Activity {
         private void drawArtCellAnim(Canvas c, int index, float cx, float cy, float size, boolean flip,
                                      int element, int stage, int pose, float intensity) {
             Bitmap cell = artCellBitmap(index, stage);
+            // 43 contain : la boîte reste carrée, l'image garde son ratio natif.
             float w = size*1.72f, h = size*1.72f;
+            if (cell != null) {
+                float sc43 = Math.min(w / Math.max(1, cell.getWidth()),
+                        h / Math.max(1, cell.getHeight()));
+                w = cell.getWidth() * sc43; h = cell.getHeight() * sc43;
+            }
             RectF dst = new RectF((cx-w/2)*u(), (cy-h/2)*u(), (cx+w/2)*u(), (cy+h/2)*u());
             if (cell == null) {
                 card(c, cx-w/2, cy-h/2, w, h, 0xFF17082E);
@@ -2029,7 +2124,14 @@ public class MainActivity extends Activity {
                                      int element, int stage, int pose, float intensity,
                                      int seed, int plan, float aspect) {
             Bitmap cell = artCellBitmap(index, stage);
-            float w = size * 1.72f * aspect, h = size * 1.72f / Math.max(0.72f, aspect);
+            // 43 : aspect = forme de la boîte seulement ; image en contain dedans.
+            float boxW = size * 1.72f * aspect, boxH = size * 1.72f / Math.max(0.72f, aspect);
+            float w = boxW, h = boxH;
+            if (cell != null) {
+                float sc43 = Math.min(boxW / Math.max(1, cell.getWidth()),
+                        boxH / Math.max(1, cell.getHeight()));
+                w = cell.getWidth() * sc43; h = cell.getHeight() * sc43;
+            }
             RectF dst = new RectF((cx-w/2)*u(), (cy-h/2)*u(), (cx+w/2)*u(), (cy+h/2)*u());
             if (cell == null) { card(c,cx-w/2,cy-h/2,w,h,0xFF17082E); return; }
             // Palette de lignée : teinte stable par graine, saturation croissante par stade.
@@ -2968,7 +3070,7 @@ public class MainActivity extends Activity {
             int meals = count; long cost = 0;
             if (untilStage) {
                 meals = 0; int l = level, x = xp;
-                while (l < target && meals < 200) { meals++; x += 30;
+                while (l < target && meals < 5000) { meals++; x += 30; // 43 exact, même calcul que le moteur
                     while (l < 100 && x >= 40 + l*35) { x -= 40 + l*35; l++; } }
                 if (meals == 0) meals = 1;
             }
@@ -3076,7 +3178,7 @@ public class MainActivity extends Activity {
                 screen = SCR_EVO_TREE38; invalidate(); });
             button(c, 35, y, 30, 9, "⬆️ Développer", 0xFF155E75, () -> {
                 dev38Tab = 0; scroll = 0; screen = SCR_DEVELOP38; invalidate(); });
-            button(c, 67, y, 30, 9, d == null ? "🥚 Obtenir" : "🍖 Nourrir", 0xFFEF6C00, () -> {
+            button(c, 67, y, 30, 9, d == null ? "🥚 Obtenir" : "🍖 Nourrir → évolution", 0xFFEF6C00, () -> {
                 if (d != null) command("feed_batch", extra("dragon_id", d.optInt("id"), "until_stage", 1), true);
                 else goScreen(SCR_EGGS, "Œufs (Index)", "Obtiens ce pet…", "🥚"); });
             y += 11.5f;
@@ -3149,7 +3251,7 @@ public class MainActivity extends Activity {
                 Bitmap eb = anime39Bitmap("evo", si); if (eb == null) continue;
                 float ex = 4 + si * 10.4f, es = 6.5f + si * 0.55f;
                 paint.setAlpha(si > reveal ? 70 : 255); paint.setShader(null);
-                c.drawBitmap(eb, null, new RectF((ex+5-es/2)*u(), (y+5-es/2)*u(), (ex+5+es/2)*u(), (y+5+es/2)*u()), paint);
+                drawContain43(c, eb, ex + 5, y + 5, es, es); // 43 contain
             }
             paint.setAlpha(255); y += 11;
             float colW = 10.4f, x0 = 3f, nodeH = 13.5f, rowGap = 16.5f;
@@ -3239,7 +3341,7 @@ public class MainActivity extends Activity {
                     coEvo38Partner = next > 0 ? next : first; invalidate(); });
                 button(c, 35, y, 30, 9, "💞 Co-évoluer", 0xFFAD1457, () ->
                         command("coevolve38", extra("a", aid, "b", bid), true));
-                button(c, 67, y, 30, 9, "🍖 Nourrir → palier", 0xFFEF6C00, () ->
+                button(c, 67, y, 30, 9, "🍖 Nourrir → évolution", 0xFFEF6C00, () ->
                         command("feed_batch", extra("dragon_id", aid, "until_stage", 1), true));
                 y += 11.5f;
             } else {
@@ -3337,13 +3439,16 @@ public class MainActivity extends Activity {
             }
             if (d != null) {
                 final int did = d.optInt("id");
-                long[] p1 = feedPreview37(d, 1, false), p10 = feedPreview37(d, 10, false);
+                long[] p1 = feedPreview37(d, 1, false), pEvo = feedPreview37(d, 0, true);
                 button(c, px + 2, top + H - 21, pw - 4, 8.5f,
                         "🍖 Nourrir ×1 • " + p1[1] + " → Niv." + p1[2], 0xFFEF6C00,
                         () -> command("feed_batch", extra("dragon_id", did, "count", 1), true));
                 button(c, px + 2, top + H - 11.5f, pw - 4, 8.5f,
-                        "🌿 Évolution : nourrir ×10 • " + p10[1], 0xFFAD1457,
-                        () -> command("feed_batch", extra("dragon_id", did, "count", 10), true));
+                        d.optInt("stage") >= 8 ? "🌿 Forme transcendante atteinte"
+                        : "🌿 Nourrir jusqu'à l'évolution • " + pEvo[0] + " repas • " + pEvo[1] + "🍖 → Niv." + pEvo[2],
+                        0xFFAD1457,
+                        () -> { if (d.optInt("stage") < 8)
+                            command("feed_batch", extra("dragon_id", did, "until_stage", 1), true); });
             }
             y = top + H + 2.5f;
             button(c, 19, y, 42, 9, "🌿 Voir l'arbre d'évolution", 0xFF065F46, () -> {
@@ -3370,15 +3475,16 @@ public class MainActivity extends Activity {
             touch(x, y, w, h, action);
         }
         private void drawMainMenu(Canvas c) {
-            // 29 Castle Clash gacha anime, épuré : Summon Showcase central
-            // (événement hebdo, duo vedette, taux réels, garantie, x1/x10),
-            // rails sobres gauche/droite, deux rangées d'icônes défilantes
-            // (glisser horizontal ou flèches) avec TOUS les modes visibles.
+            // 43 MENU 2D JOUABLE : village latéral IA, ton pet choisi marche
+            // de gauche à droite sur le chemin (◀ ▶, toucher le chemin, ou
+            // glisser). Entrées visibles vers chaque dimension, boutons
+            // rassemblés : Royaume 3D, Raid losange, MMO 4D, Sauvage 5D,
+            // Combat & jeux, Œufs (Index). Summon Showcase gardé en panneau.
             float left = -ox() / u(), right = left + getWidth() / u(), hU = viewH(), W = right - left;
             float navTop = hU - 9f;
-            drawAnime41Cover(c, "village", left, 0, W, navTop); drawAnimatedDecor40(c, left, 0, W, navTop);
-            paint.setColor(0x4205030D); c.drawRect(left * u(), 0, right * u(), navTop * u(), paint);
-            // Bandeau haut : titre + profil/ressources, rien d'autre.
+            drawAnime43Cover(c, "menu2d", left, 0, W, navTop);
+            paint.setColor(0x2E05030D); c.drawRect(left * u(), 0, right * u(), navTop * u(), paint);
+            // Bandeau haut : titre + profil/ressources.
             textW(c, "LEAF OF LEGEND", left + 3, 6.4f, 5.4f, Color.WHITE, true, Math.max(20f, (right - 47f) - (left + 3f)));
             card(c, right - 44, 1.2f, 41, 9.2f, 0xD90A0618);
             textCenterFit(c, "👤 " + state.optString("profile", "Royaume") + "  Niv." + state.optInt("player_level"),
@@ -3386,144 +3492,170 @@ public class MainActivity extends Activity {
             textCenterFit(c, "🪙" + compactNum(state.optLong("gold")) + "   💎" + compactNum(state.optLong("gems"))
                     + "   🍖" + compactNum(state.optLong("food")) + "   🔮" + compactNum(state.optLong("orbs")),
                     right - 23.5f, 8.8f, 3.0f, 0xFFFFD54F, true, 39);
-
-            // ---------- Summon Showcase central ----------
-            long now = System.currentTimeMillis();
-            long weekMs = 7L * 24 * 3600 * 1000;
-            int duoAuto = (int) Math.floorMod(now / weekMs, 2);
-            int duo = showcaseDuo29 >= 0 ? showcaseDuo29 : duoAuto;
-            int daysLeft = (int) Math.max(1, Math.ceil(((now / weekMs + 1) * weekMs - now) / 86400000.0));
-            float rowsH = 23f;
-            float showX = left + 2f, showW = W * 0.60f;
-            float showY = 12f, showH = Math.max(30f, navTop - rowsH - showY - 1.5f);
-            card(c, showX, showY, showW, showH, duo == 0 ? 0xE63B2A6B : 0xE65B1A3A);
-            c.save();
-            c.clipRect((showX + 0.8f) * u(), (showY + 0.8f) * u(),
-                    (showX + showW - 0.8f) * u(), (showY + showH - 0.8f) * u());
-            drawAnime41Cover(c, "summon", showX + 0.8f, showY + 0.8f, showW - 1.6f, showH - 1.6f);
-            drawAnimatedDecor40(c, showX, showY, showW, showH);
-            paint.setColor(0x3005030D);
-            c.drawRect(showX * u(), showY * u(), (showX + showW) * u(), (showY + showH) * u(), paint);
-            c.restore();
-            // Onglets duo (aperçu ; le duo de la semaine reste marqué ★).
-            button(c, showX + 2, showY + 1.2f, showW - 4, 5.8f,
-                    (duo == duoAuto ? "★ " : "") + (duo == 0 ? "☀️🌙 Soleil × Lune" : "⚔️🛡️ Épée × Bouclier") + "  ⇄",
-                    0xCCAD1457, () -> { showcaseDuo29 = duo == 0 ? 1 : 0; invalidate(); });
-            textCenterFit(c, "✦ ÉVÉNEMENT DE LA SEMAINE ✦", showX + showW / 2, showY + 10.4f,
-                    3.1f, 0xFFFFE58A, true, showW - 4);
-            textCenterFit(c, duo == 0 ? "Duo Soleil × Lune" : "Duo Épée × Bouclier",
-                    showX + showW / 2, showY + 14.6f, 4.6f, Color.WHITE, true, showW - 4);
-            textCenterFit(c, "encore " + daysLeft + " jour" + (daysLeft > 1 ? "s" : "")
-                    + " • duo vedette, taux ci-dessous inchangés",
-                    showX + showW / 2, showY + 18.0f, 2.7f, 0xFFD8B4FE, false, showW - 4);
-            // Duo de pets détourés, taille qui respire, rien autour.
-            float petY = showY + showH * 0.58f;
-            float petSize = Math.max(7f, Math.min(12f, showH * 0.27f));
-            // 39 menu = tes vrais pets d'équipe (même visual_index que fiche/raid),
-            // décor derrière sans aucun pet différent.
-            java.util.List<JSONObject> menuPets = new ArrayList<>();
-            JSONArray allPets39 = arr("dragons");
-            for (int pass = 0; pass < 2 && menuPets.size() < 2; pass++)
-                for (int i = 0; i < allPets39.length() && menuPets.size() < 2; i++) {
-                    JSONObject d = allPets39.optJSONObject(i); if (d == null) continue;
+            // Entrées des mondes, une seule rangée rassemblée.
+            String[][] worlds43 = {
+                {"🏰 Royaume 3D", "royaume"}, {"◆ Raid losange", "raid"},
+                {"🕰️ MMO 4D", "mmo4d"}, {"🌌 Sauvage 5D", "wild5d"},
+                {"⚔️ Combat & jeux", "combat"}, {"🥚 Œufs (Index)", "oeufs"}};
+            float chipW43 = (W - 4f - 5 * 1.2f) / 6f;
+            for (int i = 0; i < worlds43.length; i++) {
+                final String wid = worlds43[i][1];
+                button(c, left + 2 + i * (chipW43 + 1.2f), 11.5f, chipW43, 8f, worlds43[i][0],
+                        i % 2 == 0 ? 0xE67C3AED : 0xE6AD1457, () -> {
+                            if ("royaume".equals(wid)) openRoute37("royaume");
+                            else if ("raid".equals(wid)) openRoute37("raid");
+                            else if ("mmo4d".equals(wid) || "wild5d".equals(wid)) openDimensions43(0);
+                            else if ("combat".equals(wid)) openDimensions43(1);
+                            else openRoute37("oeufs");
+                        });
+            }
+            // Pet choisi : équipe d'abord, sinon premier possédé.
+            java.util.List<JSONObject> owned43 = new ArrayList<>();
+            JSONArray all43 = arr("dragons");
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < all43.length(); i++) {
+                    JSONObject d = all43.optJSONObject(i); if (d == null) continue;
                     if ((pass == 0) != (d.optInt("deck_slot", -1) >= 0)) continue;
-                    menuPets.add(d);
+                    owned43.add(d);
                 }
-            if (!menuPets.isEmpty() && dragonById(menuPet40Id) == null) menuPet40Id = menuPets.get(0).optInt("id");
-            JSONObject selected40 = null;
-            for (int i = 0; i < menuPets.size(); i++) {
-                JSONObject d = menuPets.get(i);
-                boolean sel40 = d.optInt("id") == menuPet40Id;
-                if (sel40) selected40 = d;
-                float px40 = showX + showW * (i == 0 ? 0.29f : 0.71f);
-                float reactP = sel40 && !calmMode() ? Math.min(1f, (System.currentTimeMillis()-menuReact40Start)/900f) : 1f;
-                float jump40 = sel40 && reactP < 1f ? -(float)Math.sin(reactP*Math.PI) * petSize*0.38f : 0f;
-                float size40 = petSize * (sel40 ? 1.18f * menuPet40Zoom : 0.92f);
-                if (sel40) { menuPet40X = px40-size40; menuPet40Y = petY-size40; menuPet40W = size40*2; menuPet40H = size40*1.9f; }
-                drawDragonEx(c, px40 + (sel40 ? menuPet40Yaw*2.2f : 0), petY + jump40, size40,
-                        speciesOf(d.optString("species")), d.optInt("stage"), i == 1, d);
-                if (sel40 && reactP < 1f) {
-                    int fx40 = "jouer".equals(menuReact40) ? 3 : "appeler".equals(menuReact40) ? 1
-                            : "danser".equals(menuReact40) ? 5 : "nourrir".equals(menuReact40) ? 2 : 0;
-                    for (int k=0;k<5;k++) drawFx40(c, fx40, px40+(k-2)*4.2f,
-                            petY-petSize*0.75f-reactP*5f+Math.abs(k-2)*1.2f, 5.2f, (int)(255*(1-reactP*0.55f)));
-                    textCenterFit(c, "appeler".equals(menuReact40) ? "♪ Miaou-légende !" : "jouer".equals(menuReact40) ? "★ Hop !" : "♥",
-                            px40, petY-petSize*1.25f, 3.4f, 0xFFFFE58A, true, showW*0.38f);
+            JSONObject modes43 = state.optJSONObject("modes43");
+            if (dragonById(menuPet40Id) == null && modes43 != null)
+                menuPet40Id = modes43.optInt("menu_pet", -1);
+            if (dragonById(menuPet40Id) == null && !owned43.isEmpty())
+                menuPet40Id = owned43.get(0).optInt("id");
+            JSONObject pet43 = dragonById(menuPet40Id);
+            // Position sur le chemin : 0..1000 sauvegardée (v43), animation douce.
+            if (menu43Pos < 0) {
+                menu43Pos = modes43 == null ? 500f : modes43.optInt("menu_x", 500);
+                menu43Target = menu43Pos;
+            }
+            float speed43 = calmMode() ? 60f : 7f;
+            if (Math.abs(menu43Target - menu43Pos) > 1f) {
+                float step = Math.signum(menu43Target - menu43Pos)
+                        * Math.min(Math.abs(menu43Target - menu43Pos), speed43);
+                menu43Pos += step;
+                menu43Flip = step < 0;
+            }
+            float pathY = navTop - 13.5f;
+            float petX = left + 9f + (W - 18f) * (menu43Pos / 1000f);
+            float petSize = Math.max(8f, Math.min(13f, navTop * 0.20f));
+            boolean walking = Math.abs(menu43Target - menu43Pos) > 2f;
+            float bob43 = walking && !calmMode()
+                    ? -(float) Math.abs(Math.sin(System.currentTimeMillis() / 130.0)) * 1.1f : 0f;
+            // Toucher le chemin : le pet marche jusqu'à l'endroit touché.
+            for (int seg = 0; seg < 10; seg++) {
+                final int target43 = seg * 111;
+                touch(left + 2 + seg * (W - 4f) / 10f, pathY - petSize * 0.4f,
+                        (W - 4f) / 10f, petSize * 1.5f, () -> {
+                            menu43Target = Math.max(0, Math.min(1000, target43));
+                            command("dim43_move", extra("x", (int) menu43Target,
+                                    "pet_id", menuPet40Id), false);
+                            invalidate();
+                        });
+            }
+            if (pet43 != null) {
+                menuPet40X = petX - petSize; menuPet40Y = pathY - petSize;
+                menuPet40W = petSize * 2; menuPet40H = petSize * 1.9f;
+                drawDragonEx(c, petX, pathY + bob43, petSize * menuPet40Zoom,
+                        speciesOf(pet43.optString("species")), pet43.optInt("stage"),
+                        menu43Flip, pet43);
+                card(c, petX - 17, pathY + petSize * 0.82f, 34, 6.4f, 0xCC0A0618);
+                textCenterFit(c, "♥ " + pet43.optString("name") + " • Niv." + pet43.optInt("level")
+                                + " • lien " + pet43.optInt("bond") + "/100",
+                        petX, pathY + petSize * 0.82f + 4.4f, 3.0f, 0xFFFFE58A, true, 33);
+            } else {
+                drawArtCellAnim(c, 8, petX, pathY, petSize, false, 6, 9, 4, 0.85f);
+            }
+            // Déplacement + choix du pet, rassemblés en bas du chemin.
+            float by43 = navTop - 8.6f;
+            button(c, left + 2, by43, 13, 7.6f, "◀ Marcher", 0xE60891B2, () -> {
+                menu43Target = Math.max(0, menu43Target - 180);
+                command("dim43_move", extra("x", (int) menu43Target, "pet_id", menuPet40Id), false);
+                invalidate();
+            });
+            button(c, left + 16.2f, by43, 13, 7.6f, "Marcher ▶", 0xE60891B2, () -> {
+                menu43Target = Math.min(1000, menu43Target + 180);
+                command("dim43_move", extra("x", (int) menu43Target, "pet_id", menuPet40Id), false);
+                invalidate();
+            });
+            button(c, left + 30.4f, by43, 15, 7.6f, "🔁 Changer de pet", 0xE63949AB, () -> {
+                if (!owned43.isEmpty()) {
+                    int idx = 0;
+                    for (int i = 0; i < owned43.size(); i++)
+                        if (owned43.get(i).optInt("id") == menuPet40Id) idx = i;
+                    menuPet40Id = owned43.get((idx + 1) % owned43.size()).optInt("id");
+                    command("dim43_move", extra("x", (int) menu43Target, "pet_id", menuPet40Id), false);
                 }
-                textCenterFit(c, (sel40 ? "♥ " : "") + d.optString("name") + " • lien " + d.optInt("bond") + "/100", px40,
-                        petY + petSize * 0.95f, 2.8f, sel40 ? 0xFFFFE58A : Color.WHITE, true, showW * 0.40f);
-                final JSONObject pet40 = d;
-                touch(px40-petSize, petY-petSize, petSize*2, petSize*1.9f, () -> interact40(pet40, "caresse"));
+                invalidate();
+            });
+            if (pet43 != null) {
+                final JSONObject fp43 = pet43;
+                button(c, right - 47.4f, by43, 14.6f, 7.6f, "⚽ Jouer", 0xE617082E,
+                        () -> interact40(fp43, "jouer"));
+                button(c, right - 32f, by43, 14.6f, 7.6f, "🍖 Nourrir", 0xE6EF6C00,
+                        () -> interact40(fp43, "nourrir"));
+                button(c, right - 16.6f, by43, 14.6f, 7.6f, "⚔️ 1 VS 1", 0xE6B91C1C,
+                        () -> startDuel40(fp43));
             }
-            if (selected40 != null) {
-                float by40 = showY + showH - 23.2f;
-                String[][] acts40 = {{"⚽ Jouer","jouer"},{"🍖 Nourrir","nourrir"},{"⚔️ 1 VS 1","duel"}};
-                float bw40 = (showW - 5f) / 3f;
-                for (int i=0;i<acts40.length;i++) {
-                    final String act40 = acts40[i][1]; final JSONObject pet40 = selected40;
-                    button(c, showX+2+i*(bw40+0.2f), by40, bw40-0.2f, 6.4f, acts40[i][0],
-                            "duel".equals(act40) ? 0xFFB91C1C : 0xE617082E,
-                            () -> { if ("duel".equals(act40)) startDuel40(pet40); else interact40(pet40, act40); });
+            // Rangée du haut du chemin : invocation, élevage, style, tout.
+            float ty43 = 21f;
+            button(c, left + 2, ty43, 22, 7.6f, "✦ Invocation", 0xE6B45309,
+                    () -> { menuSummon43 = !menuSummon43; invalidate(); });
+            button(c, left + 25.2f, ty43, 24, 7.6f, "🥚 Élevage & équipes", 0xE6065F46,
+                    () -> openDimensions43(2));
+            button(c, left + 50.4f, ty43, 20, 7.6f, "🎨 Style du pet", 0xE68E24AA,
+                    () -> openDimensions43(3));
+            button(c, right - 24, ty43, 22, 7.6f, menuAll41 ? "－ Fermer" : "☰ Tout le reste",
+                    0xE6312E81, () -> { menuAll41 = !menuAll41; invalidate(); });
+            textCenterFit(c, "Touche le chemin ou ◀ ▶ : ton pet marche dans le village 2D",
+                    left + W / 2, ty43 + 12.4f, 2.9f, Color.WHITE, true, W - 8);
+            // Panneau Summon Showcase (taux réels + garantie, comme avant).
+            if (menuSummon43) {
+                float pw = Math.min(64f, W - 8f), px = left + (W - pw) / 2f, py = 34f;
+                card(c, px, py, pw, 25, 0xF217082E);
+                textCenterFit(c, "✦ SUMMON SHOWCASE — événement de la semaine ✦",
+                        px + pw / 2, py + 5f, 3.6f, 0xFFFFE58A, true, pw - 4);
+                textCenterFit(c, "Duo Soleil × Lune / Épée × Bouclier selon la semaine",
+                        px + pw / 2, py + 9.4f, 3.0f, Color.WHITE, false, pw - 4);
+                textCenterFit(c, "Commun 34% • Peu commun 28% • Rare 20% • Épique 12% • Légendaire 6%",
+                        px + pw / 2, py + 13.6f, 2.8f, Color.WHITE, true, pw - 4);
+                textCenterFit(c, "×10 : Épique ou mieux garanti • gemmes gagnables, aucun argent réel",
+                        px + pw / 2, py + 17.4f, 2.7f, 0xFFFFE58A, false, pw - 4);
+                button(c, px + 2, py + 19, pw / 2f - 3f, 5.2f, "✦ ×1 • 12 💎", 0xFF6D28D9,
+                        () -> command("summon15", extra("count", 1), true));
+                button(c, px + pw / 2f + 1f, py + 19, pw / 2f - 3f, 5.2f, "✦ ×10 • 100 💎", 0xFFAD1457,
+                        () -> command("summon15", extra("count", 10), true));
+            }
+            // Panneau "Tout le reste" : 5 catégories + routes, aucun contenu perdu.
+            if (menuAll41) {
+                if (hubCat37 < 0) hubCat37 = 0;
+                float pw = W - 4f, px = left + 2f, py = 30f;
+                float ph = navTop - py - 10f;
+                card(c, px, py, pw, ph, 0xF217082E);
+                float catW = (pw - 4f - 4 * 1.2f) / 5f;
+                int[] catCols = {0xE62E7D32, 0xE6B91C1C, 0xE68E24AA, 0xE61565C0, 0xE6AD1457};
+                for (int ci = 0; ci < 5; ci++) {
+                    final int cat = ci;
+                    button(c, px + 2 + ci * (catW + 1.2f), py + 1.6f, catW, 6.6f, HUB37[ci],
+                            ci == hubCat37 ? 0xFFF59E0B : catCols[ci],
+                            () -> { hubCat37 = cat; invalidate(); });
                 }
-                textCenterFit(c, "Touche ton pet • glisse pour tourner • pince ou ＋/－ pour zoomer",
-                        showX+showW/2, by40-1.2f, 2.45f, Color.WHITE, true, showW-4);
+                java.util.List<String[]> routes = new java.util.ArrayList<>();
+                for (String[] r : ROUTES37) if (Integer.parseInt(r[1]) == hubCat37) routes.add(r);
+                int cols = 4;
+                float chipW = (pw - 4f - (cols - 1) * 1.4f) / cols;
+                float chipH = 7.4f;
+                for (int i = 0; i < routes.size(); i++) {
+                    String[] r = routes.get(i);
+                    float x = px + 2 + (i % cols) * (chipW + 1.4f);
+                    float y = py + 9.6f + (i / cols) * (chipH + 1.4f);
+                    if (y + chipH > py + ph - 1f) break;
+                    final String rid = r[0];
+                    button(c, x, y, chipW, chipH, r[2] + " " + r[3],
+                            i % 2 == 0 ? 0xD9241B4D : 0xD9312E81, () -> openRoute37(rid));
+                }
             }
-            if (menuPets.isEmpty()) drawArtCellAnim(c, 8, showX + showW / 2f, petY, petSize, false, 6, 9, 4, 0.85f);
-            // Taux réels du moteur summon15 + garantie x10.
-            float rateY = showY + showH - 15.6f;
-            card(c, showX + 2, rateY, showW - 4, 7.6f, 0xD905030D);
-            textCenterFit(c, "Commun 34% • Peu commun 28% • Rare 20% • Épique 12% • Légendaire 6%",
-                    showX + showW / 2, rateY + 3.4f, 2.75f, Color.WHITE, true, showW - 6);
-            textCenterFit(c, "×10 : Épique ou mieux garanti • gemmes gagnables, aucun argent réel",
-                    showX + showW / 2, rateY + 6.6f, 2.6f, 0xFFFFE58A, false, showW - 6);
-            button(c, showX + 2, showY + showH - 8.2f, showW / 2f - 3.5f, 7.2f,
-                    "✦ INVOCATION ×1 • 12 💎", 0xFF6D28D9,
-                    () -> command("summon15", extra("count", 1), true));
-            button(c, showX + showW / 2f + 1.5f, showY + showH - 8.2f, showW / 2f - 3.5f, 7.2f,
-                    "✦ INVOCATION ×10 • 100 💎", 0xFFAD1457,
-                    () -> command("summon15", extra("count", 10), true));
-
-            // 37 : 5 grandes entrées à droite, routes de la catégorie en bas.
-            // Aucun rail, aucune rangée défilante, aucun doublon de la nav.
-            if (hubCat37 < 0) {
-                JSONObject m37 = state.optJSONObject("modes37");
-                hubCat37 = m37 == null ? 0 : Math.max(0, Math.min(4, m37.optInt("hub_last")));
-            }
-            float catX = showX + showW + 2f, catW = right - 2f - catX;
-            float catY = 12f, catH = Math.max(30f, navTop - rowsH - catY - 1.5f);
-            float bh = (catH - 4 * 2f) / 5f;
-            int[] catCols = {0xE62E7D32, 0xE6B91C1C, 0xE68E24AA, 0xE61565C0, 0xE6AD1457};
-            for (int ci = 0; ci < 5; ci++) {
-                int count = 0;
-                for (String[] r : ROUTES37) if (Integer.parseInt(r[1]) == ci) count++;
-                final int cat = ci;
-                button(c, catX, catY + ci * (bh + 2f), catW, bh,
-                        HUB37[ci] + "  (" + count + ")",
-                        ci == hubCat37 ? 0xFFF59E0B : catCols[ci],
-                        () -> { hubCat37 = cat; command("hub37", extra("hub", cat), false); invalidate(); });
-            }
-            float routesTop = navTop - rowsH + 0.8f;
-            java.util.List<String[]> routes = new java.util.ArrayList<>();
-            for (String[] r : ROUTES37) if (Integer.parseInt(r[1]) == hubCat37) routes.add(r);
-            if (!menuAll41 && routes.size() > 5) { java.util.List<String[]> few = new ArrayList<>(routes.subList(0,5));
-                few.add(new String[]{"__all41","0","＋","Tout"}); routes = few; }
-            else if (menuAll41) routes.add(new String[]{"__less41","0","－","Moins"});
-            int cols = routes.size() <= 6 ? 3 : 5;
-            int rows = (routes.size() + cols - 1) / cols;
-            float chipW = (W - 4f - (cols - 1) * 1.6f) / cols;
-            float chipH = (rowsH - 2f - (rows - 1) * 1.6f) / Math.max(1, rows);
-            for (int i = 0; i < routes.size(); i++) {
-                String[] r = routes.get(i);
-                float x = left + 2f + (i % cols) * (chipW + 1.6f);
-                float y = routesTop + (i / cols) * (chipH + 1.6f);
-                final String rid = r[0];
-                button(c, x, y, chipW, chipH, r[2] + " " + r[3],
-                        i % 2 == 0 ? 0xD917082E : 0xD9241B4D, () -> {
-                            if ("__all41".equals(rid)) { menuAll41 = true; invalidate(); }
-                            else if ("__less41".equals(rid)) { menuAll41 = false; invalidate(); }
-                            else openRoute37(rid); });
-            }
-            menuRowsTop29 = routesTop; menuRowsBottom29 = navTop;
+            menuRowsTop29 = pathY - petSize; menuRowsBottom29 = navTop;
         }
         private void drawMenuRow29(Canvas c, float left, float right, float y,
                                    String[][] items, Runnable[] acts, boolean firstRow) {
@@ -4315,6 +4447,19 @@ public class MainActivity extends Activity {
                 if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
                 flushGL(true); c.restore(); return;
             }
+            if (screen == SCR_DIM43) {
+                suppressGLFrame = true;
+                dimensions43.setContext(getContext());
+                dimensions43.setState(state == null ? null : state.optJSONObject("modes43"),
+                        state == null ? null : state.optJSONArray("dragons"));
+                c.save(); c.translate(-ox(), 0); // 43 pleine largeur/hauteur au-dessus nav
+                dimensions43.draw(c, w, h - 9f * u(), System.currentTimeMillis());
+                c.restore();
+                drawNav(c); drawCinematicOverlay(c);
+                drawToast(c, h / u() - 9);
+                if (System.currentTimeMillis() < transitionUntil) { buttons.clear(); drawTransition(c); }
+                flushGL(true); c.restore(); return;
+            }
             if (screen == SCR_ARENA27 || screen == SCR_CLAN27 || screen == SCR_SHEET27) {
                 suppressGLFrame = true;
                 arena27.tick(System.currentTimeMillis());
@@ -4969,7 +5114,7 @@ public class MainActivity extends Activity {
             Bitmap bmp = artBitmap(sheet); if (bmp == null) return;
             int cw = bmp.getWidth() / 3, ch = bmp.getHeight() / 2;
             android.graphics.Rect src = new android.graphics.Rect((idx % 3) * cw, (idx / 3) * ch, (idx % 3 + 1) * cw, (idx / 3 + 1) * ch);
-            float h = w * 0.78f;
+            float h = w * ch / Math.max(1f, cw); // 43 ratio natif de la cellule
             float bob = calmMode() ? 0f : (float)Math.sin(System.currentTimeMillis() / 700.0 + idx * 1.7 + cx) * 0.18f;
             paint.setColor(0x44000000);
             c.drawOval(new RectF((cx - w * 0.42f) * u(), (baseY - 1.2f) * u(), (cx + w * 0.42f) * u(), (baseY + 1.4f) * u()), paint);
@@ -5232,12 +5377,14 @@ public class MainActivity extends Activity {
             button(c, right - 14, 11, 12, 8, kingdomMenu41 ? "✕" : "＋ Menu", 0xE6AD1457,
                     () -> { kingdomMenu41 = !kingdomMenu41; invalidate(); });
             if (kingdomMenu41) {
-                String[] labels = {"⚔️ Raid", "🛍️ Boutique", "🏗️ Placer", "🏝️ Îles", "👀 Visiter"};
+                String[] labels = {"⚔️ Raid losange", "🛍️ Boutique", "⬆️ Améliorer", "🎨 Personnaliser", "🏗️ Placer", "🏝️ Îles", "👀 Visiter"};
                 for (int i = 0; i < labels.length; i++) { final int idx = i;
-                    button(c, right - 25, 20.5f + i * 8.2f, 23, 7.4f, labels[i], 0xE6170A2E, () -> {
+                    button(c, right - 27, 19.5f + i * 6.9f, 25, 6.3f, labels[i], 0xE6170A2E, () -> {
                         kingdomMenu41 = false;
                         if (idx == 0) openRoute37("raid"); else if (idx == 1) openRoute37("boutique");
-                        else if (idx == 2) openRoute37("placement"); else if (idx == 3) openRoute37("iles");
+                        else if (idx == 2) openRoute37("batiments");
+                        else if (idx == 3) openRoute37("personnaliser");
+                        else if (idx == 4) openRoute37("placement"); else if (idx == 5) openRoute37("iles");
                         else openRoute37("visiter"); }); }
             }
             float jx = left + 13, jy = hU - 24;
@@ -11259,7 +11406,7 @@ public class MainActivity extends Activity {
 
         private boolean isHubScreen36() {
             return screen == SCR_PLAY32 || screen == SCR_LEGEND33 || screen == SCR_ATELIER34
-                    || screen == SCR_TITANS35 || screen == SCR_WAR36 || screen == SCR_HYBRID42 || screen == SCR_ARENA27 || screen == SCR_CLAN27
+                    || screen == SCR_TITANS35 || screen == SCR_WAR36 || screen == SCR_HYBRID42 || screen == SCR_DIM43 || screen == SCR_ARENA27 || screen == SCR_CLAN27
                     || screen == SCR_SHEET27 || screen == SCR_RAID_BATTLE25 || screen == SCR_WORLD3D;
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
@@ -11333,12 +11480,11 @@ public class MainActivity extends Activity {
                         menuPet40Zoom = Math.max(0.75f, Math.min(1.65f, menuPet40Zoom - (y-lastY)/u()*0.01f));
                         lastX=x; lastY=y; invalidate(); return true;
                     }
-                    // 29 : glisser horizontal sur les rangées du menu = défilement des icônes.
+                    // 43 : glisser horizontal sur le chemin 2D = le pet marche.
                     if (dragged && screen == SCR_MENU && downY / u() >= menuRowsTop29
                             && downY / u() <= menuRowsBottom29) {
-                        float dxu = (lastX - x) / u();
-                        if (downY / u() < menuRowsTop29 + 10.6f) menuRowA29 = Math.max(0f, menuRowA29 + dxu);
-                        else menuRowB29 = Math.max(0f, menuRowB29 + dxu);
+                        menu43Target = Math.max(0f, Math.min(1000f,
+                                menu43Target + (x - lastX) / u() * 14f));
                         lastX = x; lastY = y; invalidate(); return true;
                     }
                     if (dragged && screen == SCR_RAID_BATTLE25) {
@@ -11377,6 +11523,10 @@ public class MainActivity extends Activity {
                         if (screen == SCR_HYBRID42 && y < getHeight() - 9*u()) {
                             hybrid42.touch(x, y, getWidth(), getHeight() - 9f * u(),
                                     System.currentTimeMillis());
+                            invalidate(); return true;
+                        }
+                        if (screen == SCR_DIM43 && y < getHeight() - 9*u()) {
+                            dimensions43.touch(x, y);
                             invalidate(); return true;
                         }
                         if (screen == SCR_TITANS35 && y < getHeight() - 9*u()) {
