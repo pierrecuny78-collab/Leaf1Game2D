@@ -686,6 +686,11 @@ struct Game {
   std::map<std::string,int> counts45;
   int wild45_captures=0, wild45_visits=0;
   std::vector<std::string> journal45;
+  // Leaf of Legend 46.0 (schéma 17, bloc additif "v46") : rassemblement
+  // des boutons — favoris, récents, recherche universelle. Aucun ancien
+  // champ retiré.
+  std::vector<std::string> fav46, recent46, journal46;
+  std::map<std::string,int> counts46;
 };
 
 Game g;
@@ -3757,6 +3762,105 @@ json raid25_json(int64_t now){
     {"note","Royaumes, guildes et classement simulés hors ligne et évolutifs; aucun vrai joueur attaqué."}};
 }
 
+// ---------------------------------------------------------------- 46 routes
+// Registre unique 46 : ids de ROUTES37 (MainActivity) + extras 46, chacun
+// avec son hub (0 Royaume, 1 Guerre, 2 Pets, 3 Jeux, 4 Légende) et son
+// libellé FR. Source de vérité moteur pour favoris/récents/recherche.
+struct Route46 { const char* id; int hub; const char* label; };
+const std::vector<Route46>& routes46(){
+  static const std::vector<Route46> routes={
+    {"royaume",0,"Mon royaume"},{"iles",0,"Îles & pets errants"},
+    {"batiments",0,"Bâtiments, habitats & tours"},{"placement",0,"Placement"},
+    {"boutique",0,"Boutique"},{"visiter",0,"Visiter / Scout"},
+    {"ages",0,"Âges & rivaux"},{"tours",0,"Tours gardiennes"},
+    {"personnaliser",0,"Personnaliser"},
+    {"mmo4d44",1,"Monde MMO 4D"},{"wild5d44",1,"Monde sauvage 5D"},
+    {"adversaires44",1,"Adversaires & royaumes"},
+    {"dimensions43",1,"Dimensions 43"},{"sanctuaire42",1,"Sanctuaire 42"},
+    {"raid",1,"Raid ennemi"},{"guerre",1,"Guerre"},
+    {"combat",1,"Combat & donjons"},{"arene",1,"Arène Élixir Leaf"},
+    {"clan",1,"Guerre de clan"},{"aventure",1,"Aventure"},
+    {"guilde",1,"Guilde"},{"boss",1,"Boss par vagues"},
+    {"campagne",1,"Campagne idle"},
+    {"oeufs",2,"Œufs & Index"},{"mespets",2,"Mes pets"},
+    {"elevage",2,"Élevage"},{"equipe",2,"Équipe"},
+    {"trade",2,"Trade"},{"inventaire",2,"Inventaire"},
+    {"titres",2,"Titres"},{"evolutions",2,"Évolutions"},
+    {"titans",2,"Titans"},
+    {"jeux",3,"Jeux"},{"atelier",3,"Atelier Anime"},
+    {"village",3,"Village"},{"ville",3,"Ville"},
+    {"mmosim",3,"Monde partagé"},{"monde",3,"Monde & événements"},
+    {"legende",4,"Légende Vivante"},{"quetes",4,"Quêtes"},
+    {"forge",4,"Forge"},{"strategie",4,"Stratégie"},
+    {"reglages",4,"Plus & réglages"},
+    // Extras 46 (arene et batiments sont déjà ci-dessus, pas de doublon).
+    {"invocation",2,"Invocation"},{"choisir_pet",2,"Choisir un pet"},
+    {"recherche",4,"Recherche universelle"},{"favoris",4,"Favoris"},
+    {"recents",4,"Récents"},{"style_pet",2,"Style du pet"},
+    {"elevage_equipes",2,"Élevage & équipes"},{"adversaires",1,"Adversaires"},
+    {"mmo4d",1,"Monde MMO 4D"},{"sauvage5d",1,"Monde sauvage 5D"}};
+  return routes;
+}
+const Route46* find_route46(const std::string& id){
+  for(auto& r:routes46()) if(id==r.id) return &r;
+  return nullptr;
+}
+bool route46_id_ok(const std::string& id){ // [a-z0-9_]{1,32}
+  if(id.empty()||id.size()>32) return false;
+  for(char c:id) if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_')) return false;
+  return true;
+}
+// Nettoie une liste d'ids de routes lue en sauvegarde : format, allowlist,
+// dédoublonnage (ordre gardé), borne.
+std::vector<std::string> clean46_routes(const std::vector<std::string>& in,size_t cap){
+  std::vector<std::string> out;
+  for(auto& id:in){
+    if(out.size()>=cap) break;
+    if(!route46_id_ok(id)||!find_route46(id)) continue;
+    if(std::find(out.begin(),out.end(),id)==out.end()) out.push_back(id);
+  }
+  return out;
+}
+// Minuscules + accents retirés (UTF-8 latin) pour la recherche universelle :
+// "oeuf", "Œufs" et "OEUF" trouvent tous « Œufs & Index ».
+std::string fold46(const std::string& in){
+  std::string out;
+  for(size_t i=0;i<in.size();++i){
+    unsigned char c=static_cast<unsigned char>(in[i]);
+    if(c<0x80){ out.push_back(c=='_'?' ':char(std::tolower(c))); continue; }
+    if(c==0xC5&&i+1<in.size()){ // Œ œ
+      unsigned char d=static_cast<unsigned char>(in[i+1]);
+      if(d==0x92||d==0x93){ out+="oe"; ++i; continue; }
+    }
+    if(c==0xC3&&i+1<in.size()){
+      unsigned char d=static_cast<unsigned char>(in[i+1]); ++i;
+      if(d==0x86||d==0xA6) out+="ae";                       // Æ æ
+      else if(d==0x9F) out+="ss";                           // ß
+      else if((d>=0x80&&d<=0x85)||(d>=0xA0&&d<=0xA5)) out.push_back('a');
+      else if(d==0x87||d==0xA7) out.push_back('c');
+      else if((d>=0x88&&d<=0x8B)||(d>=0xA8&&d<=0xAB)) out.push_back('e');
+      else if((d>=0x8C&&d<=0x8F)||(d>=0xAC&&d<=0xAF)) out.push_back('i');
+      else if(d==0x90||d==0xB0) out.push_back('d');
+      else if(d==0x91||d==0xB1) out.push_back('n');
+      else if((d>=0x92&&d<=0x96)||d==0x98||(d>=0xB2&&d<=0xB6)||d==0xB8) out.push_back('o');
+      else if((d>=0x99&&d<=0x9C)||(d>=0xB9&&d<=0xBC)) out.push_back('u');
+      else if(d==0x9D||d==0xBD||d==0xBF) out.push_back('y');
+      continue;
+    }
+    // Autre séquence UTF-8 : ignorée pour la recherche.
+    while(i+1<in.size()&&(static_cast<unsigned char>(in[i+1])&0xC0)==0x80) ++i;
+  }
+  return out;
+}
+int search46_count(const std::string& query){
+  std::string q=fold46(query);
+  if(q.empty()) return int(routes46().size());
+  int n=0;
+  for(auto& r:routes46())
+    if(fold46(std::string(r.label)+" "+r.id).find(q)!=std::string::npos) ++n;
+  return n;
+}
+
 // ---------------------------------------------------------------- save
 json save_json() {
   json j;
@@ -3990,6 +4094,8 @@ json save_json() {
     {"menu_source",g.menu45_source},{"building_assign",g.building45_assign},
     {"counts",g.counts45},{"wild_captures",g.wild45_captures},
     {"wild_visits",g.wild45_visits},{"journal",g.journal45}};
+  j["v46"]={{"favorites",g.fav46},{"recents",g.recent46},
+    {"counts",g.counts46},{"journal",g.journal46}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -4628,6 +4734,21 @@ bool load_json(const json& j) {
       ng.journal45=v.value("journal",std::vector<std::string>{});
       if(ng.journal45.size()>40) ng.journal45.erase(ng.journal45.begin(),ng.journal45.end()-40);
     }catch(...){ /* v45 absent/corrompu : défauts, sauvegarde gardée */ }
+    try{ auto v=j.value("v46",json::object()); // 46 additif schéma 17
+      auto list46=[&](const char* k,size_t cap){
+        try{ return clean46_routes(v.value(k,std::vector<std::string>{}),cap); }
+        catch(...){ return std::vector<std::string>{}; } };
+      ng.fav46=list46("favorites",24);
+      ng.recent46=list46("recents",12);
+      try{ ng.counts46=v.value("counts",std::map<std::string,int>{});
+        for(auto it=ng.counts46.begin();it!=ng.counts46.end();)
+          if(!route46_id_ok(it->first)) it=ng.counts46.erase(it);
+          else { it->second=std::clamp(it->second,0,1000000); ++it; }
+      }catch(...){ ng.counts46.clear(); }
+      try{ ng.journal46=v.value("journal",std::vector<std::string>{});
+        if(ng.journal46.size()>40) ng.journal46.erase(ng.journal46.begin(),ng.journal46.end()-40);
+      }catch(...){ ng.journal46.clear(); }
+    }catch(...){ /* v46 absent/corrompu : défauts, sauvegarde gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -5370,6 +5491,30 @@ void journal45_push(const std::string& msg){
   if(g.journal45.size()>40) g.journal45.erase(g.journal45.begin(),g.journal45.end()-40);
 }
 
+json modes46_json(int64_t now){
+  (void)now;
+  static const char* hub_ids[5]={"royaume","guerre","pets","jeux","legende"};
+  static const char* hub_names[5]={"Royaume","Guerre","Pets","Jeux","Légende"};
+  json routes=json::array(); int hub_count[5]={0,0,0,0,0};
+  for(auto& r:routes46()){
+    routes.push_back({{"id",r.id},{"hub",r.hub},{"label",r.label}});
+    if(r.hub>=0&&r.hub<5) hub_count[r.hub]++;
+  }
+  json hubs=json::array();
+  for(int h=0;h<5;++h)
+    hubs.push_back({{"id",hub_ids[h]},{"name",hub_names[h]},{"count",hub_count[h]}});
+  return {{"favorites",g.fav46},{"recents",g.recent46},
+    {"counts",g.counts46},{"journal",g.journal46},
+    {"hubs",hubs},{"routes",routes},
+    {"route_count",int(routes46().size())},
+    {"favorites_max",24},{"recents_max",12},
+    {"note","46 : boutons rassemblés en 5 hubs, recherche universelle, favoris et récents. Adversaires et mondes simulés hors ligne."}};
+}
+void journal46_push(const std::string& msg){
+  g.journal46.push_back(msg);
+  if(g.journal46.size()>40) g.journal46.erase(g.journal46.begin(),g.journal46.end()-40);
+}
+
 json modes37_json(int64_t now){
   struct Hub{const char* id;const char* name;const char* desc;std::vector<const char*> entries;};
   static const std::vector<Hub> hubs={
@@ -5989,7 +6134,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now); s["modes45"]=modes45_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now); s["modes45"]=modes45_json(now); s["modes46"]=modes46_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -8722,6 +8867,61 @@ std::string handle_command_inner33(const std::string& command_json) {
         return respond(true,"🃏 Arène Élixir Leaf : tes pets possédés, élixir, tours et couronnes",now).dump();
       }
       return respond(false,"Opération 45 inconnue",now).dump();
+    }
+    if(op.rfind("v46_",0)==0){ // 46 rassemblement : favoris/récents/recherche
+      auto str46=[&](const char* k){
+        return cmd.contains(k)&&cmd[k].is_string()?cmd[k].get<std::string>():std::string(""); };
+      if(op=="v46_nav"){
+        std::string action=str46("action"), route=str46("route");
+        const Route46* r=find_route46(route);
+        if(!r) return respond(false,"Route inconnue",now).dump();
+        if(action=="visit"){
+          g.recent46.erase(std::remove(g.recent46.begin(),g.recent46.end(),route),g.recent46.end());
+          g.recent46.insert(g.recent46.begin(),route);
+          if(g.recent46.size()>12) g.recent46.resize(12);
+          g.counts46["visit"]++;
+          std::string m=fmt::format("🧭 {} (récents : {})",r->label,int(g.recent46.size()));
+          journal46_push(m); return respond(true,m,now).dump();
+        }
+        if(action=="fav"){
+          if(std::find(g.fav46.begin(),g.fav46.end(),route)!=g.fav46.end())
+            return respond(true,fmt::format("⭐ {} est déjà dans tes favoris",r->label),now).dump();
+          if(g.fav46.size()>=24)
+            return respond(false,"Favoris pleins (24 max) : retire-en un d'abord",now).dump();
+          g.fav46.push_back(route); g.counts46["fav"]++;
+          std::string m=fmt::format("⭐ {} ajouté à tes favoris ({}/24)",r->label,int(g.fav46.size()));
+          journal46_push(m); return respond(true,m,now).dump();
+        }
+        if(action=="unfav"){
+          auto it=std::find(g.fav46.begin(),g.fav46.end(),route);
+          if(it==g.fav46.end())
+            return respond(true,fmt::format("{} n'était pas dans tes favoris",r->label),now).dump();
+          g.fav46.erase(it); g.counts46["unfav"]++;
+          return respond(true,fmt::format("☆ {} retiré de tes favoris ({}/24)",r->label,int(g.fav46.size())),now).dump();
+        }
+        return respond(false,"Action de navigation inconnue",now).dump();
+      }
+      if(op=="v46_search"){
+        std::string query=str46("query");
+        if(query.size()>80) query=query.substr(0,80);
+        g.counts46["search"]++;
+        int n=search46_count(query);
+        return respond(true,fmt::format("🔎 Recherche « {} » : {} route(s) trouvée(s) sur {}",
+          query,n,int(routes46().size())),now).dump();
+      }
+      if(op=="v46_quick"){
+        std::string action=str46("action");
+        const char* msg=nullptr;
+        if(action=="top") msg="⬆️ Retour en haut";
+        else if(action=="anchor") msg="⚓ Retour à l'ancre";
+        else if(action=="search") msg="🔎 Recherche universelle";
+        else if(action=="fav") msg="⭐ Tes favoris";
+        else if(action=="recent") msg="🕘 Tes récents";
+        else return respond(false,"Action rapide inconnue",now).dump();
+        g.counts46["quick_"+action]++;
+        return respond(true,msg,now).dump();
+      }
+      return respond(false,"Opération 46 inconnue",now).dump();
     }
     if(op.rfind("dim43_",0)==0){ // 43 dimensions : menu 2D, MMO 4D, sauvage 5D, jeux, style
       auto bump43=[&](const std::string& k){ g.counts43[k]++; };

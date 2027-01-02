@@ -2525,3 +2525,154 @@ TEST_CASE("45 formes niveaux batiments habitats oeufs village") {
   { auto sv = json::parse(save); sv.erase("v45"); REQUIRE(import_save(sv.dump())); }
   { auto sv = json::parse(save); sv["v45"] = "corrompu"; REQUIRE(import_save(sv.dump())); }
 }
+
+TEST_CASE("46 rassemblement favoris recents recherche") {
+  reset_game();
+  REQUIRE(cmd("new_game", 4000)["ok"] == true);
+  auto m46 = cmd("state", 4000)["state"]["modes46"];
+  // Registre : ROUTES37 (43) + extras 46 nouveaux (10), arene/batiments sans doublon.
+  REQUIRE(m46["route_count"] == 53);
+  REQUIRE(m46["routes"].size() == 53);
+  REQUIRE(m46["hubs"].size() == 5);
+  REQUIRE(m46["hubs"][0]["name"] == "Royaume");
+  REQUIRE(m46["hubs"][1]["name"] == "Guerre");
+  REQUIRE(m46["hubs"][2]["name"] == "Pets");
+  REQUIRE(m46["hubs"][3]["name"] == "Jeux");
+  REQUIRE(m46["hubs"][4]["name"] == "Légende");
+  int hub_sum = 0;
+  for (auto& h : m46["hubs"]) hub_sum += h["count"].get<int>();
+  REQUIRE(hub_sum == 53);
+  std::set<std::string> ids;
+  std::map<std::string,int> hub_of;
+  for (auto& r : m46["routes"]) {
+    ids.insert(r["id"].get<std::string>());
+    hub_of[r["id"].get<std::string>()] = r["hub"].get<int>();
+    REQUIRE(r["label"].get<std::string>().size() > 0);
+  }
+  REQUIRE(ids.size() == 53); // aucun doublon
+  REQUIRE(hub_of["raid"] == 1);
+  REQUIRE(hub_of["oeufs"] == 2);
+  for (auto* extra : {"invocation","choisir_pet","recherche","favoris","recents",
+                      "style_pet","elevage_equipes","adversaires","arene",
+                      "batiments","mmo4d","sauvage5d"})
+    REQUIRE(ids.count(extra) == 1);
+  REQUIRE(m46["favorites"].empty());
+  REQUIRE(m46["recents"].empty());
+
+  // Visites : récents en tête, dédoublonnés.
+  REQUIRE(cmd("v46_nav", 4001, {{"action","visit"},{"route","raid"}})["ok"] == true);
+  REQUIRE(cmd("v46_nav", 4002, {{"action","visit"},{"route","oeufs"}})["ok"] == true);
+  auto v3 = cmd("v46_nav", 4003, {{"action","visit"},{"route","raid"}});
+  REQUIRE(v3["ok"] == true);
+  auto rec = v3["state"]["modes46"]["recents"];
+  REQUIRE(rec.size() == 2);
+  REQUIRE(rec[0] == "raid");
+  REQUIRE(rec[1] == "oeufs");
+  REQUIRE(v3["state"]["modes46"]["counts"]["visit"] == 3);
+
+  // Favoris : ajout, doublon sans effet, retrait, retrait idempotent.
+  REQUIRE(cmd("v46_nav", 4004, {{"action","fav"},{"route","raid"}})["ok"] == true);
+  REQUIRE(cmd("v46_nav", 4005, {{"action","fav"},{"route","oeufs"}})["ok"] == true);
+  auto fdup = cmd("v46_nav", 4006, {{"action","fav"},{"route","raid"}});
+  REQUIRE(fdup["ok"] == true);
+  REQUIRE(fdup["state"]["modes46"]["favorites"].size() == 2);
+  auto unf = cmd("v46_nav", 4007, {{"action","unfav"},{"route","oeufs"}});
+  REQUIRE(unf["state"]["modes46"]["favorites"].size() == 1);
+  REQUIRE(cmd("v46_nav", 4008, {{"action","unfav"},{"route","oeufs"}})["ok"] == true);
+  REQUIRE(cmd("v46_nav", 4009, {{"action","fav"},{"route","oeufs"}})["ok"] == true);
+
+  // Inconnus refusés.
+  REQUIRE(cmd("v46_nav", 4010, {{"action","visit"},{"route","route_inconnue"}})["ok"] == false);
+  REQUIRE(cmd("v46_nav", 4011, {{"action","fav"},{"route","BAD ID!"}})["ok"] == false);
+  REQUIRE(cmd("v46_nav", 4012, {{"action","teleport"},{"route","raid"}})["ok"] == false);
+  REQUIRE(cmd("v46_quick", 4013, {{"action","inconnue"}})["ok"] == false);
+  REQUIRE(cmd("v46_inconnue", 4014)["ok"] == false);
+
+  // Recherche universelle : casse et accents ignorés, sur label + id.
+  auto sr = cmd("v46_search", 4020, {{"query","raid"}});
+  REQUIRE(sr["ok"] == true);
+  REQUIRE(sr["msg"].get<std::string>().find("1 route") != std::string::npos);
+  REQUIRE(cmd("v46_search", 4021, {{"query","oeuf"}})["msg"].get<std::string>()
+              .find("1 route") != std::string::npos);
+  REQUIRE(cmd("v46_search", 4022, {{"query","ŒUFS"}})["msg"].get<std::string>()
+              .find("1 route") != std::string::npos);
+  REQUIRE(cmd("v46_search", 4023, {{"query","elevage"}})["msg"].get<std::string>()
+              .find("2 route") != std::string::npos); // elevage + elevage_equipes
+  REQUIRE(cmd("v46_search", 4024, {{"query","zzz_aucun"}})["msg"].get<std::string>()
+              .find("0 route") != std::string::npos);
+  REQUIRE(cmd("state", 4025)["state"]["modes46"]["counts"]["search"] == 5);
+
+  // Actions rapides comptées.
+  REQUIRE(cmd("v46_quick", 4030, {{"action","top"}})["ok"] == true);
+  REQUIRE(cmd("v46_quick", 4031, {{"action","search"}})["ok"] == true);
+  auto qst = cmd("state", 4032)["state"]["modes46"];
+  REQUIRE(qst["counts"]["quick_top"] == 1);
+  REQUIRE(qst["counts"]["quick_search"] == 1);
+  REQUIRE(qst["journal"].size() > 0);
+  REQUIRE(qst["journal"].size() <= 40);
+
+  // Récents bornés à 12, tête = dernière visite.
+  for (auto& r : m46["routes"])
+    cmd("v46_nav", 4040, {{"action","visit"},{"route",r["id"].get<std::string>()}});
+  auto bounded = cmd("state", 4041)["state"]["modes46"]["recents"];
+  REQUIRE(bounded.size() == 12);
+  cmd("v46_nav", 4042, {{"action","visit"},{"route","raid"}});
+  auto head = cmd("v46_nav", 4043, {{"action","visit"},{"route","oeufs"}})
+                  ["state"]["modes46"]["recents"];
+  REQUIRE(head[0] == "oeufs");
+  REQUIRE(head[1] == "raid");
+
+  // Sauvegarde : bloc v46 présent, aller-retour favoris/récents conservés.
+  std::string save = export_save();
+  REQUIRE(save.find("\"v46\"") != std::string::npos);
+  auto sv46 = json::parse(save)["v46"];
+  REQUIRE(sv46["favorites"].size() == 2);
+  REQUIRE(sv46["recents"][0] == "oeufs");
+  REQUIRE(import_save(save));
+  auto back = cmd("state", 4050)["state"]["modes46"];
+  REQUIRE(back["favorites"] == sv46["favorites"]);
+  REQUIRE(back["recents"] == sv46["recents"]);
+
+  // v46 absent : partie gardée, défauts v46.
+  { auto sv = json::parse(save); sv.erase("v46");
+    REQUIRE(import_save(sv.dump()));
+    auto st = cmd("state", 4051)["state"];
+    REQUIRE(st["dragons"].size() > 0);
+    REQUIRE(st["modes46"]["favorites"].empty());
+    REQUIRE(st["modes46"]["recents"].empty()); }
+  // v46 corrompu : partie gardée, défauts v46.
+  { auto sv = json::parse(save); sv["v46"] = "corrompu";
+    REQUIRE(import_save(sv.dump()));
+    auto st = cmd("state", 4052)["state"];
+    REQUIRE(st["dragons"].size() > 0);
+    REQUIRE(st["modes46"]["favorites"].empty()); }
+  // v46 sale : ids invalides/inconnus/doublons filtrés, counts clampés, journal borné.
+  { auto sv = json::parse(save);
+    sv["v46"] = {{"favorites", {"raid","raid","BAD ID!","route_inconnue_xyz","oeufs"}},
+                 {"recents", {"oeufs","oeufs","raid"}},
+                 {"counts", {{"visit", 99999999}, {"search", -5}}},
+                 {"journal", json::array()}};
+    for (int i = 0; i < 50; ++i) sv["v46"]["journal"].push_back("ligne");
+    REQUIRE(import_save(sv.dump()));
+    auto st = cmd("state", 4053)["state"]["modes46"];
+    REQUIRE(st["favorites"].size() == 2);
+    REQUIRE(st["favorites"][0] == "raid");
+    REQUIRE(st["favorites"][1] == "oeufs");
+    REQUIRE(st["recents"].size() == 2);
+    REQUIRE(st["counts"]["visit"] == 1000000);
+    REQUIRE(st["counts"]["search"] == 0);
+    REQUIRE(st["journal"].size() == 40); }
+
+  // Favoris bornés à 24 : le 25e est refusé.
+  for (auto& r : m46["routes"])
+    cmd("v46_nav", 4060, {{"action","fav"},{"route",r["id"].get<std::string>()}});
+  auto favs = cmd("state", 4061)["state"]["modes46"]["favorites"];
+  REQUIRE(favs.size() == 24);
+  std::set<std::string> fav_set;
+  for (auto& f : favs) fav_set.insert(f.get<std::string>());
+  std::string not_fav;
+  for (auto& id : ids) if (!fav_set.count(id)) { not_fav = id; break; }
+  REQUIRE(!not_fav.empty());
+  REQUIRE(cmd("v46_nav", 4062, {{"action","fav"},{"route",not_fav}})["ok"] == false);
+  REQUIRE(cmd("state", 4063)["state"]["modes46"]["favorites"].size() == 24);
+}
