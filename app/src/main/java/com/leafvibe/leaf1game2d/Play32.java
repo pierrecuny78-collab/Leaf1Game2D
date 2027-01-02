@@ -34,6 +34,31 @@ public final class Play32 {
     }
 
     public Bitmap[] petSprites, buildingSprites, cardSprites, iconSprites;
+    /** 48 : un pet de l'inventaire de Pierre (id/nom/niveau/stade/élément/art/sprite exacts). */
+    public static final class OwnedPet48 {
+        public final int id, level, stage, element, art;
+        public final String name;
+        public final Bitmap sprite;
+        public OwnedPet48(int id, String name, int level, int stage, int element,
+                          int art, Bitmap sprite) {
+            this.id = id; this.name = name == null ? "Pet" : name;
+            this.level = level; this.stage = stage; this.element = element;
+            this.art = art; this.sprite = sprite;
+        }
+    }
+    private OwnedPet48[] ownedPets48 = new OwnedPet48[0];
+    /** 48 : équipe mini-jeux choisie d'abord, puis deck/plus forts (MainActivity). */
+    public void setOwnedPets48(OwnedPet48[] pets) {
+        ownedPets48 = pets == null ? new OwnedPet48[0] : pets;
+    }
+    public int ownedCount48() { return ownedPets48.length; }
+    private OwnedPet48 owned48(int slot) {
+        return slot >= 0 && slot < ownedPets48.length ? ownedPets48[slot] : null;
+    }
+    private String ownedLabel48(int slot) {
+        OwnedPet48 o = owned48(slot);
+        return o == null ? "" : o.name + " Niv." + o.level;
+    }
     public Bitmap bgAnime, bgBattle; // 34 fonds peints IA anime
     private Callback cb;
     public void setCallback(Callback c) { cb = c; }
@@ -279,6 +304,41 @@ public final class Play32 {
         contactShadow47(c, cx, cy, size, 0.40f);
         drawSprite(c, sprite(petSprites, idx), cx, cy, size, flip);
     }
+    /** 48 : TON pet d'inventaire (sprite + nom). Slot sans pet possédé =
+     *  emplacement libre 🥚, jamais un pet inventé présenté comme le tien. */
+    private void myPet48(Canvas c, int slot, float cx, float cy, float size,
+                         boolean flip, boolean label) {
+        OwnedPet48 o = owned48(slot);
+        if (o == null) {
+            contactShadow47(c, cx, cy, size, 0.40f);
+            text(c, "🥚", cx, cy + size * 0.32f, size * 0.72f,
+                    0xFFFFD54F, Paint.Align.CENTER, true);
+            if (label) text(c, fit("Emplacement libre", size * 1.9f, 2.3f), cx,
+                    cy + size * 0.72f, 2.3f, 0xFFD8B4FE, Paint.Align.CENTER, true);
+            return;
+        }
+        contactShadow47(c, cx, cy, size, 0.40f);
+        if (o.sprite != null) drawSprite(c, o.sprite, cx, cy, size, flip);
+        else drawSprite(c, sprite(petSprites, o.art), cx, cy, size, flip);
+        if (label) text(c, fit(o.name + " Niv." + o.level, size * 2.1f, 2.4f), cx,
+                cy + size * 0.72f, 2.4f, Color.WHITE, Paint.Align.CENTER, true);
+    }
+    /** 48 avatar principal : ton 1er pet ; repli générique dit clairement si
+     *  l'inventaire est vide (aucun pet possédé inventé). */
+    private void myAvatar48(Canvas c, float cx, float cy, float size, boolean flip) {
+        if (ownedPets48.length > 0) { myPet48(c, 0, cx, cy, size, flip, true); return; }
+        pet(c, 6, cx, cy, size, flip);
+        text(c, fit("Aucun pet possédé : ouvre un œuf !", size * 2.6f, 2.3f), cx,
+                cy + size * 0.72f, 2.3f, 0xFFFFE58A, Paint.Align.CENTER, true);
+    }
+    /** 48 compagnon visible dans les jeux sans pet du joueur à l'écran. */
+    private void drawCompanion48(Canvas c) {
+        if (ownedPets48.length == 0) return;
+        rr(c, 84, 14.6f, 14.5f, 11.5f, 0xCC17082E);
+        myPet48(c, 0, 91.2f, 19.4f, 7.5f, false, false);
+        text(c, fit(ownedPets48[0].name, 13.5f, 2.2f), 91.2f, 25.2f, 2.2f,
+                0xFFFFE58A, Paint.Align.CENTER, true);
+    }
     private void building(Canvas c, int idx, float cx, float cy, float size) {
         contactShadow47(c, cx, cy, size, 0.48f);
         drawSprite(c, sprite(buildingSprites, idx), cx, cy, size, false);
@@ -339,7 +399,7 @@ public final class Play32 {
 
     private void drawHub(Canvas c, long now) {
         JSONObject arena = modes32 == null ? null : modes32.optJSONObject("arena");
-        text(c, fit("🎮 JEUX — tous tes jeux, jouables au doigt", 74, 4.4f), 3, 6.5f, 4.4f,
+        text(c, fit("🎮 JEUX — tous tes jeux, jouables au doigt", 74, 4.4f), 3, 5.8f, 4.4f,
                 Color.WHITE, Paint.Align.LEFT, true);
         String sub = modes32 == null ? "Chargement de ta progression…"
                 : modes32.optInt("total") + " jeux • " + modes32.optInt("total_plays")
@@ -347,13 +407,22 @@ public final class Play32 {
                 + (arena == null ? "" : " • 🃏 Arène " + arena.optString("league")
                 + " " + arena.optInt("trophies") + "🏆 • coffre "
                 + arena.optInt("chest_progress") + "/10 couronnes");
-        text(c, fit(sub, 82, 2.9f), 3, 11f, 2.9f, 0xFF67E8F9, Paint.Align.LEFT, false);
+        text(c, fit(sub, 82, 2.9f), 3, 9.6f, 2.9f, 0xFF67E8F9, Paint.Align.LEFT, false);
+        // 48 ton équipe de mini-jeux, visible dès le hub.
+        String team48 = ownedPets48.length == 0
+                ? "🐉 Aucun pet possédé pour l'instant : ouvre un œuf, il jouera ici !"
+                : "🐉 Tes pets dans les jeux : " + ownedLabel48(0)
+                + (ownedPets48.length > 1 ? " • " + ownedLabel48(1) : "")
+                + (ownedPets48.length > 2 ? " • " + ownedLabel48(2) : "")
+                + "  (🐉 Mes pets pour changer)";
+        text(c, fit(team48, 94, 2.5f), 3, 12.7f, 2.5f, 0xFFFFE58A,
+                Paint.Align.LEFT, true);
         btn(c, 79, 1.5f, 8, 7, "?", 0xFF00897B, () -> help47 = true);
         btn(c, 88, 1.5f, 10, 7, "✕ Fermer", 0xFF37474F,
                 () -> { if (cb != null) cb.onAction("close"); });
         for (int i = 0; i < CATS.length; i++) {
             final int ci = i;
-            btn(c, 3 + i * 11.2f, 12.5f, 10.6f, 5.5f, CATS[i],
+            btn(c, 3 + i * 11.2f, 14.0f, 10.6f, 5.0f, CATS[i],
                     hubCat == i ? 0xFFAD1457 : 0xFF263238,
                     () -> { hubCat = ci; hubPage = 0; });
         }
@@ -361,7 +430,7 @@ public final class Play32 {
         String[] diffs47 = {"Facile", "Normal", "Héroïque"};
         for (int i = 0; i < 3; i++) {
             final int di = i;
-            btn(c, 71 + i * 9.2f, 12.5f, 8.8f, 5.5f, diffs47[i],
+            btn(c, 71 + i * 9.2f, 14.0f, 8.8f, 5.0f, diffs47[i],
                     difficulty47 == i ? 0xFFFB8C00 : 0xFF263238,
                     () -> { difficulty47 = di;
                             say("Difficulté " + difficultyName47() + " : vitesse x"
@@ -375,10 +444,10 @@ public final class Play32 {
             int idx = hubPage * perPage + i;
             if (idx >= list.size()) break;
             String[] g = list.get(idx);
-            float x = 3 + (i % 4) * 24f, y = 18.8f + (i / 4) * 15.2f;
-            rr(c, x, y, 22.5f, 14.4f, 0xFF1E1B4B);
+            float x = 3 + (i % 4) * 24f, y = 19.8f + (i / 4) * 14.6f;
+            rr(c, x, y, 22.5f, 13.8f, 0xFF1E1B4B);
             int gi = java.util.Arrays.asList(GAMES).indexOf(g);
-            if (gi % 3 == 0) pet(c, gi * 3 + 1, x + 5.5f, y + 6, 9, false);
+            if (gi % 3 == 0) myPet48(c, gi / 3, x + 5.5f, y + 6, 9, false, false);
             else if (gi % 3 == 1) building(c, gi, x + 5.5f, y + 6, 9);
             else cardImg(c, gi, x + 5.5f, y + 6, 9);
             text(c, fit(g[1], 15.5f, 3.0f), x + 10.5f, y + 4.2f, 3.0f,
@@ -406,8 +475,8 @@ public final class Play32 {
         btn(c, 27, 56.5f, 12, 6.5f, "Suiv. ▶", 0xFF263238,
                 () -> hubPage = Math.min(pages - 1, hubPage + 1));
         String[][] shortcuts = {{"💞 Élevage","breed"},{"🌿 Évolutions","evo"},
-                {"🔁 Trade","trade"},{"🥚 Index","index"},{"🏰 Raid 3D","raid"},
-                {"🏆 Guerre clan","clan"}};
+                {"🛍️ Boutique","boutique"},{"🥚 Index","index"},{"🏰 Raid 3D","raid"},
+                {"🐉 Mes pets","team48"}};
         for (int i = 0; i < shortcuts.length; i++) {
             final String act = shortcuts[i][1];
             btn(c, 41 + i * 9.7f, 56.5f, 9.2f, 6.5f, shortcuts[i][0], 0xFF4A148C,
@@ -431,8 +500,14 @@ public final class Play32 {
         btn(c, 83.5f, 1.5f, 7, 7, paused47 ? "▶" : "⏸",
                 paused47 ? 0xFF43A047 : 0xFF37474F, () -> paused47 = !paused47);
         btn(c, 91.5f, 1.5f, 7, 7, "?", 0xFF00897B, () -> help47 = true);
-        text(c, fit(m[3] + "  •  " + difficultyName47(), 94, 2.7f), 3, 12.3f, 2.7f, 0xFFD8B4FE,
+        text(c, fit(m[3] + "  •  " + difficultyName47(), 58, 2.7f), 3, 12.3f, 2.7f, 0xFFD8B4FE,
                 Paint.Align.LEFT, false);
+        String myTeam48 = ownedPets48.length == 0 ? "🐉 Aucun pet possédé"
+                : "🐉 " + ownedLabel48(0)
+                + (ownedPets48.length > 1 ? " • " + ownedLabel48(1) : "")
+                + (ownedPets48.length > 2 ? " • " + ownedLabel48(2) : "");
+        text(c, fit(myTeam48, 37, 2.5f), 98, 12.3f, 2.5f, 0xFFFFE58A,
+                Paint.Align.RIGHT, true);
     }
     private void drawPause47(Canvas c) {
         overlayBtnStart47 = btns.size();
@@ -531,7 +606,7 @@ public final class Play32 {
 
     private void drawFinish(Canvas c) {
         rr(c, 24, 16, 52, 37, 0xF217082E);
-        pet(c, won ? 8 : 3, 50, 27, 13, false);
+        myAvatar48(c, 50, 27, 13, false);
         text(c, won ? "🏆 RÉUSSI !" : "💫 TERMINÉ", 50, 35.5f, 5f,
                 won ? 0xFFFFE58A : Color.WHITE, Paint.Align.CENTER, true);
         text(c, "Score " + finalScore47() + (difficulty47 != 1
@@ -687,6 +762,15 @@ public final class Play32 {
             case "tycoon32": drawTycoon(c); break;
             default: text(c, "Jeu en préparation…", 50, 34, 4, Color.WHITE,
                     Paint.Align.CENTER, true); break;
+        }
+        switch (screen) {
+            case "td32": case "village_social32": case "village_vivant32":
+            case "guilde32": case "cuisine32": case "mine32": case "quiz32":
+            case "alchimie32": case "agriculture32": case "clicker32":
+            case "portes32": case "rythme32": case "geo32": case "survie32":
+            case "construction32": case "tycoon32":
+                drawCompanion48(c); break;
+            default: break;
         }
         float ly = 51.5f;
         for (String s : log) {
@@ -870,11 +954,8 @@ public final class Play32 {
     }
     private void drawCampagne(Canvas c) {
         rr(c, 2, 14, 96, 34, 0xFF1A2E4A);
-        for (int i = 0; i < 3; i++) {
-            pet(c, i * 7 + 2, 16 + (i % 2) * 9, 24 + i * 10, 11, false);
-            text(c, "Héros " + (i + 1), 16 + (i % 2) * 9, 31 + i * 10, 2.4f,
-                    Color.WHITE, Paint.Align.CENTER, true);
-        }
+        for (int i = 0; i < 3; i++)
+            myPet48(c, i, 16 + (i % 2) * 9, 24 + i * 10, 11, false, true);
         for (float[] e : ents) {
             pet(c, (int) e[4], e[0], e[1], stage >= 5 ? 20 : 11, true);
             bar(c, e[0] - 6, e[1] - 8, 12, 1.4f, e[2] / e[3], 0xFFDC2626);
@@ -924,7 +1005,7 @@ public final class Play32 {
     }
     private void drawBoss(Canvas c) {
         rr(c, 2, 14, 96, 34, 0xFF2A0A2E);
-        for (int i = 0; i < 3; i++) pet(c, i * 9 + 4, 13 + (i % 2) * 8, 25 + i * 9, 10, false);
+        for (int i = 0; i < 3; i++) myPet48(c, i, 13 + (i % 2) * 8, 25 + i * 9, 10, false, true);
         if (!ents.isEmpty()) {
             float[] boss = ents.get(0);
             pet(c, 19, boss[0], boss[1], 24, true);
@@ -977,8 +1058,7 @@ public final class Play32 {
         for (int i = 0; i < 10; i++) text(c, "🌿", 6 + i * 10, 20 + (i % 3) * 11, 4,
                 Color.WHITE, Paint.Align.CENTER, false);
         hot(2, 14, 96, 34, () -> { tx = lastTouchX; ty = lastTouchY; });
-        pet(c, 6, fx, fy, 10, tx < fx);
-        text(c, "Toi", fx, fy + 7, 2.5f, Color.WHITE, Paint.Align.CENTER, true);
+        myAvatar48(c, fx, fy, 10, tx < fx);
         if (!ents.isEmpty()) {
             float[] w = ents.get(0);
             pet(c, (int) w[4], w[0], w[1], 12, true);
@@ -1131,9 +1211,9 @@ public final class Play32 {
                 say("⭐ Étoile de quête " + count + "/5");
             }
         }
-        pet(c, 12, fx, fy, sel == 1 ? 13 : 10, tx < fx);
-        text(c, sel == 1 ? "Toi 🐉 monture" : "Toi", fx, fy + 7.5f, 2.6f,
-                Color.WHITE, Paint.Align.CENTER, true);
+        myAvatar48(c, fx, fy, sel == 1 ? 13 : 10, tx < fx);
+        if (sel == 1) text(c, "🐉 monture", fx, fy - 8.5f, 2.6f,
+                0xFFFFE58A, Paint.Align.CENTER, true);
         String[] chat = {"Aria (simulée) : on farme le boss ?",
                 "Ranger (simulé) : j'arrive au portail !",
                 "Système : événement dans 10 min"};
@@ -1315,7 +1395,7 @@ public final class Play32 {
             if (cell == 3) text(c, "🎁", oxm + x * cw + cw / 2, oym + y * chh + 3.4f, 3.4f,
                     Color.WHITE, Paint.Align.CENTER, false);
         }
-        pet(c, 6, oxm + fx * cw + cw / 2, oym + fy * chh + chh / 2, 6, false);
+        myPet48(c, 0, oxm + fx * cw + cw / 2, oym + fy * chh + chh / 2, 6, false, false);
         text(c, "❤️ " + hp + " • 🗝️ " + (count == 1 ? "oui" : "non") + " • Pas : " + count2,
                 3, 51.5f, 3.1f, Color.WHITE, Paint.Align.LEFT, true);
         btn(c, 38, 54, 11, 7, "⬅️", 0xFF263238, () -> mazeMove(-1, 0));
@@ -1340,7 +1420,7 @@ public final class Play32 {
             if (s < 5) line(c, x + 2.4f, 31, x + 13.1f, 31, 0xFF86EFAC, 0.5f);
             text(c, "" + (s + 1), x, 32.1f, 2.8f, 0xFF0B0618, Paint.Align.CENTER, true);
         }
-        pet(c, 6, 8 + stage * 15.5f, 24, 9, false);
+        myAvatar48(c, 8 + stage * 15.5f, 24, 9, false);
         text(c, "Étape " + (stage + 1) + "/6 • ❤️ " + hp + " • 🍖 Provisions " + gold
                 + " • Choisis ta route :", 50, 42, 3.2f, 0xFFFFE58A,
                 Paint.Align.CENTER, true);
@@ -1384,7 +1464,7 @@ public final class Play32 {
             return;
         }
         if (sel == 1) { // combat au tour par tour
-            pet(c, 6, 24, 33, 13, false);
+            myAvatar48(c, 24, 33, 13, false);
             pet(c, 20 + stage, 74, 33, 15, true);
             bar(c, 62, 22, 24, 2.2f, grid[1] / (float) Math.max(1, grid[2]), 0xFFDC2626);
             text(c, (stage >= 10 ? "👹 BOSS FINAL" : "Monstre") + " PV " + grid[1]
@@ -1456,7 +1536,7 @@ public final class Play32 {
         text(c, "🎣 Lancers " + count + "/8 • Poissons attrapés : " + count2
                 + " • Vise la zone dorée", 50, 19, 3.2f, 0xFFFFE58A,
                 Paint.Align.CENTER, true);
-        pet(c, 12, 24, 33, 13, false);
+        myAvatar48(c, 24, 33, 13, false);
         text(c, "🌊🌊🌊", 70, 40, 6, Color.WHITE, Paint.Align.CENTER, false);
         int pos = (int) (50 + 50 * Math.sin(now / 620.0));
         rr(c, 15, 45, 70, 5, 0xFF263238);
@@ -1645,13 +1725,21 @@ public final class Play32 {
     }
     private void drawMemoire(Canvas c) {
         rr(c, 2, 14, 96, 34, 0xFF1A2E4A);
-        text(c, "Paires trouvées " + count2 + "/6 • Coups : " + count,
+        text(c, "Paires de TES pets " + count2 + "/6 • Coups : " + count
+                        + (ownedPets48.length == 0 ? " • aucun pet possédé : sprites génériques"
+                        : ownedPets48.length < 6 ? " • tes " + ownedPets48.length + " pets répétés" : ""),
                 50, 18.5f, 3.2f, 0xFFFFE58A, Paint.Align.CENTER, true);
         for (int i = 0; i < 12; i++) {
             float x = 16 + (i % 6) * 12f, y = 21 + (i / 6) * 13.5f;
             boolean open = grid2[i] == 1 || sel == i;
             rr(c, x, y, 10.5f, 12, open ? 0xFF4A148C : 0xFF263238);
-            if (open) pet(c, grid[i] * 5 + 2, x + 5.25f, y + 6, 9, false);
+            if (open) {
+                if (ownedPets48.length > 0) {
+                    myPet48(c, grid[i] % ownedPets48.length, x + 5.25f, y + 5.2f, 8, false, false);
+                    text(c, fit(ownedPets48[grid[i] % ownedPets48.length].name, 10, 2.0f),
+                            x + 5.25f, y + 11, 2.0f, 0xFFFFE58A, Paint.Align.CENTER, true);
+                } else pet(c, grid[i] * 5 + 2, x + 5.25f, y + 6, 9, false);
+            }
             else text(c, "?", x + 5.25f, y + 8, 5f, 0xFFFFD54F,
                     Paint.Align.CENTER, true);
             final int idx = i;
@@ -1825,7 +1913,7 @@ public final class Play32 {
             text(c, e[2] == 2 ? "⭐" : "🪨", e[0], y + 2.5f, 5f,
                     Color.WHITE, Paint.Align.CENTER, false);
         }
-        pet(c, 6, 16, 22 + fy * 11f, 11, false);
+        myAvatar48(c, 16, 22 + fy * 11f, 11, false);
         text(c, "❤️ " + hp + " • Distance " + (int) (timer * 25) + " m / 1000 m"
                 + " • Touche un couloir pour y aller", 50, 51.5f, 3.0f,
                 Color.WHITE, Paint.Align.CENTER, true);
@@ -1849,9 +1937,9 @@ public final class Play32 {
         bar(c, 64, 17, 28, 2.2f, count / 120f, 0xFFDC2626);
         text(c, "Héros rival PV " + count + "/120", 78, 22.5f, 3.0f,
                 Color.WHITE, Paint.Align.CENTER, true);
-        pet(c, 6, 20, 30, 13, false);
+        myAvatar48(c, 20, 30, 13, false);
         bar(c, 6, 17, 28, 2.2f, hp / (float) maxHp, 0xFF22C55E);
-        text(c, "Toi PV " + hp + " • 🛡️ " + grid2[0] + " • ⚡ Énergie " + energy + "/3",
+        text(c, (ownedPets48.length > 0 ? ownedPets48[0].name : "Toi") + " PV " + hp + " • 🛡️ " + grid2[0] + " • ⚡ Énergie " + energy + "/3",
                 20, 22.5f, 3.0f, Color.WHITE, Paint.Align.CENTER, true);
         for (int i = 0; i < 5; i++) {
             if (grid[i] < 0) continue;
@@ -1895,18 +1983,33 @@ public final class Play32 {
 
     // ------------------------------------------------------------ Auto-battler
     private void newDraft() {
-        for (int i = 0; i < 3; i++) grid[10 + i] = rng.nextInt(32);
+        // 48 draft parmi tes pets possédés non encore choisis (slots ownedPets48).
+        java.util.List<Integer> pool = new ArrayList<>();
+        for (int i = 0; i < ownedPets48.length; i++) {
+            boolean taken = false;
+            for (int k = 0; k < stage && k < 3; k++) if (grid[k] == i) taken = true;
+            if (!taken) pool.add(i);
+        }
+        Collections.shuffle(pool, rng);
+        for (int i = 0; i < 3; i++)
+            grid[10 + i] = i < pool.size() ? pool.get(i) : rng.nextInt(32);
+    }
+    private int autoPower48(int slot) {
+        OwnedPet48 o = owned48(slot);
+        return o == null ? 40 + slot * 3 : 40 + o.level * 3 + o.stage * 12;
     }
     private void drawAutobattler(Canvas c) {
         rr(c, 2, 14, 96, 34, 0xFF1A2E4A);
         if (stage < 3) {
-            text(c, "Draft " + (stage + 1) + "/3 — choisis un pet pour ton équipe :",
+            text(c, "Draft " + (stage + 1) + "/3 — choisis parmi TES pets"
+                            + (ownedPets48.length == 0 ? " (aucun possédé : génériques)" : "") + " :",
                     50, 19, 3.4f, 0xFFFFE58A, Paint.Align.CENTER, true);
             for (int i = 0; i < 3; i++) {
                 float x = 8 + i * 29f;
                 rr(c, x, 22, 26, 20, 0xFF17082E);
-                pet(c, grid[10 + i], x + 13, 31, 14, false);
-                text(c, "Puissance " + (40 + grid[10 + i] * 3), x + 13, 40.5f, 2.8f,
+                if (ownedPets48.length > 0) myPet48(c, grid[10 + i], x + 13, 30, 13, false, true);
+                else pet(c, grid[10 + i], x + 13, 31, 14, false);
+                text(c, "Puissance " + autoPower48(grid[10 + i]), x + 13, 40.5f, 2.8f,
                         0xFF86EFAC, Paint.Align.CENTER, true);
                 final int idx = i;
                 btn(c, x + 2, 43, 22, 7, "✅ Choisir", 0xFF2E7D32, () -> {
@@ -1925,7 +2028,8 @@ public final class Play32 {
         for (int i = 0; i < 3; i++) {
             float x = grid2[i] == 0 ? 34 : 16;
             float y = 25 + i * 9f;
-            pet(c, grid[i], x, y, 10, false);
+            if (ownedPets48.length > 0) myPet48(c, grid[i], x, y, 10, false, true);
+            else pet(c, grid[i], x, y, 10, false);
             text(c, grid2[i] == 0 ? "AVANT" : "ARRIÈRE", x, y + 6.5f, 2.4f,
                     Color.WHITE, Paint.Align.CENTER, true);
             final int idx = i;
@@ -1951,7 +2055,7 @@ public final class Play32 {
                     // Résolution par ticks visuels simplifiée en un calcul animé par score
                     int power = 0;
                     for (int i = 0; i < 3; i++)
-                        power += 40 + grid[i] * 3 + (grid2[i] == 0 ? 25 : 10);
+                        power += autoPower48(grid[i]) + (grid2[i] == 0 ? 25 : 10);
                     int enemy = 330;
                     boolean win = power + rng.nextInt(60) >= enemy;
                     hp = win ? 35 + rng.nextInt(50) : 0;
@@ -2090,7 +2194,7 @@ public final class Play32 {
         {"Le conseil attend ton grand décret.","👑 Bonheur du peuple","👑 Trésor royal","👑 Armée légendaire"}};
     private void drawHistoire(Canvas c) {
         rr(c, 8, 15, 84, 20, 0xFF2A1A3E);
-        pet(c, 8, 18, 25, 13, false);
+        myAvatar48(c, 18, 25, 13, false);
         text(c, fit(STORY[Math.min(7, stage)][0], 62, 3.6f), 58, 26, 3.6f,
                 Color.WHITE, Paint.Align.CENTER, true);
         text(c, "Décision " + (stage + 1) + "/8 • 😊 Bonheur " + grid[0]

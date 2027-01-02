@@ -97,7 +97,8 @@ public class MainActivity extends Activity {
             SCR_PLAY32 = 38, SCR_LEGEND33 = 39, SCR_ATELIER34 = 40, SCR_TITANS35 = 41,
             SCR_WAR36 = 42, SCR_EVO_TREE38 = 43, SCR_DEVELOP38 = 44, SCR_HYBRID42 = 45,
             SCR_DIM43 = 46, SCR_PICK44 = 47, SCR_OPP44 = 48,
-            SCR_BUILD45 = 49, SCR_WILD45 = 50, SCR_SEARCH46 = 51, SCR_DEFIS47 = 52; // 47 défis/records
+            SCR_BUILD45 = 49, SCR_WILD45 = 50, SCR_SEARCH46 = 51, SCR_DEFIS47 = 52,
+            SCR_EXPED48 = 53; // 48 expéditions
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -215,6 +216,16 @@ public class MainActivity extends Activity {
     private String pick44Query = ""; private int pick44Filter = 0, pick44Sort = 0;
     // 46 rassemblement : recherche universelle, favoris, récents, hub ouvert.
     private String search46Query = ""; private int search46Hub = -1, search46Show = 0, hub46Open = -1;
+    // 48 : boutique unique (onglet courant), expédition, retour visuel récolte.
+    private int shopTab48 = 3; // 0 Œufs 1 Nourriture 2 Objets 3 Bâtiments 4 Décor 5 Cosmétiques 6 Échange
+    private int expeditionHours48 = 4;
+    private String harvestFx48Text = ""; private float harvestFx48X = 50f, harvestFx48Y = 30f;
+    private long harvestFx48Start = 0L;
+    static final String[] SHOP48_TABS = {"🥚 Œufs", "🍖 Nourriture", "🎒 Objets",
+            "🏠 Bâtiments", "🌳 Décor", "✨ Cosmétiques", "🔁 Échange"};
+    static final String[] TEAM48_GAMES = {"raid", "arena", "combat", "minigames", "expedition"};
+    static final String[] TEAM48_LABELS = {"🏰 Raid", "🃏 Arène", "⚔️ Combat",
+            "🎮 Mini-jeux", "🧭 Expédition"};
     private JSONObject opp44Target; private boolean scout44 = false;
     private String sheet27Item = "tour_cristal", sheet27Label = "Tour Cristal Leaf";
     private boolean raidResultShown = false;
@@ -311,7 +322,7 @@ public class MainActivity extends Activity {
         {"campagne","1","⭐","Campagne idle"},
         {"oeufs","2","🥚","Œufs & Index"},{"mespets","2","🐉","Mes pets"},
         {"elevage","2","💞","Élevage"},{"equipe","2","🃏","Équipe"},
-        {"trade","2","🔁","Trade"},{"inventaire","2","🎒","Inventaire"},
+        {"trade","2","🔁","Échange (Boutique)"},{"inventaire","2","🎒","Inventaire"},
         {"titres","2","👑","Titres"},{"evolutions","2","🌿","Évolutions"},
         {"titans","2","🦖","Titans"},
         {"jeux","3","🎮","Jeux"},{"atelier","3","🎨","Atelier Anime"},
@@ -325,6 +336,7 @@ public class MainActivity extends Activity {
         {"style_pet","2","🎨","Style du pet"},
         {"elevage_equipes","2","🥚","Élevage & équipes"},
         {"defis47","3","🏆","Défis, difficultés & records"},
+        {"expeditions48","0","🧭","Expéditions"},
         {"recherche","4","🔍","Recherche universelle"},
         {"favoris","4","⭐","Mes favoris"},
         {"recents","4","🕘","Récents"}};
@@ -337,7 +349,7 @@ public class MainActivity extends Activity {
             case "iles": goScreen(SCR_THEMED,"Îles","Îles achetables directement, pets errants partout…","🏝️"); break;
             case "batiments": building45Id=""; goScreen(SCR_BUILD45,"Bâtiments & habitats","Chacun son rôle, stats, compétence, pets dedans…","🧱"); break;
             case "placement": goScreen(SCR_STRUCTURES,"Placement","Pose bâtiments, habitats, tours et décors…","🏗️"); break;
-            case "boutique": goScreen(SCR_SHOP,"Boutique","Pets, bâtiments, décor et cartes…","🛍️"); break;
+            case "boutique": openBoutique48(3); break;
             case "visiter": goScreen(SCR_OPP44,"Adversaires","Progression, niveau et royaume 3D…","👀"); break;
             case "ages": goScreen(SCR_AGES,"Âges & rivaux","Histoire, défense, raids et musée…","🏰"); break;
             case "tours": building45Id=""; building45Tab=3; goScreen(SCR_BUILD45,"Tours gardiennes","Stats, compétences et gardiens…","🗼"); break;
@@ -360,7 +372,7 @@ public class MainActivity extends Activity {
             case "mespets": goScreen(SCR_DRAGONS,"Mes pets","Nourris-les : ils évoluent au palier…","🐉"); break;
             case "elevage": goScreen(SCR_BREED,"Élevage","Parents visibles et combinaisons…","💞"); break;
             case "equipe": goScreen(SCR_TEAM,"Équipe","Deck de combat…","🃏"); break;
-            case "trade": goScreen(SCR_TRADE,"Trade","Échange sécurisé simulé…","🔁"); break;
+            case "trade": openBoutique48(6); break;
             case "inventaire": goScreen(SCR_INVENTORY,"Inventaire","Pets, objets et actions…","🎒"); break;
             case "titres": goScreen(SCR_TITLES,"Titres","Titres attrayants, effets réels…","👑"); break;
             case "evolutions": goScreen(SCR_EVO_INDEX,"Évolutions","Formes par nourriture, silhouettes mystère…","🌿"); break;
@@ -379,6 +391,7 @@ public class MainActivity extends Activity {
             case "choisir_pet": openPick44("menu", SCR_MENU); break;
             case "style_pet": openDimensions43(4); break;
             case "elevage_equipes": openDimensions43(3); break;
+            case "expeditions48": goScreen(SCR_EXPED48, "Expéditions", "Envoie tes pets, récolte à leur retour…", "🧭"); break;
             case "defis47": goScreen(SCR_DEFIS47, "Défis, difficultés & records", "Défis du jour, modificateurs, synergies et records…", "🏆"); break;
             case "recherche": search46Show = 0; goScreen(SCR_SEARCH46, "Recherche universelle", "Modes, pets et bâtiments en un seul endroit…", "🔍"); break;
             case "favoris": search46Show = 1; goScreen(SCR_SEARCH46, "Mes favoris", "Tes entrées épinglées, toujours sous le doigt…", "⭐"); break;
@@ -394,46 +407,61 @@ public class MainActivity extends Activity {
         else if (mode26 == 7) { ensureArenaSprites28(); arena27.openClan(); goScreen(SCR_CLAN27,"Guerre de clan","Carte, étoiles, scout et replay…","🏆"); }
         else goScreen(SCR_MODE26, mode26Title(), "Mode de jeu Leaf…", "✦");
     }
-    // 45 arène élixir : cartes = tes pets possédés/équipés exacts.
+    // 48 arène élixir : 6 cartes = ton équipe arène choisie (teams48.arena),
+    // sinon deck puis plus forts possédés. Nom/niveau/stade/élément exacts,
+    // aucune carte étrangère (emplacement libre si moins de 6 pets).
+    private int petArt48(JSONObject d) {
+        if (d.has("visual_index")) return d.optInt("visual_index");
+        JSONObject sp = speciesOf(d.optString("species"));
+        return Math.floorMod(sp.optInt("visual_seed", sp.optInt("seed", d.optInt("id") + 1)) * 31
+                + bodyPlanOf(sp) * 7 + sp.optInt("element") * 13, 64);
+    }
+    private android.graphics.Bitmap spriteForPet48(JSONObject d, int art) {
+        android.graphics.Bitmap bmp = null;
+        if (d.optInt("stage") <= 2) {
+            try {
+                java.io.InputStream in = getAssets().open(
+                        String.format("anime45/baby%02d.webp", Math.floorMod(art, 16)));
+                bmp = android.graphics.BitmapFactory.decodeStream(in);
+                in.close();
+            } catch (Throwable ignored) {}
+        }
+        if (bmp == null && arena27.petSprites != null && arena27.petSprites.length > 0)
+            bmp = arena27.petSprites[Math.floorMod(art, arena27.petSprites.length)];
+        return bmp;
+    }
     private void setupArena45() {
         try {
-            JSONObject raid = state == null ? null : state.optJSONObject("raid25");
-            JSONArray cards = raid == null ? null : raid.optJSONArray("cards");
+            java.util.List<JSONObject> pets = teamPets48("arena", 6);
             java.util.List<String> names = new ArrayList<>();
-            java.util.List<Integer> arts = new ArrayList<>(), levels = new ArrayList<>(), stages = new ArrayList<>();
-            if (cards != null) for (int i = 0; i < cards.length() && names.size() < 8; i++) {
-                JSONObject card = cards.optJSONObject(i); if (card == null) continue;
-                names.add(card.optString("name", "Pet"));
-                arts.add(card.optInt("visual_index", i));
-                levels.add(card.optInt("level", 1));
-                stages.add(card.optInt("pet_stage", 0));
+            java.util.List<Integer> arts = new ArrayList<>(), levels = new ArrayList<>(),
+                    stages = new ArrayList<>(), elements = new ArrayList<>(), ids = new ArrayList<>();
+            for (JSONObject d : pets) {
+                JSONObject sp = speciesOf(d.optString("species"));
+                names.add(d.optString("name", "Pet"));
+                arts.add(petArt48(d));
+                levels.add(d.optInt("level", 1));
+                stages.add(d.optInt("stage", 0));
+                elements.add(d.has("element") ? d.optInt("element") : sp.optInt("element"));
+                ids.add(d.optInt("id"));
             }
             arena27.ownedNames45 = names.toArray(new String[0]);
             arena27.ownedArt45 = new int[arts.size()];
             arena27.ownedLevel45 = new int[levels.size()];
             arena27.ownedStage45 = new int[stages.size()];
+            arena27.ownedElement48 = new int[elements.size()];
+            arena27.ownedIds48 = new int[ids.size()];
             for (int i = 0; i < arts.size(); i++) {
                 arena27.ownedArt45[i] = arts.get(i);
                 arena27.ownedLevel45[i] = levels.get(i);
                 arena27.ownedStage45[i] = stages.get(i);
+                arena27.ownedElement48[i] = elements.get(i);
+                arena27.ownedIds48[i] = ids.get(i);
             }
-            // Sprites exacts par stade : bébé 45 / anime34 / titan, même identité.
             if (arena27.ownedSprites45 == null) arena27.ownedSprites45 = new android.graphics.Bitmap[64];
-            for (int i = 0; i < 64; i++) {
-                int stage = i < stages.size() ? stages.get(i) : 9;
-                int art = i < arts.size() ? arts.get(i) : i;
-                arena27.ownedSprites45[i] = null;
-                try {
-                    if (stage <= 2) {
-                        java.io.InputStream in = getAssets().open(
-                                String.format("anime45/baby%02d.webp", Math.floorMod(art, 16)));
-                        arena27.ownedSprites45[i] = android.graphics.BitmapFactory.decodeStream(in);
-                        in.close();
-                    }
-                } catch (Throwable ignored) {}
-                if (arena27.ownedSprites45[i] == null && arena27.petSprites != null)
-                    arena27.ownedSprites45[i] = arena27.petSprites[Math.floorMod(art, arena27.petSprites.length)];
-            }
+            for (int i = 0; i < 64; i++)
+                arena27.ownedSprites45[i] = i < pets.size()
+                        ? spriteForPet48(pets.get(i), arts.get(i)) : null;
             // 47 difficulté/modificateurs réels dans l'arène.
             JSONObject m47 = state == null ? null : state.optJSONObject("modes47");
             boolean elixir47 = false, tours47 = false; int diff47 = 2;
@@ -451,9 +479,39 @@ public class MainActivity extends Activity {
             arenaRecorded47 = false;
         } catch (Throwable ignored) {}
     }
+    /** Pets passés aux mini-jeux : équipe mini-jeux choisie d'abord, puis deck,
+     *  puis plus forts possédés (12 max pour mémoire/autobattler). */
+    private java.util.List<JSONObject> ownedForPlay48() {
+        java.util.List<JSONObject> out = new ArrayList<>();
+        java.util.Set<Integer> seen = new HashSet<>();
+        for (int id : team48Ids("minigames")) {
+            JSONObject d = dragonById(id);
+            if (d != null && seen.add(id)) out.add(d);
+        }
+        for (JSONObject d : teamPets48("combat", 12))
+            if (seen.add(d.optInt("id")) && out.size() < 12) out.add(d);
+        return out;
+    }
+    private void setupPlay48() {
+        try {
+            java.util.List<JSONObject> pets = ownedForPlay48();
+            Play32.OwnedPet48[] arr48 = new Play32.OwnedPet48[pets.size()];
+            for (int i = 0; i < pets.size(); i++) {
+                JSONObject d = pets.get(i);
+                JSONObject sp = speciesOf(d.optString("species"));
+                int art = petArt48(d);
+                arr48[i] = new Play32.OwnedPet48(d.optInt("id"), d.optString("name", "Pet"),
+                        d.optInt("level", 1), d.optInt("stage", 0),
+                        d.has("element") ? d.optInt("element") : sp.optInt("element"),
+                        art, spriteForPet48(d, art));
+            }
+            play32.setOwnedPets48(arr48);
+        } catch (Throwable ignored) {}
+    }
     // 32.0 : hub de tous les jeux jouables visibles + raccourcis existants.
     private void openPlay32(String gameId) {
         ensureArenaSprites28();
+        setupPlay48(); // 48 tes pets d'inventaire dans tous les mini-jeux
         play32.petSprites = arena27.petSprites;
         play32.buildingSprites = arena27.buildingSprites;
         play32.cardSprites = arena27.cardSprites;
@@ -481,7 +539,9 @@ public class MainActivity extends Activity {
                     case "clan": openMode26(7); break;
                     case "breed": goScreen(SCR_BREED, "Élevage", "Parents visibles, génétique et combinaisons…", "💞"); break;
                     case "evo": goScreen(SCR_EVO_INDEX, "Évolutions", "10 paliers, silhouettes mystère, races secrètes…", "🌿"); break;
-                    case "trade": goScreen(SCR_TRADE, "Trade", "Échange sécurisé, offres actualisables…", "🔁"); break;
+                    case "trade": openBoutique48(6); break;
+                    case "boutique": openBoutique48(0); break;
+                    case "team48": openTeamPick48("minigames", SCR_PLAY32); break;
                     case "index": goScreen(SCR_EGGS, "Œufs (Index)", "Œufs, index des 2 000 et élevage…", "🥚"); break;
                     case "raid": openMode26(6); break;
                     case "kingdom": goScreen(SCR_WORLD3D, "Mon royaume", "Ton royaume en 3D…", "🏰"); break;
@@ -513,7 +573,7 @@ public class MainActivity extends Activity {
                     case "capture": openPlay32("capture32"); break;
                     case "elevage": goScreen(SCR_BREED, "Élevage", "Parents visibles et combinaisons…", "💞"); break;
                     case "jeux": openPlay32(null); break;
-                    case "guilde": goScreen(SCR_GUILD, "Guilde", "Membres, boss, quêtes, boutique…", "🛡️"); break;
+                    case "guilde": goScreen(SCR_GUILD, "Guilde", "Membres, boss, quêtes…", "🛡️"); break;
                     case "royaume": goScreen(SCR_WORLD3D, "Mon royaume", "Ton royaume en 3D…", "🏰"); break;
                     case "collection": goScreen(SCR_EGGS, "Œufs (Index)", "Œufs, index des 2 000 et élevage…", "🥚"); break;
                     case "aventure": goScreen(SCR_ADVENTURE, "Aventure", "Chapitres méthodiques et boss…", "🗺️"); break;
@@ -647,6 +707,12 @@ public class MainActivity extends Activity {
     private void applyPick44(JSONObject d) {
         if (d == null) return;
         int id = d.optInt("id");
+        // 48 équipe par jeu : touche = ajouter/retirer, on reste sur le sélecteur.
+        if (pick44Context != null && pick44Context.startsWith("team48:")) {
+            toggleTeam48(pick44Context.substring(7), d);
+            if (view != null) view.invalidate();
+            return;
+        }
         command("pick44", extra("context", pick44Context, "dragon_id", id), false);
         switch (pick44Context) {
             case "menu": case "combat": menuPet40Id = id; selectedDragon = id; break;
@@ -665,6 +731,288 @@ public class MainActivity extends Activity {
         toastUntil = System.currentTimeMillis() + 2600;
         screen = pick44Return; scroll = scrollFor(screen);
         if (view != null) view.invalidate();
+    }
+
+    // ================= 48.0 récolte pleine, boutique unique, équipes, expéditions =================
+    // Contrat moteur 48 (état "v48", ops v48_*) lu de façon tolérante :
+    // sans v48, tout retombe sur les habitats/ops existants, jamais de plantage.
+    private JSONObject v48() {
+        JSONObject v = state == null ? null : state.optJSONObject("v48");
+        return v == null ? new JSONObject() : v;
+    }
+    private boolean hasV48() { return state != null && state.optJSONObject("v48") != null; }
+    /** Envoie une op 48, affiche son message, retourne ok. pet_ids = JSONArray
+     *  d'ids (même format que "team" de battle_start, seul précédent du code). */
+    private boolean command48(String op, JSONObject ex) {
+        JSONObject r = commandRaw(op, ex);
+        String msg = r.optString("msg", "");
+        if (!msg.isEmpty()) { toastMsg = msg; toastUntil = System.currentTimeMillis() + 3800; }
+        if (view != null) view.invalidate();
+        return r.optBoolean("ok", false);
+    }
+    private static JSONArray idsJson48(java.util.List<Integer> ids) {
+        JSONArray a = new JSONArray();
+        for (Integer i : ids) a.put(i.intValue());
+        return a;
+    }
+    /** Pulsation du badge récolte : ~1 Hz, mode calme = lente et douce. */
+    private float pulse48() {
+        double t = System.currentTimeMillis() / (calmMode() ? 1400.0 : 160.0);
+        return calmMode() ? 0.78f + 0.22f * (float) Math.sin(t)
+                : 0.55f + 0.45f * (float) Math.sin(t);
+    }
+    /** Producteurs (habitats) normalisés : v48.harvest.items si présent,
+     *  sinon arr("habitats") bank/bank_cap + revenus modes45. */
+    private java.util.List<JSONObject> harvest48Items() {
+        java.util.List<JSONObject> out = new ArrayList<>();
+        JSONObject hv = v48().optJSONObject("harvest");
+        JSONArray items = hv == null ? null : hv.optJSONArray("items");
+        if (items != null && items.length() > 0) {
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject it = items.optJSONObject(i); if (it == null) continue;
+                JSONObject o = new JSONObject();
+                try {
+                    long bank = it.optLong("bank"), cap = it.optLong("bank_cap", it.optLong("cap"));
+                    o.put("element", it.optInt("element", i));
+                    o.put("bank", bank); o.put("cap", cap);
+                    o.put("full", it.has("full") ? it.optBoolean("full") : cap > 0 && bank >= cap);
+                    o.put("income_per_min", it.optDouble("income_per_min"));
+                    o.put("minutes_to_full", it.optDouble("minutes_to_full", -1));
+                } catch (Exception ignored) {}
+                out.add(o);
+            }
+            return out;
+        }
+        java.util.Map<Integer, JSONObject> inc45 = new HashMap<>();
+        JSONObject m45 = state == null ? null : state.optJSONObject("modes45");
+        JSONArray hs45 = m45 == null ? null : m45.optJSONArray("habitats");
+        if (hs45 != null) for (int i = 0; i < hs45.length(); i++) {
+            JSONObject h = hs45.optJSONObject(i);
+            if (h != null) inc45.put(h.optInt("element", i), h);
+        }
+        JSONArray habs = arr("habitats");
+        for (int i = 0; i < habs.length(); i++) {
+            JSONObject h = habs.optJSONObject(i); if (h == null) continue;
+            int el = h.has("element") ? h.optInt("element") : i;
+            JSONObject h45 = inc45.get(el);
+            long bank = h.optLong("bank"), cap = h.optLong("bank_cap");
+            double inc = h.optDouble("income_per_min",
+                    h45 == null ? 0 : h45.optDouble("income_per_min"));
+            JSONObject o = new JSONObject();
+            try {
+                o.put("element", el); o.put("bank", bank); o.put("cap", cap);
+                o.put("full", cap > 0 && bank >= cap);
+                o.put("income_per_min", inc);
+                o.put("minutes_to_full", cap <= 0 || bank >= cap ? 0
+                        : inc > 0 ? (cap - bank) / inc : -1);
+                o.put("level", h.optInt("level"));
+            } catch (Exception ignored) {}
+            out.add(o);
+        }
+        return out;
+    }
+    private int harvest48FullCount() {
+        int n = 0;
+        for (JSONObject it : harvest48Items()) if (it.optBoolean("full")) n++;
+        return n;
+    }
+    private JSONObject harvest48ForElement(int el) {
+        for (JSONObject it : harvest48Items()) if (it.optInt("element") == el) return it;
+        return null;
+    }
+    private void harvestFx48(long amount, float x, float y) {
+        harvestFx48Text = "+" + amount + " 🪙";
+        harvestFx48X = x; harvestFx48Y = y;
+        harvestFx48Start = System.currentTimeMillis();
+    }
+    /** Récolte directe d'un habitat plein (v48 si présent, sinon collect_habitat). */
+    private void collect48(int element, long bank, float fx, float fy) {
+        boolean ok = hasV48()
+                ? command48("v48_harvest_one", extra("element", element))
+                : command48("collect_habitat", extra("element", element));
+        if (ok || !hasV48()) harvestFx48(bank, fx, fy);
+        syncWorld3D(true);
+        if (view != null) view.invalidate();
+    }
+    /** Tout récolter (bouton affiché dès 1 récolte pleine). */
+    private void collectAll48() {
+        long total = 0; int n = 0;
+        for (JSONObject it : harvest48Items())
+            if (it.optBoolean("full")) { total += it.optLong("bank"); n++; }
+        if (n == 0) return;
+        if (hasV48()) command48("v48_harvest_all_full", null);
+        else for (JSONObject it : harvest48Items())
+            if (it.optBoolean("full"))
+                command48("collect_habitat", extra("element", it.optInt("element")));
+        harvestFx48(total, 50f, 26f);
+        syncWorld3D(true);
+        if (view != null) view.invalidate();
+    }
+    // ---- Boutique unique 48 : une seule porte, 7 onglets ----
+    private void openBoutique48(int tab) {
+        shopTab48 = Math.max(0, Math.min(SHOP48_TABS.length - 1, tab));
+        goScreen(SCR_SHOP, "🛍️ Boutique",
+                "Une seule boutique — onglet " + SHOP48_TABS[shopTab48] + "…", "🛍️");
+    }
+    // ---- Équipes par jeu 48 (teams48 moteur, miroir local prefs en repli) ----
+    private int team48Size(String game) {
+        // Caps moteur 48 (v48.team_caps) : raid 8, arène/combat/mini-jeux 6,
+        // expédition 4. Repli identique si le moteur 48 n'a pas encore répondu.
+        JSONObject caps = v48().optJSONObject("team_caps");
+        if (caps != null && caps.optInt(game, 0) > 0) return caps.optInt(game);
+        if ("raid".equals(game)) return 8;
+        if ("expedition".equals(game)) return 4;
+        return 6;
+    }
+    private String team48Label(String game) {
+        for (int i = 0; i < TEAM48_GAMES.length; i++)
+            if (TEAM48_GAMES[i].equals(game)) return TEAM48_LABELS[i];
+        return game;
+    }
+    private java.util.List<Integer> team48Ids(String game) {
+        java.util.List<Integer> out = new ArrayList<>();
+        JSONObject teams = v48().optJSONObject("teams48");
+        JSONArray a = teams == null ? null : teams.optJSONArray(game);
+        if (a != null) {
+            for (int i = 0; i < a.length(); i++) {
+                int id = a.optInt(i, -1);
+                if (id >= 0 && dragonById(id) != null && !out.contains(id)) out.add(id);
+            }
+            return out;
+        }
+        if (prefs != null) {
+            String csv = prefs.getString("team48_" + game, "");
+            if (csv != null && !csv.isEmpty()) for (String part : csv.split(",")) {
+                try {
+                    int id = Integer.parseInt(part.trim());
+                    if (dragonById(id) != null && !out.contains(id)) out.add(id);
+                } catch (Exception ignored) {}
+            }
+        }
+        return out;
+    }
+    private void saveTeam48(String game, java.util.List<Integer> ids) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) { if (i > 0) sb.append(','); sb.append(ids.get(i)); }
+        if (prefs != null) prefs.edit().putString("team48_" + game, sb.toString()).apply();
+        command48("v48_team_set", extra("game", game, "pet_ids", idsJson48(ids)));
+    }
+    private void toggleTeam48(String game, JSONObject d) {
+        int id = d.optInt("id");
+        java.util.List<Integer> ids = team48Ids(game);
+        boolean added;
+        if (ids.contains(id)) { ids.remove(Integer.valueOf(id)); added = false; }
+        else if (ids.size() >= team48Size(game)) {
+            toastMsg = "Équipe " + team48Label(game) + " pleine ("
+                    + team48Size(game) + " max) : retire un pet d'abord";
+            toastUntil = System.currentTimeMillis() + 3200;
+            return;
+        } else { ids.add(id); added = true; }
+        saveTeam48(game, ids);
+        // Raid : l'équipe 48 et le deck historique restent synchronisés.
+        if ("raid".equals(game)) {
+            JSONObject cur = dragonById(id);
+            boolean equipped = cur != null && cur.optInt("deck_slot", -1) >= 0;
+            if (added != equipped) command("deck_toggle", extra("dragon_id", id), false);
+        }
+        toastMsg = (added ? "✓ " : "↩️ ") + d.optString("name") + (added ? " ajouté à " : " retiré de ")
+                + team48Label(game) + " (" + ids.size() + "/" + team48Size(game) + ")";
+        toastUntil = System.currentTimeMillis() + 2800;
+    }
+    private void openTeamPick48(String game, int returnScreen) {
+        pick44Context = "team48:" + game; pick44Return = returnScreen; pick44Query = "";
+        goScreen(SCR_PICK44, "Équipe " + team48Label(game),
+                "Choisis tes pets d'inventaire, un par un, sans hasard…", "🐉");
+    }
+    /** Pets effectifs d'un jeu : équipe 48 choisie, sinon deck, sinon plus forts
+     *  possédés. Jamais de pet inventé : liste vide si inventaire vide. */
+    private java.util.List<JSONObject> teamPets48(String game, int max) {
+        java.util.List<JSONObject> out = new ArrayList<>();
+        for (int id : team48Ids(game)) {
+            JSONObject d = dragonById(id);
+            if (d != null && out.size() < max) out.add(d);
+        }
+        if (!out.isEmpty()) return out;
+        JSONArray all = arr("dragons");
+        java.util.List<JSONObject> deck = new ArrayList<>(), rest = new ArrayList<>();
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject d = all.optJSONObject(i); if (d == null) continue;
+            if (d.optInt("deck_slot", -1) >= 0) deck.add(d); else rest.add(d);
+        }
+        Collections.sort(deck, (a, b) -> Integer.compare(
+                a.optInt("deck_slot"), b.optInt("deck_slot")));
+        Collections.sort(rest, (a, b) -> Integer.compare(
+                b.optInt("power"), a.optInt("power")));
+        for (JSONObject d : deck) if (out.size() < max) out.add(d);
+        for (JSONObject d : rest) if (out.size() < max) out.add(d);
+        return out;
+    }
+    private String team48Names(String game, int max) {
+        StringBuilder sb = new StringBuilder();
+        java.util.List<JSONObject> pets = teamPets48(game, max);
+        for (int i = 0; i < pets.size(); i++) {
+            if (i > 0) sb.append(" • ");
+            sb.append(pets.get(i).optString("name"));
+        }
+        return sb.toString();
+    }
+    /** « utilisé dans : raid/arène/… » depuis teams48 (ou miroir local). */
+    private String team48Usage(int petId) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < TEAM48_GAMES.length; i++)
+            if (team48Ids(TEAM48_GAMES[i]).contains(petId)) {
+                if (sb.length() > 0) sb.append(" / ");
+                sb.append(TEAM48_LABELS[i]);
+            }
+        return sb.toString();
+    }
+    private int ownedCount48() { return arr("dragons").length(); }
+    /** Production habitat estimée d'un pet (part de son habitat), pour le tri. */
+    private double petIncome48(JSONObject d) {
+        if (d == null) return 0;
+        if (d.has("income_per_min")) return d.optDouble("income_per_min");
+        int el = d.optInt("habitat", -1);
+        if (el < 0) return 0;
+        JSONObject h = harvest48ForElement(el);
+        if (h == null) return 0;
+        int housed = 0;
+        JSONArray all = arr("dragons");
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject o = all.optJSONObject(i);
+            if (o != null && o.optInt("habitat", -1) == el) housed++;
+        }
+        return housed <= 0 ? 0 : h.optDouble("income_per_min") / housed;
+    }
+    // ---- Météo du jour 48 (repli simulation12) ----
+    private String[] weather48() {
+        JSONObject w = v48().optJSONObject("weather48");
+        if (w != null && (!w.optString("label").isEmpty() || !w.optString("kind").isEmpty())) {
+            String bonus = w.optString("bonus");
+            return new String[]{w.optString("label", w.optString("kind")), bonus};
+        }
+        JSONObject sim = state == null ? null : state.optJSONObject("simulation12");
+        if (sim != null && !sim.optString("weather").isEmpty())
+            return new String[]{sim.optString("weather"), ""};
+        return new String[]{"", ""};
+    }
+    // ---- Expédition 48 (v48.expedition, minuteur local en repli) ----
+    private JSONObject expedition48() {
+        JSONObject e = v48().optJSONObject("expedition");
+        if (e != null && (e.has("active") || e.has("ends_at"))) return e;
+        JSONObject o = new JSONObject();
+        try {
+            long ends = prefs == null ? 0 : prefs.getLong("exp48_ends", 0);
+            String csv = prefs == null ? "" : prefs.getString("exp48_pets", "");
+            JSONArray ids = new JSONArray();
+            if (csv != null && !csv.isEmpty()) for (String part : csv.split(","))
+                try { ids.put(Integer.parseInt(part.trim())); } catch (Exception ignored) {}
+            o.put("active", ends > 0);
+            o.put("pet_ids", ids);
+            o.put("ends_at", ends);
+            o.put("ready", ends > 0 && System.currentTimeMillis() / 1000L >= ends);
+            o.put("local48", true);
+        } catch (Exception ignored) {}
+        return o;
     }
     private void visitOpponent44(JSONObject t, String action) {
         if (t == null) return;
@@ -1353,7 +1701,7 @@ public class MainActivity extends Activity {
             case SCR_EVOLUTION: return "Évolution"; case SCR_SHOP: return "Boutique";
             case SCR_CUSTOMIZE: return "Personnaliser"; case SCR_THEMED: return "Îles thématiques";
             case SCR_TOWERS: return "Tours"; case SCR_STRUCTURES: return "Structures";
-            case SCR_TRADE: return "Trade"; case SCR_EVO_INDEX: return "Évolutions";
+            case SCR_TRADE: return "Échange"; case SCR_EVO_INDEX: return "Évolutions";
             case SCR_AGES: return "Âges"; case SCR_INVENTORY: return "Inventaire";
             case SCR_EGGS: return "Œufs"; case SCR_TEAM: return "Équipe"; case SCR_GUILD: return "Guilde";
             case SCR_WORLD3D: return "Citadelle dragon"; case SCR_STRATEGY: return "Stratégie";
@@ -1374,6 +1722,7 @@ public class MainActivity extends Activity {
             case SCR_WILD45: return "Village sauvage 5D";
             case SCR_SEARCH46: return "Recherche & favoris";
             case SCR_DEFIS47: return "Défis & records";
+            case SCR_EXPED48: return "Expéditions";
             default: return "Leaf of Legend";
         }
     }
@@ -3678,7 +4027,10 @@ public class MainActivity extends Activity {
         }
         // 44 sélecteur unique : recherche, filtres, tri, favoris, choix explicite.
         private float drawPick44(Canvas c, float y) {
-            String ctxLabel = "menu".equals(pick44Context) ? "le menu 2D"
+            boolean team48Ctx = pick44Context.startsWith("team48:");
+            String teamGame48 = team48Ctx ? pick44Context.substring(7) : "";
+            String ctxLabel = team48Ctx ? "l'équipe " + team48Label(teamGame48)
+                    : "menu".equals(pick44Context) ? "le menu 2D"
                     : "combat".equals(pick44Context) ? "le combat"
                     : "raid".equals(pick44Context) ? "le raid (équipé)"
                     : "breed_a".equals(pick44Context) ? "le parent A"
@@ -3686,9 +4038,29 @@ public class MainActivity extends Activity {
                     : "team".equals(pick44Context) ? "l'équipe (équipé)"
                     : "dev".equals(pick44Context) ? "le développement"
                     : "style".equals(pick44Context) ? "le style" : pick44Context;
-            text(c, "🐉 Choisis ton pet pour " + ctxLabel, 3, y + 5, 5.0f, Color.WHITE, true); y += 8;
-            text(c, "Touche exactement le pet que tu veux — aucun remplacement aléatoire.",
-                    3, y + 4, 3.3f, 0xFFD8B4FE, false); y += 7;
+            text(c, team48Ctx ? "🐉 Équipe " + team48Label(teamGame48) + " — tes pets d'inventaire"
+                            : "🐉 Choisis ton pet pour " + ctxLabel,
+                    3, y + 5, 5.0f, Color.WHITE, true); y += 8;
+            if (team48Ctx) {
+                java.util.List<Integer> chosen48 = team48Ids(teamGame48);
+                int size48 = team48Size(teamGame48);
+                text(c, "Choisis : " + chosen48.size() + "/" + size48 + " — "
+                                + (chosen48.isEmpty() ? "aucun pour l'instant, tes plus forts serviront"
+                                   : trunc(team48Names(teamGame48, size48), 46))
+                                + " • touche un pet pour l'ajouter/retirer",
+                        3, y + 4, 3.3f, 0xFFFFE58A, true); y += 7;
+                if (ownedCount48() < size48)
+                    text(c, "Tu as " + ownedCount48() + " pet(s) possédé(s) : l'équipe fera "
+                                    + ownedCount48() + "/" + size48
+                                    + ", les places restantes resteront libres (aucun pet inventé).",
+                            3, y + 4, 3.2f, 0xFFFFAB91, false);
+                button(c, 66, y - 3, 31, 9, "✓ Valider / Retour", 0xFF2E7D32,
+                        () -> { screen = pick44Return; scroll = scrollFor(screen); invalidate(); });
+                y += 7;
+            } else {
+                text(c, "Touche exactement le pet que tu veux — aucun remplacement aléatoire.",
+                        3, y + 4, 3.3f, 0xFFD8B4FE, false); y += 7;
+            }
             button(c, 3, y, 30, 8.5f, "🔍 " + (pick44Query.isEmpty() ? "Chercher" : trunc(pick44Query, 14)),
                     0xFF0891B2, () -> textDialog("Chercher un pet", pick44Query,
                             v -> { pick44Query = v; scroll = 0; invalidate(); }));
@@ -3729,7 +4101,9 @@ public class MainActivity extends Activity {
                 return Integer.compare(b.optInt("power"), a.optInt("power"));
             });
             int current = chosen44(pick44Context);
-            text(c, owned.size() + " pet(s) possédé(s) — touche pour choisir",
+            java.util.List<Integer> teamChosen48 = team48Ctx ? team48Ids(teamGame48)
+                    : java.util.Collections.emptyList();
+            text(c, owned.size() + " pet(s) possédé(s) — touche pour " + (team48Ctx ? "ajouter/retirer" : "choisir"),
                     3, y + 4, 3.4f, 0xFFFFE58A, true); y += 7;
             if (owned.isEmpty()) {
                 text(c, "Aucun pet ne correspond. Change la recherche ou le filtre.",
@@ -3739,8 +4113,12 @@ public class MainActivity extends Activity {
             for (int i = 0; i < owned.size(); i++) {
                 JSONObject d = owned.get(i);
                 float x = 2 + (i % 6) * 16.2f; if (i % 6 == 0 && i > 0) y += 23;
-                boolean sel = d.optInt("id") == current;
+                int teamPos48 = teamChosen48.indexOf(d.optInt("id"));
+                boolean sel = team48Ctx ? teamPos48 >= 0 : d.optInt("id") == current;
                 card(c, x, y, 15.4f, 21.5f, sel ? 0xFFAD1457 : 0xE617082E);
+                if (team48Ctx && sel)
+                    textCenter(c, "✓ Équipe n°" + (teamPos48 + 1), x + 7.7f, y + 3.2f,
+                            2.6f, 0xFFFFE58A, true);
                 JSONObject sp = speciesOf(d.optString("species"));
                 if (sp != null) drawDragonEx(c, x + 7.7f, y + 7.6f, 6.4f, sp,
                         d.optInt("stage"), false, d);
@@ -3994,12 +4372,69 @@ public class MainActivity extends Activity {
             return y + 6;
         }
 
+
+        /** 48 classement de production des habitats + Tout récolter. */
+        private float drawHarvestRank48(Canvas c, float y) {
+            java.util.List<JSONObject> items = harvest48Items();
+            java.util.List<JSONObject> prod = new ArrayList<>();
+            int full = 0;
+            for (JSONObject it : items) {
+                if (it.optBoolean("full")) full++;
+                if (it.optDouble("income_per_min") > 0 || it.optLong("cap") > 0) prod.add(it);
+            }
+            Collections.sort(prod, (a, b) -> Double.compare(
+                    b.optDouble("income_per_min"), a.optDouble("income_per_min")));
+            anchor46("Récoltes & produc", y);
+            text(c, "🌾 Récoltes — " + full + " pleine(s) sur " + items.size()
+                    + " habitat(s) • meilleurs producteurs d'abord",
+                    3, y + 5, 3.8f, 0xFFFFE58A, true);
+            if (full >= 1) {
+                int alpha = (int) (190 + 65 * pulse48());
+                button(c, 66, y - 1, 31, 8, "🪙 Tout récolter (" + full + ")",
+                        (alpha << 24) | 0xB45309, () -> collectAll48());
+            }
+            y += 9;
+            StringBuilder sb = new StringBuilder("🏆 Production/heure : ");
+            for (int i = 0; i < Math.min(4, prod.size()); i++) {
+                JSONObject it = prod.get(i);
+                if (i > 0) sb.append("  •  ");
+                sb.append(elementName(it.optInt("element"))).append(" ")
+                        .append(Math.round(it.optDouble("income_per_min") * 60)).append("🪙/h")
+                        .append(it.optBoolean("full") ? " PLEIN" : "");
+            }
+            text(c, fit(sb.toString(), 94, 3.0f), 3, y + 4, 3.0f, 0xFFA7F3D0, false);
+            drawHarvestFx48(c);
+            return y + 9;
+        }
+        /** 48 badge PLEIN/jauge sur une carte habitat de la liste. */
+        private void drawHabitatBadge48(Canvas c, JSONObject b, float x, float y) {
+            if (!"habitat".equals(b.optString("kind"))) return;
+            JSONObject h = harvest48ForElement(b.optInt("element", -1));
+            if (h == null || h.optLong("cap") <= 0) return;
+            long bank = h.optLong("bank"), cap = h.optLong("cap");
+            int el = h.optInt("element");
+            if (h.optBoolean("full")) {
+                int alpha = (int) (185 + 70 * pulse48());
+                button(c, x + 27, y + 1.2f, 17.5f, 6.4f, "🪙 PLEIN ! Récolter",
+                        (alpha << 24) | 0xD97706,
+                        () -> collect48(el, bank, x + 35, y));
+            } else {
+                double mins = h.optDouble("minutes_to_full", -1);
+                text(c, fit("🪙 " + bank + "/" + cap + " • +"
+                                + Math.round(h.optDouble("income_per_min") * 60) + "/h"
+                                + (mins >= 0 ? " • plein dans ~" + Math.max(1, Math.round(mins)) + " min" : ""),
+                        27, 2.5f), x + 17, y + 20.6f, 2.5f, 0xFFFFE58A, false);
+                bar(c, x + 17, y + 21.6f, 27, 1.7f,
+                        Math.min(1f, bank / (float) cap), 0xFFFFD54F);
+            }
+        }
         private float drawBuildings45(Canvas c, float y) {
             JSONObject sel = building45ById(building45Id);
             if (sel != null) return drawBuilding45Detail(c, y, sel);
             anchor46("Bâtiments, habitat", y); text(c, "🏰 Bâtiments, habitats & tours — chacun son rôle", 3, y + 5, 4.6f, Color.WHITE, true); y += 8;
             text(c, "38 entrées uniques : identité, compétence, stats avant/après, palier graphique qui grandit, pets dedans. Touche Entrer.",
                     3, y + 4, 3.1f, 0xFFD8B4FE, false); y += 8;
+            y = drawHarvestRank48(c, y); // 48 récoltes pleines + classement production
             // 46 onglets Tous/Royaume/Habitats/Tours dans la barre rapide.
             
             JSONArray a = modes45().optJSONArray("buildings");
@@ -4031,6 +4466,7 @@ public class MainActivity extends Activity {
                                 + (b.optString("assigned_name").isEmpty() ? ""
                                 : " • " + trunc(b.optString("assigned_name"), 16)),
                         x + 2, y + 23.2f, 2.9f, Color.WHITE, false);
+                drawHabitatBadge48(c, b, x, y); // 48 PLEIN clignotant / jauge
                 final String bid = b.optString("id");
                 button(c, x + 1.5f, y + 25f, 20, 6.2f, "🚪 Entrer", 0xFF1565C0,
                         () -> openBuilding45(bid));
@@ -4120,21 +4556,32 @@ public class MainActivity extends Activity {
                 if (h != null && h.optInt("element") == el) hab = h;
             }
             if (hab == null) return y;
-            card(c, 3, y, 94, 17, 0xE6063B2E);
+            JSONObject h48 = harvest48ForElement(el);
+            boolean full48 = h48 != null && h48.optBoolean("full");
+            double mins48 = h48 == null ? -1 : h48.optDouble("minutes_to_full", -1);
+            card(c, 3, y, 94, 20, 0xE6063B2E);
             text(c, "🌿 Récolte selon les pets placés : " + hab.optInt("income_per_min")
                             + " or/min • " + hab.optInt("income_per_hour") + " or/heure",
                     5, y + 5.4f, 3.6f, Color.WHITE, true);
             text(c, "Banque " + hab.optLong("bank") + "/" + hab.optLong("bank_cap")
-                            + " 🪙 • " + hab.optInt("housed") + "/" + hab.optInt("capacity") + " places",
+                            + " 🪙 • " + hab.optInt("housed") + "/" + hab.optInt("capacity") + " places"
+                            + (full48 ? " • 🪙 PLEIN !"
+                            : mins48 >= 0 ? " • plein dans ~" + Math.max(1, Math.round(mins48)) + " min" : ""),
                     5, y + 10f, 3.1f, 0xFFFFE58A, false);
             bar(c, 5, y + 12f, 52, 3.4f,
                     hab.optLong("bank_cap") <= 0 ? 0f
                             : (float) hab.optLong("bank") / hab.optLong("bank_cap"), 0xFFFFD54F);
-            button(c, 60, y + 4f, 35, 6.6f, "🪙 Récolter cet habitat", 0xFFB45309,
-                    () -> { command("collect_habitat", extra("element", el), true); invalidate(); });
+            drawHarvestFx48(c);
+            int alpha48 = (int) (185 + 70 * pulse48());
+            final int el48 = el; final long bank48 = hab.optLong("bank"); final float y48 = y;
+            button(c, 60, y + 4f, 35, 6.6f,
+                    full48 ? "🪙 PLEIN ! Récolter +" + hab.optLong("bank")
+                            : "🪙 Récolter cet habitat",
+                    full48 ? (alpha48 << 24) | 0xD97706 : 0xFFB45309,
+                    () -> collect48(el48, bank48, 77, y48));
             button(c, 60, y + 11.4f, 35, 5.2f, "⭐ Meilleurs producteurs", 0xFF6D28D9,
                     () -> { command("v45_habitat_best", extra("element", el), true); invalidate(); });
-            y += 20;
+            y += 23;
             text(c, "🐉 Pets dedans (ils produisent) — touche un pet pour sa fiche", 3, y + 5, 4f, Color.WHITE, true);
             y += 8;
             y = drawPet45Grid(c, y, hab.optJSONArray("pets_inside"), el, true);
@@ -4457,6 +4904,54 @@ public class MainActivity extends Activity {
                         fav ? 0xFFF59E0B : 0xE637474F, () -> toggleFav46(rid));
             }
             y += ((results.size() + cols - 1) / cols) * 11.4f + 3f;
+            // 48 accès directs : boutique unique + onglets, expéditions,
+            // récolte pleine, météo, équipes par jeu.
+            {
+                java.util.List<Object[]> quick48 = new ArrayList<>();
+                String[][] shopKeys48 = {
+                        {"boutique magasin shop store acheter achat", "🛍️ Boutique"},
+                        {"oeuf oeufs egg", "🥚 Boutique › Œufs"},
+                        {"nourriture manger food pack", "🍖 Boutique › Nourriture"},
+                        {"objet objets carte guilde coffre", "🎒 Boutique › Objets"},
+                        {"batiment habitat abri agrandir ile", "🏠 Boutique › Bâtiments"},
+                        {"decor decoration arbre fontaine", "🌳 Boutique › Décor"},
+                        {"cosmetique theme banniere style", "✨ Boutique › Cosmétiques"},
+                        {"echange trade marche vendre", "🔁 Boutique › Échange"}};
+                for (int i = 0; i < shopKeys48.length; i++) {
+                    final int tab = i == 0 ? 3 : i - 1;
+                    if (q.isEmpty() || norm46(shopKeys48[i][0]).contains(q))
+                        quick48.add(new Object[]{shopKeys48[i][1],
+                                (Runnable) () -> openBoutique48(tab)});
+                }
+                if (q.isEmpty() || norm46("expedition expeditions envoyer voyage").contains(q))
+                    quick48.add(new Object[]{"🧭 Expéditions",
+                            (Runnable) () -> openRoute37("expeditions48")});
+                if (q.isEmpty() || norm46("recolte recolter plein pleine or habitat").contains(q))
+                    quick48.add(new Object[]{"🪙 Récoltes (" + harvest48FullCount() + " pleine(s))",
+                            (Runnable) () -> goScreen(SCR_BUILD45, "Bâtiments & habitats",
+                                    "Récoltes pleines et production…", "🏠")});
+                if (q.isEmpty() || norm46("meteo temps bonus jour").contains(q))
+                    quick48.add(new Object[]{"🌤️ Météo : " + weather48()[0],
+                            (Runnable) () -> goScreen(SCR_WORLD3D, "Royaume",
+                                    "Météo du jour dans le royaume…", "🏰")});
+                if (q.isEmpty() || norm46("equipe equipes pets inventaire choisir").contains(q))
+                    quick48.add(new Object[]{"🐉 Équipes par jeu",
+                            (Runnable) () -> goScreen(SCR_TEAM, "Équipe",
+                                    "Équipes raid, arène, combat, mini-jeux, expédition…", "🃏")});
+                if (!quick48.isEmpty()) {
+                    anchor46("Accès directs", y);
+                    text(c, "⚡ Accès directs — boutique unique, expéditions, récoltes",
+                            3, y + 4, 3.6f, 0xFFFFE58A, true); y += 7;
+                    for (int i = 0; i < quick48.size(); i++) {
+                        float x = 3 + (i % 3) * (cw + 1.6f);
+                        float yy = y + (i / 3) * 11.4f;
+                        final Runnable act = (Runnable) quick48.get(i)[1];
+                        button(c, x, yy, cw, 10.2f, (String) quick48.get(i)[0],
+                                0xE64A148C, act::run);
+                    }
+                    y += ((quick48.size() + 2) / 3) * 11.4f + 3f;
+                }
+            }
             if (!q.isEmpty()) {
                 // Tes pets possédés qui correspondent : fiche directe.
                 java.util.List<JSONObject> pets = new ArrayList<>();
@@ -4945,7 +5440,7 @@ public class MainActivity extends Activity {
                 drawHabitatParcel(c, cx, cy, tileW * 1.55f, hab);
                 final int el = i;
                 touch(cx - tileW * 0.8f, cy - tileW * 0.75f, tileW * 1.6f, tileW * 1.1f, () -> {
-                    if (hab.optInt("level") <= 0) { shopCategory = "Abris pets"; screen = SCR_SHOP; scroll = scrollFor(screen); invalidate(); }
+                    if (hab.optInt("level") <= 0) { openBoutique48(3); }
                     else if (hab.optLong("bank") > 0) command("collect_habitat", extra("element", el), true);
                     else { screen = SCR_DRAGONS; scroll = scrollFor(screen); invalidate(); }
                 });
@@ -5202,7 +5697,7 @@ public class MainActivity extends Activity {
                 drawHabitatParcel(c, hx, hy, 17, hab);
                 final int el = oi;
                 if (hab.optInt("level") <= 0) {
-                    touchScene(hx, hy, 17, 13, y, () -> { shopCategory = "Abris pets"; screen = SCR_SHOP; scroll = scrollFor(screen); invalidate(); });
+                    touchScene(hx, hy, 17, 13, y, () -> { openBoutique48(3); });
                 } else if (hab.optLong("bank") > 0) {
                     touchScene(hx + 7, hy - 8, 11, 11, y, () -> command("collect_habitat", extra("element", el), true));
                     touchScene(hx, hy + 2, 16, 10, y, () -> { screen = SCR_DRAGONS; scroll = scrollFor(screen); invalidate(); });
@@ -5743,6 +6238,7 @@ public class MainActivity extends Activity {
                 case SCR_WILD45: y = drawWild45(c, y); break;
                 case SCR_SEARCH46: y = drawSearch46(c, y); break;
                 case SCR_DEFIS47: y = drawDefis47(c, y); break;
+                case SCR_EXPED48: y = drawExpeditions48(c, y); break;
                 case SCR_MODE26: y = drawMode26(c, y); break;
                 default: y = drawMore(c, y); break;
             }
@@ -6149,28 +6645,15 @@ public class MainActivity extends Activity {
             }
             y += 4;
             y = drawBuildingsUnique37(c, y);
-            anchor46("Magasin", y); text(c, "🛍️ Magasin — pets, bâtiments, décorations, cartes", 3, y + 5, 4.0f, Color.WHITE, true);
-            y += 8;
-            JSONArray shop = k.optJSONArray("shop");
-            if (shop != null) for (int i = 0; i < shop.length(); i++) {
-                JSONObject it = shop.optJSONObject(i); if (it == null) continue;
-                float x = (i % 3) * 32 + 3;
-                if (i % 3 == 0 && i > 0) y += 24;
-                card(c, x, y, 30, 22, 0xE64A148C);
-                drawRaidAsset25(c, i % 3 == 0 ? "pets_hd" : "buildings",
-                        Math.floorMod(i * 3 + 2, i % 3 == 0 ? 32 : 12), x + 9, y + 0.5f, 12, 10);
-                textCenterFit(c, it.optString("name"), x + 15, y + 12.5f, 3.2f, Color.WHITE, true, 28);
-                final String iid = it.optString("id");
-                button(c, x + 3, y + 15, 24, 6, "Acheter " + it.optLong("price_gold") + "🪙", 0xFFEF6C00,
-                        () -> command("shop16_buy", extra("id", iid), true));
-                if (i == shop.length() - 1) y += 24;
-            }
-            y += 4;
+            anchor46("Objets du royaume", y);
+            button(c, 3, y, 94, 10, "🛍️ Boutique › Objets — pets, bâtiments, décorations, cartes", 0xFFAD1457,
+                    () -> openBoutique48(2));
+            y += 13;
             anchor46("Inventaire de plac", y); text(c, "🎒 Inventaire de placement — pose ce que tu as acheté ou stocké", 3, y + 5, 4.0f, Color.WHITE, true);
             y += 8;
             JSONArray inv = k.optJSONArray("inventory");
             if (inv == null || inv.length() == 0) {
-                text(c, "Vide : achète au magasin ou stocke un bâtiment.", 5, y + 5, 3.4f, 0xFF67E8F9, false);
+                text(c, "Vide : achète à la Boutique › Objets ou stocke un bâtiment.", 5, y + 5, 3.4f, 0xFF67E8F9, false);
                 y += 9;
             } else for (int i = 0; i < inv.length(); i++) {
                 JSONObject it = inv.optJSONObject(i); if (it == null) continue;
@@ -6493,8 +6976,8 @@ public class MainActivity extends Activity {
                 case "glacier": return new String[]{"🧊","Palais de givre","Glace, fossiles gelés et cristaux froids","🧊 Extraire le givre"};
                 case "forge": return new String[]{"🔥","Cœur de la forge volcanique","Équipements puissants et amélioration des pets","⚒️ Forger un équipement"};
                 case "atelier": return new String[]{"🛠️","Forge des inventeurs","Outils, runes et prototypes Leaf","🛠️ Fabriquer un outil"};
-                case "boutique": return new String[]{"🛍️","Boutique gacha du royaume","Pets, bâtiments, décor et cartes à prix réduits","🛍️ Ouvrir la boutique"};
-                case "marche": return new String[]{"🧺","Échoppes flottantes des bots","Échanges, prix du jour et offres des dresseurs","🧺 Voir les offres du marché"};
+                case "boutique": return new String[]{"🛍️","Boutique unique","Une seule boutique : œufs, nourriture, objets, bâtiments, décor, cosmétiques, échange","🛍️ Ouvrir la Boutique"};
+                case "marche": return new String[]{"🔁","Échange (Boutique)","Onglet Échange de la Boutique unique, dresseurs simulés","🔁 Ouvrir l'échange"};
                 case "fontaine": return new String[]{"⛲","Source souterraine claire","Soin, eau pure et perles lumineuses","💧 Boire et soigner"};
                 case "mare": return new String[]{"🪷","Reflet secret aux nénuphars","Poissons, perles et calme des pets eau","🪷 Pêcher des perles"};
                 case "cascade": return new String[]{"🌊","Grotte derrière la chute","Énergie eau et trésors cachés par la cascade","🌊 Chercher derrière la chute"};
@@ -6556,8 +7039,8 @@ public class MainActivity extends Activity {
                     command("collect",null,true); strategyTab=3; goScreen(SCR_STRATEGY,"Fragments du lieu","Fragments pour débloquer des races secrètes/peu connues…","🔮"); break;
                 case "forge": strategyTab=3; goScreen(SCR_STRATEGY,"Forge volcanique","Équipements et runes…","🔥"); break;
                 case "atelier": strategyTab=3; goScreen(SCR_STRATEGY,"Atelier Leaf","Outils, prototypes et runes…","🛠️"); break;
-                case "boutique": goScreen(SCR_SHOP,"Boutique du royaume","Pets, bâtiments, décor…","🛍️"); break;
-                case "marche": goScreen(SCR_TRADE,"Marché flottant","Échanges et prix du jour…","🧺"); break;
+                case "boutique": openBoutique48(3); break;
+                case "marche": openBoutique48(6); break;
                 case "fontaine": case "mare": case "cascade": case "puits": command("collect",null,true); goScreen(SCR_TEAM,"Source du lieu","Équipe soignée, vérifie tes pets…","💧"); break;
                 case "phare": case "pont": goScreen(SCR_ROUTE,"Route des 25 îles","Voyage structuré…","🧭"); break;
                 case "route": strategyTab=7; goScreen(SCR_STRATEGY,"Routes du village","Quartiers, bonheur et livraisons…","🛤️"); break;
@@ -6569,6 +7052,129 @@ public class MainActivity extends Activity {
                     else if (id != null && id.startsWith("village_")) performBuildingAction(id.substring(8));
                     else goScreen(SCR_KINGDOM16,"Royaume manipulable","Stats et placement…","🏰");
             }
+        }
+
+        /** 48 position écran (unités Canvas) d'un habitat placé, via la vraie
+         *  projection caméra 3D (Filament ou OpenGL) ; null si hors champ. */
+        private float[] projectHabitat48(int element) {
+            try {
+                JSONObject island = currentIsland();
+                JSONArray pls = island == null ? null : island.optJSONArray("placements");
+                if (pls == null || world3DView == null) return null;
+                JSONObject island14 = state.optJSONObject("island14");
+                int ring = island14 == null ? 0
+                        : Math.max(0, Math.min(6, island14.optInt("ring")));
+                float placeScale = 48f + ring * 7f;
+                for (int i = 0; i < pls.length(); i++) {
+                    JSONObject pl = pls.optJSONObject(i); if (pl == null) continue;
+                    String kind = pl.optString("kind"), item = pl.optString("item");
+                    boolean isHab = "habitat".equals(kind)
+                            || item.equals("habitat" + element);
+                    if (!isHab) continue;
+                    int el = item.length() > 0 && Character.isDigit(item.charAt(item.length() - 1))
+                            ? item.charAt(item.length() - 1) - '0' : -1;
+                    if (el != element) continue;
+                    float wx = ((float) pl.optDouble("fx", 500) / 1000f - 0.5f) * placeScale;
+                    float wz = ((float) pl.optDouble("fy", 500) / 1000f - 0.5f)
+                            * (40f + ring * 6f);
+                    int theme = island.optInt("theme", 2);
+                    float wy = World3DGeometry.terrainHeight(wx, wz, theme) + 4.6f;
+                    float[] pr = world3DView instanceof FilamentWorldView
+                            ? ((FilamentWorldView) world3DView).project(wx, wy, wz)
+                            : world3DView instanceof World3DView
+                            ? ((World3DView) world3DView).project(wx, wy, wz) : null;
+                    if (pr == null) return null;
+                    return new float[]{(pr[0] - ox()) / u(), pr[1] / u()};
+                }
+            } catch (Throwable ignored) {}
+            return null;
+        }
+        /** 48 chiffres gagnés qui montent après une récolte (simple, fluide). */
+        private void drawHarvestFx48(Canvas c) {
+            long age = System.currentTimeMillis() - harvestFx48Start;
+            if (harvestFx48Start == 0 || age < 0 || age > 1500 || harvestFx48Text.isEmpty())
+                return;
+            float p = age / 1500f;
+            int alpha = (int) (255 * (1f - p));
+            paint.setAlpha(alpha);
+            textCenter(c, harvestFx48Text, harvestFx48X,
+                    harvestFx48Y - (calmMode() ? 2f : p * 9f), 4.6f,
+                    0xFFFFD54F, true);
+            paint.setAlpha(255);
+        }
+        /** 48 bouton « 🪙 Récolter » clignotant sur chaque habitat PLEIN
+         *  (bank >= cap), jauges sur les producteurs non pleins, compteur
+         *  global + Tout récolter dès 1 pleine, météo du jour. Dessiné en
+         *  dernier du HUD : jamais caché par l'interface, zone tactile large. */
+        private void drawHarvest48(Canvas c, float left, float right, float hU) {
+            java.util.List<JSONObject> items = harvest48Items();
+            int full = 0; long totalBank = 0, totalCap = 0;
+            for (JSONObject it : items) {
+                if (it.optBoolean("full")) full++;
+                totalBank += it.optLong("bank"); totalCap += it.optLong("cap");
+            }
+            float pulse = pulse48();
+            // Météo du jour + bonus, sous la carte titre.
+            String[] w48 = weather48();
+            if (!w48[0].isEmpty()) {
+                card(c, left + 2, 21, 31, 7.5f, 0xCC0A0618);
+                textCenterFit(c, "🌤️ " + w48[0]
+                                + (w48[1].isEmpty() ? "" : " • " + w48[1]),
+                        left + 17.5f, 26.2f, 2.9f, 0xFFFFE58A, true, 29.5f);
+            }
+            // Compteur global + Tout récolter (dès 1 récolte pleine).
+            float cx = (left + right) / 2f;
+            if (full >= 1) {
+                int alpha = (int) (190 + 65 * pulse);
+                float bw = 40f * (0.97f + 0.05f * pulse);
+                button(c, cx - bw / 2f, 10.8f, bw, 8.6f,
+                        "🪙 " + full + (full > 1 ? " récoltes pleines" : " récolte pleine")
+                                + " — Tout récolter",
+                        (alpha << 24) | 0xB45309, () -> collectAll48());
+            } else if (totalCap > 0) {
+                card(c, cx - 19, 10.8f, 38, 8.6f, 0xCC0A0618);
+                textCenterFit(c, "🌾 Récoltes " + totalBank + "/" + totalCap + " 🪙",
+                        cx, 16.4f, 3.1f, 0xFFA7F3D0, true, 36f);
+            }
+            // Badges projetés sur les bâtiments/habitats.
+            int fallbackIdx = 0;
+            for (JSONObject it : items) {
+                long bank = it.optLong("bank"), cap = it.optLong("cap");
+                if (cap <= 0) continue;
+                int el = it.optInt("element");
+                float[] pos = projectHabitat48(el);
+                boolean projected = pos != null;
+                float bx, by;
+                if (projected) { bx = pos[0]; by = pos[1]; }
+                else if (it.optBoolean("full")) {
+                    // Habitat plein non placé/hors champ : rangée de repli visible.
+                    bx = left + 16 + (fallbackIdx % 4) * 22f;
+                    by = 33 + (fallbackIdx / 4) * 11f;
+                    fallbackIdx++;
+                } else continue;
+                bx = Math.max(left + 12f, Math.min(right - 12f, bx));
+                by = Math.max(23f, Math.min(hU - 25f, by));
+                if (it.optBoolean("full")) {
+                    float bw = 20f * (0.94f + 0.10f * pulse), bh = 8.8f;
+                    int alpha = (int) (185 + 70 * pulse);
+                    final int fel = el; final long fbank = bank;
+                    final float fbx = bx, fby = by;
+                    button(c, bx - bw / 2f, by - bh / 2f, bw, bh,
+                            "🪙 Récolter +" + bank,
+                            (alpha << 24) | 0xD97706,
+                            () -> collect48(fel, fbank, fbx, fby - 4f));
+                    // Zone tactile généreuse autour du badge.
+                    touch(bx - bw / 2f - 2.5f, by - bh / 2f - 2.5f, bw + 5f, bh + 5f,
+                            () -> collect48(fel, fbank, fbx, fby - 4f));
+                } else if (projected && bank > 0) {
+                    // Jauge de remplissage lisible au-dessus du producteur.
+                    bar(c, bx - 7.5f, by - 1.2f, 15, 2.2f,
+                            Math.min(1f, bank / (float) cap), 0xFFFFD54F);
+                    textCenterFit(c, bank + "/" + cap, bx, by + 4.6f, 2.4f,
+                            Color.WHITE, true, 16f);
+                }
+            }
+            drawHarvestFx48(c);
         }
         private void drawWorld3DHUD(Canvas c) {
             float hU = viewH(), left = -ox() / u(), right = left + getWidth() / u();
@@ -6637,6 +7243,7 @@ public class MainActivity extends Activity {
                 textCenter(c, "Touche un bâtiment", 53, hU - 14, 3.0f, 0xFFFFE58A, false);
             }
             // 37 zoom au pincement seulement, aucun bouton ＋/－/🎯.
+            drawHarvest48(c, left, right, hU); // 48 en dernier : jamais caché
         }
 
         // ---- 12.0 Stratégie, chantiers, simulations énormes ----
@@ -7359,8 +7966,8 @@ public class MainActivity extends Activity {
                     () -> command("bubble_enchant", extra("id", "souffle"), true));
             button(c, 50, y, 22.5f, 9, "🧪 Potion boost bulle", 0xFFAD1457,
                     () -> command("bubble_potion", extra("kind", "use_boost"), true));
-            button(c, 73.5f, y, 23.5f, 9, "🛍️ Boutique guilde 300🪙", 0xFF2E7D32,
-                    () -> command("guild16_shop", null, true));
+            button(c, 73.5f, y, 23.5f, 9, "🛍️ Boutique › Objets", 0xFF2E7D32,
+                    () -> openBoutique48(2));
             y += 12;
             JSONArray log = m31.optJSONArray("defense_log");
             if (log != null && log.length() > 0) {
@@ -7681,15 +8288,15 @@ public class MainActivity extends Activity {
             button(c, 52, y, 45, 10, chestIn <= 0 ? "🎁 Coffre prêt !" : "🎁 Coffre " + fmtTime(chestIn),
                     chestIn <= 0 ? 0xFF8E24AA : 0xFF312E81, () -> command("chest_open", null, true));
             y += 13;
-            button(c, 3, y, 94, 11, "🛍️ Boutique — Dragons • Abris pets • Bâtiments • Décor • Agrandir • Packs", 0xFFAD1457,
-                    () -> goScreen(SCR_SHOP, "Boutique du royaume", "Dragons, habitats, bâtiments, décor…", "🛍️"));
+            button(c, 3, y, 94, 11, "🛍️ Boutique — Œufs • Nourriture • Objets • Bâtiments • Décor • Cosmétiques • Échange", 0xFFAD1457,
+                    () -> openBoutique48(3));
             y += 14;
             button(c, 3, y, 23, 11, "🎒 Inventaire", 0xFFAD1457,
                     () -> goScreen(SCR_INVENTORY, "Inventaire deck", "Tes pets en grandes cartes…", "🎒"));
             button(c, 27, y, 23, 11, "📖 Index 2000", 0xFF3949AB,
                     () -> goScreen(SCR_INDEX, "Index des espèces", "2 000 espèces, 1 000 archétypes…", "📖"));
             button(c, 51, y, 23, 11, "🥚 Œufs", 0xFFEF6C00,
-                    () -> goScreen(SCR_EGGS, "Boutique d'œufs", "Chances exactes, pitié et éclosion…", "🥚"));
+                    () -> openBoutique48(0));
             button(c, 75, y, 22, 11, "🃏 Équipe", 0xFF0891B2,
                     () -> goScreen(SCR_TEAM, "Équipe deck", "6 pets et leurs multiplicateurs…", "🃏"));
             y += 14;
@@ -7716,8 +8323,8 @@ public class MainActivity extends Activity {
             y += 13;
             button(c, 3, y, 30, 10, "🏗️ Structures", 0xFFEF6C00,
                     () -> goScreen(SCR_STRUCTURES, "Structures plaçables", "Bâtiments et décors de tes îles…", "🏗️"));
-            button(c, 35, y, 30, 10, "🔁 Trade pets", 0xFF8E24AA,
-                    () -> goScreen(SCR_TRADE, "Échanges sécurisés", "Double acceptation anti-arnaque…", "🔁"));
+            button(c, 35, y, 30, 10, "🔁 Échange (Boutique)", 0xFF8E24AA,
+                    () -> openBoutique48(6));
             button(c, 67, y, 30, 10, "🌿 Évolutions", 0xFF6D28D9,
                     () -> goScreen(SCR_EVO_INDEX, "Index des évolutions", "Toutes les branches, à chaque stade…", "🌿"));
             y += 13;
@@ -7823,50 +8430,237 @@ public class MainActivity extends Activity {
                 toast("Photo impossible : " + e.getMessage());
             }
         }
-        private float drawShop(Canvas c, float y) {
-            anchor46("Boutique du royaum", y); text(c, "🛍️ Boutique du royaume", 3, y + 5, 5.4f, Color.WHITE, true);
-            text(c, "Or et gemmes du jeu seulement — aucun achat réel", 3, y + 10.5f, 3.5f, 0xFFD8B4FE, false);
-            y += 14;
-            String[] cats = {"Dragons", "Abris pets", "Bâtiments", "Décor", "Agrandir", "Packs"};
-            String[] icons = {"🥚", "🏝️", "🏠", "🌳", "↔️", "🎁"};
-            for (int i = 0; i < cats.length; i++) {
-                float x = 2 + i * 16.2f; boolean sel = cats[i].equals(shopCategory);
-                card(c, x, y, 15.4f, 19, sel ? 0xFFAD1457 : 0xE61E1B4B);
-                if (i == 5) drawAnime41Cover(c, "packs", x + 0.7f, y + 0.7f, 14, 11.5f);
-                else if (i == 4) drawAnime41Cover(c, "village", x + 0.7f, y + 0.7f, 14, 11.5f);
-                else drawRaidAsset25(c, i == 0 ? "pets_hd" : "buildings", i * 2 + 1, x + 1.2f, y + 0.7f, 13, 11.5f);
-                textCenterFit(c, icons[i] + " " + cats[i], x + 7.7f, y + 16.6f, 2.55f, Color.WHITE, true, 15);
-                final String cat = cats[i]; touch(x, y, 15.4f, 19, () -> { shopCategory = cat; scroll = 0; invalidate(); });
+        // ===== 48 EXPÉDITIONS : ses pets partent 1/4/8 h =====
+        private float drawExpeditions48(Canvas c, float y) {
+            anchor46("Expéditions", y);
+            text(c, "🧭 Expéditions — envoie tes pets, récolte au retour", 3, y + 5,
+                    5.0f, Color.WHITE, true);
+            text(c, "Tes vrais pets d'inventaire partent chercher or et nourriture pendant que tu joues ailleurs.",
+                    3, y + 11, 3.4f, 0xFFD8B4FE, false);
+            y += 16;
+            JSONObject ex = expedition48();
+            boolean active = ex.optBoolean("active");
+            long endsAt = ex.optLong("ends_at");
+            long remain = endsAt - System.currentTimeMillis() / 1000L;
+            boolean ready = ex.optBoolean("ready") || (active && remain <= 0);
+            if (active) {
+                card(c, 3, y, 94, 30, ready ? 0xE61B4D3E : 0xFF1E1B4B);
+                text(c, ready ? "🎉 Expédition terminée : tes pets sont rentrés !"
+                                : "🧭 Expédition en cours…",
+                        6, y + 7, 4.2f, Color.WHITE, true);
+                JSONArray petIds = ex.optJSONArray("pet_ids");
+                StringBuilder names = new StringBuilder();
+                if (petIds != null) for (int i = 0; i < petIds.length(); i++) {
+                    JSONObject d = dragonById(petIds.optInt(i));
+                    if (d != null) names.append(i > 0 ? ", " : "").append(d.optString("name"));
+                }
+                text(c, names.length() == 0 ? "Tes pets sont en route"
+                                : "En route : " + trunc(names.toString(), 52),
+                        6, y + 13.5f, 3.5f, 0xFFD8B4FE, false);
+                if (ex.optLong("reward_gold") > 0 || ex.optLong("reward_food") > 0)
+                    text(c, "Récompense annoncée : +" + ex.optLong("reward_gold") + " 🪙  +"
+                                    + ex.optLong("reward_food") + " 🍖",
+                            6, y + 19.5f, 3.5f, 0xFFFFE58A, true);
+                if (!ready) text(c, "Retour dans " + formatDuration48(remain),
+                        6, y + 25.5f, 3.8f, 0xFF67E8F9, true);
+                if (ready) {
+                    float pulse = pulse48();
+                    button(c, 52, y + 16, 42, 11, "🪙 Récolter l'expédition",
+                            pulse > 0.72f ? 0xFFEF6C00 : 0xFF2E7D32,
+                            () -> collectExpedition48());
+                }
+                return y + 36;
             }
-            y += 21;
-            y += 3;
+            int expSize48 = team48Size("expedition");
+            java.util.List<Integer> team = team48Ids("expedition");
+            java.util.List<JSONObject> pets = teamPets48("expedition", expSize48);
+            text(c, "🐉 Ton équipe d'expédition (" + team.size() + "/" + expSize48 + " choisis)", 3, y + 5,
+                    4.0f, Color.WHITE, true); y += 9;
+            float slotW48 = 94f / expSize48 - 2f;
+            for (int i = 0; i < expSize48; i++) {
+                float x = 3 + i * (slotW48 + 2f);
+                card(c, x, y, slotW48, 30, 0xFF1E1B4B);
+                if (i < pets.size()) {
+                    JSONObject d = pets.get(i);
+                    drawPetThumb48(c, d, x + slotW48 / 2 - 8, y + 1, 16, 17);
+                    textCenterFit(c, d.optString("name"), x + slotW48 / 2, y + 22, 3.4f, Color.WHITE, true, slotW48 - 2);
+                    textCenter(c, "Niv." + d.optInt("level", 1) + " • stade " + d.optInt("stage"),
+                            x + slotW48 / 2, y + 26.5f, 3.0f, 0xFFD8B4FE, false);
+                } else {
+                    textCenter(c, "🥚", x + slotW48 / 2, y + 13, 8f, Color.WHITE, false);
+                    textCenter(c, "Emplacement libre", x + slotW48 / 2, y + 23, 3.2f, 0xFFFFE58A, true);
+                }
+            }
+            y += 33;
+            if (ownedCount48() < expSize48)
+                text(c, "Tu as " + ownedCount48() + " pet(s) : l'expédition part avec ceux que tu as, "
+                                + "ouvre des œufs à la Boutique pour compléter l'équipe.",
+                        3, y + 5, 3.4f, 0xFFFFE58A, false);
+            else if (team.isEmpty())
+                text(c, "Aucune équipe choisie : tes pets les plus forts partent, ou choisis les tiens.",
+                        3, y + 5, 3.4f, 0xFFD8B4FE, false);
+            y += 9;
+            button(c, 3, y, 45, 10, "🐉 Choisir mes pets", 0xFF0891B2,
+                    () -> openTeamPick48("expedition", SCR_EXPED48));
+            int[] hours = {1, 4, 8};
+            for (int i = 0; i < 3; i++) {
+                final int h = hours[i];
+                button(c, 51 + i * 15.5f, y, 14.5f, 10, h + " h",
+                        expeditionHours48 == h ? 0xFFAD1457 : 0xFF312E81,
+                        () -> { expeditionHours48 = h; invalidate(); });
+            }
+            y += 13;
+            boolean canSend = !pets.isEmpty();
+            button(c, 3, y, 94, 12,
+                    canSend ? "🧭 Envoyer " + pets.size() + " pet(s) pour " + expeditionHours48 + " h"
+                            : "🥚 Aucun pet possédé : ouvre un œuf à la Boutique",
+                    canSend ? 0xFFEF6C00 : 0xFF37474F,
+                    () -> { if (canSend) startExpedition48(pets); else openBoutique48(0); });
+            return y + 17;
+        }
+        private String formatDuration48(long sec) {
+            if (sec <= 0) return "maintenant";
+            long h = sec / 3600, m = (sec % 3600) / 60, ss = sec % 60;
+            if (h > 0) return h + " h " + m + " min";
+            if (m > 0) return m + " min " + ss + " s";
+            return ss + " s";
+        }
+        private void startExpedition48(java.util.List<JSONObject> pets) {
+            java.util.List<Integer> ids = new java.util.ArrayList<>();
+            for (JSONObject d : pets) ids.add(d.optInt("id"));
+            if (hasV48()) {
+                command48("v48_expedition_start",
+                        extra("pet_ids", idsJson48(ids), "hours", expeditionHours48));
+            } else {
+                StringBuilder csv = new StringBuilder();
+                for (int id : ids) csv.append(csv.length() > 0 ? "," : "").append(id);
+                prefs.edit()
+                        .putLong("exp48_ends", System.currentTimeMillis() / 1000L
+                                + expeditionHours48 * 3600L)
+                        .putString("exp48_pets", csv.toString()).apply();
+                toast("🧭 Expédition envoyée pour " + expeditionHours48
+                        + " h (minuteur local, récompense au retour)");
+            }
+            invalidate();
+        }
+        private void collectExpedition48() {
+            boolean ok = command48("v48_expedition_collect", null);
+            if (ok) {
+                prefs.edit().remove("exp48_ends").remove("exp48_pets").apply();
+            } else if (!hasV48()) {
+                toast("Tes pets sont rentrés ; la récompense sera réclamée dès que le moteur 48 répond.");
+            }
+            invalidate();
+        }
+        /** Vignette exacte d'un pet possédé (sprite bébé ou adulte selon stade). */
+        private void drawPetThumb48(Canvas c, JSONObject d, float x, float y, float w, float h) {
+            int art = petArt48(d);
+            android.graphics.Bitmap sprite = spriteForPet48(d, art);
+            if (sprite != null) drawContain43(c, sprite, x + w / 2, y + h / 2, w, h);
+            else drawRaidAsset25(c, "pets_hd", art, x, y, w, h);
+        }
+        // ===== 48 BOUTIQUE UNIQUE : une seule porte, 7 onglets =====
+        // Œufs / Nourriture / Objets / Bâtiments / Décor / Cosmétiques / Échange.
+        // Réutilise en interne egg_shop, catalogue shop, shop16, guilde, cartes
+        // et trade — présentés comme onglets, plus aucune boutique séparée.
+        private String shop48TabLabel(int i) {
+            // Même ordre que v48.shop48.tabs moteur ; libellés emoji côté UI.
+            return SHOP48_TABS[i];
+        }
+        private float drawShop(Canvas c, float y) {
+            anchor46("Boutique", y);
+            text(c, "🛍️ Boutique — une seule boutique, tout est ici", 3, y + 5, 5.2f,
+                    Color.WHITE, true);
+            text(c, "Or et gemmes du jeu seulement — aucun achat réel • échange et guilde simulés hors ligne",
+                    3, y + 10.5f, 3.3f, 0xFFD8B4FE, false);
+            y += 14;
+            float tw = (94f - 6 * 1.2f) / 7f;
+            for (int i = 0; i < SHOP48_TABS.length; i++) {
+                final int tab = i;
+                button(c, 3 + i * (tw + 1.2f), y, tw, 9, shop48TabLabel(i),
+                        shopTab48 == i ? 0xFFAD1457 : 0xFF312E81,
+                        () -> { shopTab48 = tab; scroll = 0; invalidate(); });
+            }
+            y += 12;
+            switch (shopTab48) {
+                case 0: { // Œufs (+ œufs du catalogue Dragons)
+                    y = drawEggShop(c, y);
+                    text(c, "🥚 Œufs du catalogue", 3, y + 5, 4.2f, Color.WHITE, true);
+                    return drawShopCatalog48(c, y + 8, new String[]{"Dragons"});
+                }
+                case 1: { // Nourriture : packs + réserves du royaume
+                    card(c, 3, y, 94, 16, 0xE61B4D3E);
+                    text(c, "🍖 Nourriture du royaume : " + state.optLong("food")
+                                    + " • orbes 🔮 " + state.optLong("orbs"),
+                            6, y + 6.5f, 3.8f, Color.WHITE, true);
+                    text(c, "Les packs ci-dessous donnent nourriture, orbes et fragments (monnaie du jeu).",
+                            6, y + 11.5f, 3.1f, 0xFFD8B4FE, false);
+                    button(c, 66, y + 3, 28, 9, "🌾 Récolter les fermes", 0xFF2E7D32,
+                            () -> command("collect", null, true));
+                    return drawShopCatalog48(c, y + 19, new String[]{"Packs"});
+                }
+                case 2: return drawShopObjects48(c, y); // Objets
+                case 3: return drawShopCatalog48(c, y,
+                        new String[]{"Bâtiments", "Habitats", "Abris pets", "Agrandir"});
+                case 4: return drawShopCatalog48(c, y, new String[]{"Décor"});
+                case 5: { // Cosmétiques : personnalisation royaume + style pet
+                    text(c, "✨ Cosmétiques — thème, sol, bannière et style de ton pet",
+                            3, y + 5, 4.2f, Color.WHITE, true); y += 9;
+                    button(c, 3, y, 30, 10, "🎨 Thème du royaume", 0xFF6A1B9A,
+                            () -> command("kingdom16_personalize", extra("what", "theme"), true));
+                    button(c, 35, y, 30, 10, "🌱 Sol du royaume", 0xFF6D28D9,
+                            () -> command("kingdom16_personalize", extra("what", "ground"), true));
+                    button(c, 67, y, 30, 10, "🚩 Bannière", 0xFFAD1457,
+                            () -> { command("kingdom16_personalize", extra("what", "banner"), true);
+                                    syncWorld3D(true); });
+                    y += 13;
+                    button(c, 3, y, 45, 10, "🐉 Style de mon pet", 0xFF0891B2,
+                            () -> openDimensions43(4));
+                    button(c, 51, y, 46, 10, "🎨 Personnaliser un pet", 0xFF3949AB,
+                            () -> goScreen(SCR_CUSTOMIZE, "Personnaliser",
+                                    "Aura, pose, matériaux…", "🎨"));
+                    y += 13;
+                    text(c, "Fontaines, arbres et statues : onglet 🌳 Décor de cette même boutique.",
+                            3, y + 5, 3.2f, 0xFFD8B4FE, false);
+                    return y + 11;
+                }
+                default: { // Échange (simulé hors ligne, dit comme tel)
+                    text(c, "🔁 Échange simulé hors ligne — dresseurs simulés, aucun vrai joueur",
+                            3, y + 5, 3.6f, 0xFFFFE58A, true);
+                    return drawTrade(c, y + 8);
+                }
+            }
+        }
+        /** Catalogue shop existant filtré par catégories de l'onglet courant. */
+        private float drawShopCatalog48(Canvas c, float y, String[] cats) {
             button(c, 3, y, 45, 9, shopElementFilter < 0 ? "Élément : Tous" : "Élément : " + elementName(shopElementFilter),
                     0xFF0891B2, () -> { shopElementFilter = shopElementFilter >= 9 ? -1 : shopElementFilter + 1; scroll = 0; invalidate(); });
             button(c, 52, y, 45, 9, shopOffersOnly ? "🏷️ Offres seulement" : "Tout afficher",
                     0xFF5E35B1, () -> { shopOffersOnly = !shopOffersOnly; scroll = 0; invalidate(); });
             y += 12;
+            java.util.Set<String> wanted = new HashSet<>(java.util.Arrays.asList(cats));
             JSONArray shop = arr("shop");
             int shown = 0;
             for (int i = 0; i < shop.length(); i++) {
                 JSONObject item = shop.optJSONObject(i);
-                if (item == null || !shopCategory.equals(item.optString("category"))) continue;
+                if (item == null || !wanted.contains(item.optString("category"))) continue;
                 if (shopElementFilter >= 0 && item.optInt("element", -1) != shopElementFilter) continue;
                 if (shopOffersOnly && item.optInt("price") > 900 && item.optInt("gems") == 0) continue;
                 float x = (shown % 2 == 0) ? 3 : 51;
                 if (shown % 2 == 0 && shown > 0) y += 37;
                 boolean locked = item.optBoolean("locked");
                 card(c, x, y, 46, 35, locked ? 0xFF37474F : 0xFF1E1B4B);
-                // 41 illustration IA détourée, aucune icône géométrique.
-                if ("Packs".equals(shopCategory)) drawAnime41Cover(c, "packs", x + 3, y + 1.5f, 40, 17);
-                else if ("Agrandir".equals(shopCategory)) drawAnime41Cover(c, "village", x + 3, y + 1.5f, 40, 17);
-                else drawRaidAsset25(c, "Dragons".equals(shopCategory) ? "pets_hd" : "buildings",
+                String cat = item.optString("category");
+                if ("Packs".equals(cat)) drawAnime41Cover(c, "packs", x + 3, y + 1.5f, 40, 17);
+                else if ("Agrandir".equals(cat)) drawAnime41Cover(c, "village", x + 3, y + 1.5f, 40, 17);
+                else drawRaidAsset25(c, "Dragons".equals(cat) ? "pets_hd" : "buildings",
                         Math.floorMod(item.optString("id").hashCode(), 12), x + 13, y + 1, 20, 17.5f);
                 if (locked) textCenter(c, "🔒 Niveau " + item.optInt("required_level") + " requis", x + 23, y + 21, 3.5f, 0xFFFFAB91, true);
                 textCenterFit(c, item.optString("name"), x + 23, y + 25, 3.9f, Color.WHITE, true, 43);
                 textCenterFit(c, item.optString("desc"), x + 23, y + 29, 2.9f, 0xFFD8B4FE, false, 43);
                 String price = item.optInt("gems") > 0 ? item.optInt("gems") + " 💎"
                         : item.optInt("price") + " 🪙";
-                final String cat2 = shopCategory;
+                final String cat2 = cat;
                 final String id = item.optString("id");
                 button(c, x + 6, y + 30.5f, 34, 6.5f, locked ? "🔒 " + price : "Acheter " + price,
                         locked ? 0xFF312E81 : 0xFF7C3AED,
@@ -7878,9 +8672,68 @@ public class MainActivity extends Activity {
                 textCenter(c, "Rien ici avec ce filtre : change d'élément ou affiche tout.", 50, y + 7, 3.8f, 0xFFFFE58A, false);
                 y += 13;
             }
-            button(c, 25, y + 2, 50, 10, "🏝️ Retour à l'île", 0xFF6D28D9,
-                    () -> { screen = SCR_KINGDOM; scroll = scrollFor(screen); invalidate(); });
-            return y + 15;
+            return y + 4;
+        }
+        /** Onglet Objets : ancien magasin royaume (shop16), objets de guilde
+         *  (simulés) et cartes — tous dans la boutique unique. */
+        private float drawShopObjects48(Canvas c, float y) {
+            anchor46("Objets du royaume", y);
+            text(c, "🎒 Objets du royaume — pets, bâtiments, décorations, cartes à poser",
+                    3, y + 5, 4.0f, Color.WHITE, true); y += 9;
+            JSONObject k = state.optJSONObject("kingdom16");
+            JSONArray shop16 = k == null ? null : k.optJSONArray("shop");
+            if (shop16 != null) for (int i = 0; i < shop16.length(); i++) {
+                JSONObject it = shop16.optJSONObject(i); if (it == null) continue;
+                float x = (i % 3) * 32 + 3;
+                if (i % 3 == 0 && i > 0) y += 24;
+                card(c, x, y, 30, 22, 0xE64A148C);
+                drawRaidAsset25(c, i % 3 == 0 ? "pets_hd" : "buildings",
+                        Math.floorMod(i * 3 + 2, i % 3 == 0 ? 32 : 12), x + 9, y + 0.5f, 12, 10);
+                textCenterFit(c, it.optString("name"), x + 15, y + 12.5f, 3.2f, Color.WHITE, true, 28);
+                final String iid = it.optString("id");
+                button(c, x + 3, y + 15, 24, 6, "Acheter " + it.optLong("price_gold") + "🪙", 0xFFEF6C00,
+                        () -> command("shop16_buy", extra("id", iid), true));
+                if (i == shop16.length() - 1) y += 24;
+            }
+            y += 4;
+            anchor46("Objets de guilde", y);
+            text(c, "🛡️ Objets de guilde (guilde simulée hors ligne)", 3, y + 5, 4.0f, Color.WHITE, true);
+            button(c, 62, y - 1, 35, 8, "🎁 Coffre guilde 300🪙", 0xFF2E7D32,
+                    () -> command("guild16_shop", null, true));
+            y += 9;
+            JSONObject guild = state.optJSONObject("guild");
+            JSONArray gshop = guild == null ? null : guild.optJSONArray("shop");
+            if (gshop != null) for (int i = 0; i < gshop.length(); i++) {
+                JSONObject item = gshop.optJSONObject(i); if (item == null) continue;
+                float x = 3 + (i % 2) * 48;
+                if (i % 2 == 0 && i > 0) y += 18;
+                card(c, x, y, 46, 16, 0xFF17082E);
+                text(c, trunc(item.optString("name"), 24), x + 3, y + 6, 3.6f, Color.WHITE, true);
+                text(c, trunc(item.optString("desc"), 26), x + 3, y + 11, 3.1f, 0xFFD8B4FE, false);
+                final String iid = item.optString("id");
+                button(c, x + 31, y + 4, 13, 8, item.optInt("cost") + "🪙", 0xFFEF6C00,
+                        () -> command("guild_shop_buy", extra("id", iid), true));
+                if (i == gshop.length() - 1) y += 18;
+            }
+            y += 4;
+            anchor46("Cartes", y);
+            text(c, "🃏 Cartes — rotation quotidienne, raretés et coffres", 3, y + 5, 4.0f, Color.WHITE, true);
+            y += 9;
+            JSONObject ex = state.optJSONObject("extras15");
+            JSONArray cshop = ex == null ? null : ex.optJSONArray("card_shop");
+            if (cshop != null) for (int i = 0; i < cshop.length(); i++) {
+                JSONObject it = cshop.optJSONObject(i); if (it == null) continue;
+                float x = 3 + (i % 3) * 31.5f;
+                if (i % 3 == 0 && i > 0) y += 20;
+                card(c, x, y, 30, 18, 0xFF263238);
+                textCenter(c, trunc(it.optString("name"), 20), x + 15, y + 6, 3.3f, Color.WHITE, true);
+                textCenter(c, it.optString("rarity") + " x" + it.optInt("quantity"), x + 15, y + 10.5f, 3.0f, 0xFFFFE58A, false);
+                final String cid = it.optString("id");
+                button(c, x + 3, y + 12, 24, 5.5f, "Acheter " + it.optInt("price_gold") + "🪙", 0xFF7C3AED,
+                        () -> command("card_shop_buy15", extra("id", cid), true));
+                if (i == cshop.length() - 1) y += 20;
+            }
+            return y + 6;
         }
         private float drawCustomize(Canvas c, float y) {
             JSONObject d = dragonById(selectedDragon);
@@ -8284,8 +9137,8 @@ public class MainActivity extends Activity {
                 }
                 button(c, 3, y, 30, 9, "🎒 Inventaire deck", 0xFFAD1457,
                         () -> goScreen(SCR_INVENTORY, "Inventaire deck", "Tes pets en grandes cartes…", "🎒"));
-                button(c, 35, y, 30, 9, "🥚 Boutique d'œufs", 0xFFEF6C00,
-                        () -> goScreen(SCR_EGGS, "Boutique d'œufs", "Chances exactes et pitié…", "🥚"));
+                button(c, 35, y, 30, 9, "🥚 Œufs (Boutique)", 0xFFEF6C00,
+                        () -> openBoutique48(0));
                 button(c, 67, y, 30, 9, "🃏 Équipe deck", 0xFF0891B2,
                         () -> goScreen(SCR_TEAM, "Équipe deck", "6 pets et multiplicateurs…", "🃏"));
                 y += 12;
@@ -9646,8 +10499,8 @@ public class MainActivity extends Activity {
                 y += 12;
             }
             anchor46("Choisis tes pets d", y); text(c, "🃏 Choisis tes pets de raid — touche pour équiper / retirer (6 max)", 3, y + 5, 4.4f, Color.WHITE, true);
-            button(c, 62, y - 1, 35, 8, "🐉 Choisir un pet précis", 0xFF3949AB,
-                    () -> openPick44("raid", SCR_RAID25));
+            button(c, 62, y - 1, 35, 8, "🐉 Équipe raid (mes pets)", 0xFF3949AB,
+                    () -> openTeamPick48("raid", SCR_RAID25));
             y += 8;
             java.util.List<JSONObject> owned41 = new ArrayList<>();
             JSONArray all41 = arr("dragons");
@@ -9908,14 +10761,13 @@ public class MainActivity extends Activity {
                 touch(3,y,94,17,()->openMode26(6));
                 y += 19;
                 // 37 : plus de hub doublon ici (Jeux/Arène/Clan/Guerre = registre Guerre).
-                JSONObject chosenCombat44 = dragonById(chosen44("combat"));
-                textCenter(c, chosenCombat44 == null
-                        ? "Ton équipe : choisis ton pet de combat toi-même"
-                        : "Pet de combat choisi par toi : " + chosenCombat44.optString("name")
-                                + " Niv." + chosenCombat44.optInt("level"),
+                java.util.List<JSONObject> combatTeam48 = teamPets48("combat", 6);
+                textCenter(c, combatTeam48.isEmpty()
+                        ? "Ton équipe combat : aucun pet possédé, ouvre un œuf à la Boutique"
+                        : "Équipe combat (tes pets) : " + trunc(team48Names("combat", 6), 52),
                         50, y + 5, 4, 0xFFD8B4FE, false);
-                button(c, 30, y + 7, 40, 8, "🐉 Choisir mon pet de combat", 0xFF3949AB,
-                        () -> openPick44("combat", SCR_BATTLE)); y += 9;
+                button(c, 30, y + 7, 40, 8, "🐉 Équipe combat (mes pets)", 0xFF3949AB,
+                        () -> openTeamPick48("combat", SCR_BATTLE)); y += 9;
                 // 47 difficulté + synergies + défis, sans bouton doublon.
                 JSONObject m47b = state.optJSONObject("modes47");
                 int diff47b = m47b == null ? 2 : m47b.optInt("difficulty", 2);
@@ -9939,7 +10791,9 @@ public class MainActivity extends Activity {
                 y += 29;
                 // 41 quelques grandes entrées, le reste rassemblé dans Plus.
                 button(c, 3, y, 45, 11, "⚔️ DUEL 1 VS 1 plein écran", 0xFFB91C1C,
-                        () -> { JSONObject cp = dragonById(chosen44("combat"));
+                        () -> { java.util.List<JSONObject> ct48 = teamPets48("combat", 1);
+                            JSONObject cp = !ct48.isEmpty() ? ct48.get(0)
+                                    : dragonById(chosen44("combat"));
                             startDuel40(cp != null ? cp : (list.isEmpty() ? null : list.get(0))); });
                 button(c, 50, y, 47, 11, "🏆 Arène 3v3 — " + state.optString("arena_league")
                                 + " (" + state.optInt("arena_points") + " pts)", 0xFFEF6C00,
@@ -10420,21 +11274,10 @@ public class MainActivity extends Activity {
                         () -> command("guild_quest_claim", extra("quest_id", qid), true));
                 y += 17;
             }
-            anchor46("Boutique de guilde", y); text(c, "🛍️ Boutique de guilde", 3, y + 5, 4.8f, Color.WHITE, true); y += 9;
-            JSONArray shop = guild.optJSONArray("shop");
-            if (shop != null) for (int i = 0; i < shop.length(); i++) {
-                JSONObject item = shop.optJSONObject(i); if (item == null) continue;
-                float x = 3 + (i % 2) * 48;
-                if (i % 2 == 0 && i > 0) y += 18;
-                card(c, x, y, 46, 16, 0xFF17082E);
-                text(c, trunc(item.optString("name"), 24), x + 3, y + 6, 3.6f, Color.WHITE, true);
-                text(c, trunc(item.optString("desc"), 26), x + 3, y + 11, 3.1f, 0xFFD8B4FE, false);
-                final String iid = item.optString("id");
-                button(c, x + 31, y + 4, 13, 8, item.optInt("cost") + "🪙", 0xFFEF6C00,
-                        () -> command("guild_shop_buy", extra("id", iid), true));
-                if (i == shop.length() - 1) y += 18;
-            }
-            y += 3;
+            anchor46("Objets de guilde", y);
+            button(c, 3, y, 94, 10, "🛍️ Boutique › Objets — objets de guilde (simulés hors ligne)", 0xFFAD1457,
+                    () -> openBoutique48(2));
+            y += 13;
             anchor46("Classement des gui", y); text(c, "🏆 Classement des guildes (simulé)", 3, y + 5, 4.8f, Color.WHITE, true); y += 9;
             JSONArray ranking = guild.optJSONArray("ranking");
             if (ranking != null) for (int i = 0; i < ranking.length(); i++) {
@@ -10850,7 +11693,7 @@ public class MainActivity extends Activity {
                 button(c, 3, y, 46, 10, "🏰 Retour base 3D", 0xFF0891B2,
                         () -> goScreen(SCR_WORLD3D,"Base Leaf 3D","Orbite, zoom, placement…","🏰"));
                 button(c, 51, y, 46, 10, "🏗️ Manipuler / stocker", 0xFF3949AB,
-                        () -> goScreen(SCR_KINGDOM16,"Royaume manipulable","Stats, magasin, placement…","🏗️"));
+                        () -> goScreen(SCR_KINGDOM16,"Royaume manipulable","Stats, placement…","🏗️"));
                 return y + 14;
             }
             JSONObject in = state.optJSONObject("interior");
@@ -11157,7 +12000,7 @@ public class MainActivity extends Activity {
                         + " • Guerre points " + (guild == null ? 0 : guild.optInt("war_points")) + " • victoires " + (guild == null ? 0 : guild.optInt("war_wins")), 6, y + 21, 3.7f, 0xFFFFE58A, false);
                 text(c, "Membres simulés visibles sur les îles, rôles et progression.", 6, y + 28, 3.6f, 0xFF67E8F9, false);
                 y += 38;
-                button(c, 3, y, 30, 10, "🛡️ Hall de guilde", 0xFF0891B2, () -> goScreen(SCR_GUILD, "Hall de guilde", "Membres, chat, quêtes, boutique…", "🛡️"));
+                button(c, 3, y, 30, 10, "🛡️ Hall de guilde", 0xFF0891B2, () -> goScreen(SCR_GUILD, "Hall de guilde", "Membres, chat, quêtes…", "🛡️"));
                 button(c, 35, y, 30, 10, "👹 Boss guilde", 0xFF6A1B9A, () -> { command("guild_boss", null, true); screen = SCR_BATTLE; scroll = scrollFor(screen); });
                 button(c, 67, y, 30, 10, "⚔️ Guerre simulée", 0xFFAD1457, () -> { command("guild_war", null, true); screen = SCR_BATTLE; scroll = scrollFor(screen); });
                 y += 14;
@@ -11358,7 +12201,7 @@ public class MainActivity extends Activity {
             return y+12;
         }
         private float drawTrade(Canvas c, float y) {
-            text(c,"🔁 Trade de pets — fenêtre sécurisée",3,y+5,5.2f,Color.WHITE,true);
+            text(c,"🔁 Fenêtre d'échange sécurisée (simulée)",3,y+5,5.2f,Color.WHITE,true);
             text(c,"Deux offres visibles • valeur expliquée • tout changement annule les acceptations • double acceptation + compte à rebours.",3,y+10,3.3f,0xFFD8B4FE,false);
             y+=14;
             JSONObject tr=state.optJSONObject("trade_session");
@@ -11488,14 +12331,15 @@ public class MainActivity extends Activity {
         }
         // ---------------------------------------------------------- 8.0 Inventaire / Équipe / Œufs
         private void drawKeyRail(Canvas c, float y) {
-            String[] labels = {"🎒 Inventaire", "🥚 Œufs (Index)", "🃏 Équipe", "🔁 Trade"};
+            String[] labels = {"🎒 Inventaire", "🥚 Œufs (Index)", "🃏 Équipe", "🔁 Échange"};
             int[] targets = {SCR_INVENTORY, SCR_EGGS, SCR_TEAM, SCR_TRADE};
             for (int i = 0; i < 4; i++) {
                 final int target = targets[i];
                 button(c, 1, y + i * 11, 13, 10, labels[i],
                         screen == target ? 0xFFAD1457 : 0xFF17082E,
-                        () -> goScreen(target, labels[target == SCR_INVENTORY ? 0 : target == SCR_EGGS ? 1 : target == SCR_TEAM ? 2 : 3].substring(2),
-                                "Grandes cartes, chances exactes, multiplicateurs réels…", "🐉"));
+                        () -> { if (target == SCR_TRADE) openBoutique48(6);
+                                else goScreen(target, labels[target == SCR_INVENTORY ? 0 : target == SCR_EGGS ? 1 : 2].substring(2),
+                                "Grandes cartes, chances exactes, multiplicateurs réels…", "🐉"); });
             }
         }
         private String multText(int x100) { return "x" + (x100 / 100) + "." + String.format(Locale.FRANCE, "%02d", x100 % 100); }
@@ -11523,6 +12367,8 @@ public class MainActivity extends Activity {
                             speciesOf(a.optString("species")).optInt("rarity"));
                     case 3: return a.optString("name").compareToIgnoreCase(b.optString("name"));
                     case 4: return Integer.compare(b.optInt("trade_value"), a.optInt("trade_value"));
+                    case 5: return Integer.compare(b.optInt("power"), a.optInt("power"));
+                    case 6: return Double.compare(petIncome48(b), petIncome48(a));
                     default: return Integer.compare(b.optInt("multiplier_x100"), a.optInt("multiplier_x100"));
                 }
             });
@@ -11540,7 +12386,7 @@ public class MainActivity extends Activity {
                     15, y + 10.5f, 3.6f, 0xFFFFE58A, true);
             drawKeyRail(c, y + 13);
             float fy = y + 13;
-            String[] sorts = {"Multiplicateur", "Niveau", "Rareté", "Nom", "Valeur trade"};
+            String[] sorts = {"Multiplicateur", "Niveau", "Rareté", "Nom", "Valeur trade", "Puissance", "Production/h"};
             button(c, 15, fy, 20, 9, "🔍 " + (searchQuery.isEmpty() ? "Chercher" : trunc(searchQuery, 10)), 0xFF0891B2,
                     () -> textDialog("Chercher un pet", searchQuery, v -> { searchQuery = v; invPage = 0; scroll = 0; invalidate(); }));
             button(c, 36, fy, 20, 9, "Tri : " + sorts[invSort], 0xFF5E35B1,
@@ -11567,8 +12413,8 @@ public class MainActivity extends Activity {
                 for (Integer id : new ArrayList<>(invSelected)) command("deck_toggle", extra("dragon_id", id), false);
                 toastMsg = "Sélection équipée/déséquipée dans le deck"; toastUntil = System.currentTimeMillis() + 3000; invalidate();
             });
-            button(c, 71, fy, 27, 9, "🔁 Échanges / marché", 0xFF3949AB,
-                    () -> goScreen(SCR_TRADE, "Échanges", "Personnages simulés, offres et enchères…", "🔁"));
+            button(c, 71, fy, 27, 9, "🔁 Échange (Boutique)", 0xFF3949AB,
+                    () -> openBoutique48(6));
             fy += 12;
             List<JSONObject> list = inventoryList();
             Map<String, Integer> duplicates = new HashMap<>();
@@ -11627,7 +12473,7 @@ public class MainActivity extends Activity {
             JSONObject d = dragonById(selectedDragon);
             if (d == null && !list.isEmpty()) d = list.get(0);
             float dx = 72.5f, dy = gridY;
-            card(c, dx, dy, 26.5f, 54, 0xFF0A0618);
+            card(c, dx, dy, 26.5f, 61, 0xFF0A0618);
             if (d != null) {
                 JSONObject sp = speciesOf(d.optString("species"));
                 card(c, dx, dy, 26.5f, 2.2f, rarityColor(sp.optInt("rarity")));
@@ -11643,16 +12489,22 @@ public class MainActivity extends Activity {
                 textCenter(c, (d.optBoolean("shiny") ? "✨ Shiny • " : "") + d.optString("size_name", "Normal")
                                 + " • Trade " + d.optInt("trade_value"), dx + 13.2f, dy + 32.5f, 3, 0xFFFFD166, false);
                 textCenter(c, trunc("👑 " + d.optString("main_title"), 24), dx + 13.2f, dy + 35.8f, 3, 0xFFFFD166, true);
+                String usage48 = team48Usage(d.optInt("id"));
+                textCenterFit(c, usage48.isEmpty() ? "Utilisé dans : aucune équipe choisie"
+                                : "Utilisé dans : " + usage48,
+                        dx + 13.2f, dy + 39.2f, 2.7f, 0xFF67E8F9, true, 25.5f);
+                textCenter(c, "Production habitat ~" + Math.round(petIncome48(d)) + " 🪙/min",
+                        dx + 13.2f, dy + 42.4f, 2.7f, 0xFFA7F3D0, false);
                 final int id = d.optInt("id");
-                button(c, dx + 1.5f, dy + 37.5f, 23.5f, 7.5f,
+                button(c, dx + 1.5f, dy + 44f, 23.5f, 7.5f,
                         d.optInt("deck_slot", -1) >= 0 ? "🃏 Retirer du deck" : "🃏 Équiper au deck",
                         0xFF6D28D9, () -> command("deck_toggle", extra("dragon_id", id), true));
-                button(c, dx + 1.5f, dy + 45.8f, 11.5f, 7.5f, d.optBoolean("locked") ? "🔓 Ouvrir" : "🔒 Verrouiller",
+                button(c, dx + 1.5f, dy + 52.3f, 11.5f, 7.5f, d.optBoolean("locked") ? "🔓 Ouvrir" : "🔒 Verrouiller",
                         0xFF312E81, () -> command("pet_lock", extra("dragon_id", id), true));
-                button(c, dx + 13.8f, dy + 45.8f, 11.2f, 7.5f, d.optBoolean("fav") ? "⭐ Favori" : "☆ Favori",
+                button(c, dx + 13.8f, dy + 52.3f, 11.2f, 7.5f, d.optBoolean("fav") ? "⭐ Favori" : "☆ Favori",
                         0xFFAD1457, () -> command("favorite", extra("dragon_id", id), true));
             }
-            return gridY + 58;
+            return gridY + 65;
         }
         private float drawTeam(Canvas c, float y) {
             JSONObject deck = state.optJSONObject("deck");
@@ -11702,13 +12554,33 @@ public class MainActivity extends Activity {
             button(c, 43, by, 27, 10, "🐉 Choisir un pet précis", 0xFFAD1457,
                     () -> openPick44("team", SCR_TEAM));
             button(c, 71, by, 28, 10, "🥚 Ouvrir des œufs", 0xFFEF6C00,
-                    () -> goScreen(SCR_EGGS, "Boutique d'œufs", "Chances exactes et éclosion…", "🥚"));
+                    () -> openBoutique48(0));
             by += 13;
             button(c, 15, by, 27, 9, "Vider le deck", 0xFF312E81, () -> command("deck_clear", null, true));
             button(c, 43, by, 27, 9, "⚔️ Aller combattre", 0xFFEF6C00,
                     () -> goScreen(SCR_BATTLE, "Combat", "Arènes, donjons et raids…", "⚔️"));
             button(c, 71, by, 28, 9, "📖 Voir l'index", 0xFF3949AB,
                     () -> goScreen(SCR_INDEX, "Index", "2 000 espèces, 1 000 archétypes…", "📖"));
+            by += 13;
+            anchor46("Équipes par jeu", by);
+            text(c, "🐉 Équipes par jeu — tes pets d'inventaire partout", 15, by + 5,
+                    4.4f, Color.WHITE, true); by += 9;
+            text(c, "Choisis qui part au raid, à l'arène, au combat, aux mini-jeux et en expédition.",
+                    15, by + 4, 3.3f, 0xFFD8B4FE, false); by += 8;
+            for (int i = 0; i < TEAM48_GAMES.length; i++) {
+                final String game = TEAM48_GAMES[i];
+                float x = 15 + (i % 2) * 42.5f;
+                float yy = by + (i / 2) * 13;
+                java.util.List<Integer> ids48 = team48Ids(game);
+                button(c, x, yy, 41.5f, 11.5f,
+                        TEAM48_LABELS[i] + " " + ids48.size() + "/" + team48Size(game)
+                                + (ids48.isEmpty() ? " (plus forts)" : ""),
+                        ids48.isEmpty() ? 0xFF312E81 : 0xFF065F46,
+                        () -> openTeamPick48(game, SCR_TEAM));
+            }
+            by += 3 * 13;
+            text(c, trunc("Raid : " + team48Names("raid", 6), 62), 15, by + 4, 3.1f, 0xFFFFE58A, false);
+            text(c, trunc("Arène : " + team48Names("arena", 6), 62), 15, by + 8.5f, 3.1f, 0xFF67E8F9, false);
             return by + 13;
         }
 
@@ -11961,21 +12833,10 @@ public class MainActivity extends Activity {
                             () -> command("clan_war15", extra("action", "attack"), true));
                     y += 12;
                 }
-                anchor46("Magasin de cartes", y); text(c, "🛍️ Magasin de cartes — rotation quotidienne, raretés et coffres", 3, y + 5, 4.4f, Color.WHITE, true);
-                y += 8;
-                JSONArray shop = ex.optJSONArray("card_shop");
-                if (shop != null) for (int i = 0; i < shop.length(); i++) {
-                    JSONObject it = shop.optJSONObject(i); if (it == null) continue;
-                    float x = 3 + (i % 3) * 31.5f;
-                    if (i % 3 == 0 && i > 0) y += 20;
-                    card(c, x, y, 30, 18, 0xFF263238);
-                    textCenter(c, trunc(it.optString("name"), 20), x + 15, y + 6, 3.3f, Color.WHITE, true);
-                    textCenter(c, it.optString("rarity") + " x" + it.optInt("quantity"), x + 15, y + 10.5f, 3.0f, 0xFFFFE58A, false);
-                    final String cid = it.optString("id");
-                    button(c, x + 3, y + 12, 24, 5.5f, "Acheter " + it.optInt("price_gold") + "🪙", 0xFF7C3AED,
-                            () -> command("card_shop_buy15", extra("id", cid), true));
-                    if (i == shop.length() - 1) y += 20;
-                }
+                anchor46("Cartes", y);
+                button(c, 3, y, 94, 10, "🛍️ Boutique › Objets — cartes, rotation quotidienne et coffres", 0xFFAD1457,
+                        () -> openBoutique48(2));
+                y += 13;
                 JSONArray leagues = ex.optJSONArray("leagues");
                 if (leagues != null) {
                     StringBuilder sb = new StringBuilder("🏆 Ligues : ");
@@ -12073,8 +12934,8 @@ public class MainActivity extends Activity {
                     y += 8;
                     button(c, 3, y, 45, 10, "⚔️ Attack (attaquer)", 0xFFEF6C00,
                             () -> command("kingdom_attack15", extra("scope", "mondial"), true));
-                    button(c, 51, y, 45, 10, "🛍️ Shop (magasin)", 0xFF7C3AED,
-                            () -> goScreen(SCR_SHOP, "Magasin", "Pets, bâtiments et décorations…", "🛍️"));
+                    button(c, 51, y, 45, 10, "🛍️ Boutique", 0xFF7C3AED,
+                            () -> openBoutique48(3));
                     y += 13;
                 }
                 JSONObject lobby = ex.optJSONObject("lobby");
@@ -12084,8 +12945,8 @@ public class MainActivity extends Activity {
                     y += 8;
                     button(c, 3, y, 30, 10, "⚔️ Battle", 0xFFAD1457,
                             () -> command("arena_card15", null, true));
-                    button(c, 35, y, 30, 10, "🛍️ Store", 0xFF7C3AED,
-                            () -> goScreen(SCR_SHOP, "Magasin", "Pets, bâtiments et décorations…", "🛍️"));
+                    button(c, 35, y, 30, 10, "🛍️ Boutique", 0xFF7C3AED,
+                            () -> openBoutique48(3));
                     button(c, 67, y, 30, 10, "🃏 Cards", 0xFF6A1B9A,
                             () -> command("td_card15", null, true));
                     y += 13;
@@ -12100,7 +12961,10 @@ public class MainActivity extends Activity {
             JSONArray eggs = shop == null ? new JSONArray() : shop.optJSONArray("eggs");
             if (eggs == null) eggs = new JSONArray();
             JSONObject deck = state.optJSONObject("deck");
-            text(c, "🥚 Boutique d'œufs — " + eggs.length() + " œufs, décors, événements, exclusifs", 15, y + 5, 5.0f, Color.WHITE, true);
+            text(c, fit("🥚 Œufs — onglet de la Boutique unique (" + eggs.length() + " œufs)", 54, 5.0f),
+                    15, y + 5, 5.0f, Color.WHITE, true);
+            button(c, 72, y - 1, 27, 8, "🛍️ Boutique (onglets)", 0xFFAD1457,
+                    () -> openBoutique48(0));
             text(c, "Monnaie du jeu seulement • chances exactes • pitié garantie • deck puissance "
                             + (deck == null ? 0 : deck.optInt("power")) + " • œufs ouverts "
                             + (shop == null ? 0 : shop.optLong("opened")),

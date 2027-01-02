@@ -2,7 +2,8 @@ import com.leafvibe.leaf1game2d.Models47;
 import java.util.*;
 
 /**
- * Tests hors-ligne des modèles procéduraux 47.0.0 (aucun Android).
+ * Tests hors-ligne des modèles procéduraux 47/48.0.0 (aucun Android).
+ * Bâtiments : budgets 47 inchangés. Pets 48 : q0<=500, q1<=950, q2<=1500.
  * Compiler : javac -encoding UTF-8 -d /tmp/m47 \
  *   app/src/main/java/com/leafvibe/leaf1game2d/Models47.java tools/Models47Test.java
  * Lancer   : java -cp /tmp/m47 Models47Test
@@ -123,18 +124,18 @@ public class Models47Test {
         }
         System.out.println("Animé max: " + animMax + " tris (" + animId + ")");
 
-        // Pets : 16 plans distincts, pieds au sol, budget q1 < 700
+        // Pets 48 : 16 plans distincts, pieds au sol, budgets par qualité
         String[] planNames = {"quadrupede","serpent","oiseau","crabe","renard","dragon",
             "lanterne","tortue","felin","loup","poisson","golem","papillon","cheval",
             "grenouille","hibou"};
+        int[] petBudget = {500, 950, 1500};
         Set<Long> petHashes = new HashSet<>();
-        int pMn = Integer.MAX_VALUE, pMx = 0; long pSum = 0; String pMxName = "";
         for (int plan = 0; plan < 16; plan++) {
             float[] m = Models47.pet(plan, plan % 10, 5, 1234 + plan, false,
                                      0, 0, 0, 0, 1f, 0f, false, 1);
             int t = tris(m);
-            ok(t > 80 && t < 700, "pet " + planNames[plan] + " q1 budget: " + t);
-            checkMesh(m, 0, "pet " + planNames[plan], 3.2f);
+            ok(t > 80 && t <= petBudget[1], "pet " + planNames[plan] + " q1 budget 48: " + t);
+            checkMesh(m, 0, "pet " + planNames[plan], 3.4f);
             // pieds au sol : des sommets opaques près de y (pas que l'ombre)
             boolean foot = false;
             for (int i = 0; i < m.length; i += 11)
@@ -142,34 +143,107 @@ public class Models47Test {
             ok(foot, "pet " + planNames[plan] + " pieds au sol");
             long h = hashGeom(m);
             ok(petHashes.add(h), "pet plan distinct " + planNames[plan]);
-            pMn = Math.min(pMn, t); pSum += t;
-            if (t > pMx) { pMx = t; pMxName = planNames[plan]; }
-            System.out.printf("  pet %-11s q1=%d tris%n", planNames[plan], t);
         }
-        System.out.printf("Pets q1 (stage5): min=%d moy=%.0f max=%d (%s)%n",
-                          pMn, pSum / 16.0, pMx, pMxName);
+        ok(petHashes.size() == 16, "16 plans hash distincts");
 
-        // Pets stages 0..9, shiny, vol, phases, qualités
-        for (int stage = 0; stage <= 9; stage++) {
-            float[] m = Models47.pet(5, 0, stage, 42, stage == 9, 0, 2f, 0, 1.1f,
-                                     0.55f + stage * 0.2f, 1.3f, stage >= 6, 1);
-            checkMesh(m, 2f, "dragon stage" + stage, 3.4f * (0.55f + stage * 0.2f));
-            ok(tris(m) < 900, "dragon stage" + stage + " tris " + tris(m));
-        }
+        // Budgets 48 exhaustifs : plans x qualités x stades 0/5/9 x éléments
+        // 0/8 (métal = engrenages, pire cas) x seeds (4 familles de marques)
+        // x vol x humeurs (marche/sommeil/joie). Ancrage vérifié partout.
+        float[] phases = {0f, 1.1f, Models47.PET_WALK_SLEEP - 1.1f,
+                          Models47.PET_WALK_JOY - 1.1f};
         for (int q = 0; q < 3; q++) {
-            int mx = 0;
+            int mx = 0; String mxDesc = "";
             for (int plan = 0; plan < 16; plan++)
-                mx = Math.max(mx, tris(Models47.pet(plan, 4, 9, 7, true, 0, 0, 0, 0, 1, 0.9f, true, q)));
-            System.out.println("Pets q" + q + " stage9 shiny vol: max=" + mx + " tris");
+            for (int stage : new int[]{0, 5, 9})
+            for (int el : new int[]{0, 8})
+            for (int seed = 0; seed < 8; seed++)
+            for (boolean fly : new boolean[]{false, true})
+            for (float wp : phases) {
+                float[] m = Models47.pet(plan, el, stage, seed * 37 + plan,
+                                         stage == 9, 0, 0, 0, 0.4f, 1f, wp, fly, q);
+                int t = tris(m);
+                ok(t <= petBudget[q], "pet48 " + planNames[plan] + " q" + q
+                   + " st" + stage + " el" + el + " seed" + seed + " fly" + fly
+                   + " wp" + wp + " budget " + petBudget[q] + ": " + t);
+                float minY = 1e9f;
+                for (int i = 0; i < m.length; i += 11) minY = Math.min(minY, m[i + 1]);
+                ok(minY >= -0.001f, "pet48 " + planNames[plan] + " q" + q
+                   + " st" + stage + " rien sous le sol minY=" + minY);
+                if (t > mx) { mx = t; mxDesc = planNames[plan] + " st" + stage
+                              + " el" + el + " fly" + fly + " wp" + wp; }
+            }
+            System.out.println("Pets48 q" + q + " max=" + mx + " tris ("
+                               + mxDesc + ") budget<=" + petBudget[q]);
         }
-        // vol : ombre au sol présente, corps surélevé
-        float[] fly = Models47.pet(5, 1, 5, 9, false, 0, 0, 0, 0, 1, 0.5f, true, 1);
-        float minY = 1e9f; boolean shadow = false;
-        for (int i = 0; i < fly.length; i += 11) {
-            minY = Math.min(minY, fly[i + 1]);
-            if (fly[i + 1] < 0.05f && fly[i + 9] < 0.6f) shadow = true;
+        // Max par qualité/stade (marche, élément du plan) pour le rapport
+        for (int q = 0; q < 3; q++) for (int stage : new int[]{0, 5, 9}) {
+            int mx = 0, sum = 0; String mxName = "";
+            for (int plan = 0; plan < 16; plan++) {
+                int t = tris(Models47.pet(plan, plan % 10, stage, 1234 + plan,
+                                          stage == 9, 0, 0, 0, 0, 1f, 1.1f, false, q));
+                sum += t;
+                if (t > mx) { mx = t; mxName = planNames[plan]; }
+            }
+            System.out.printf("Pets48 q%d stade%d: moy=%d max=%d (%s)%n",
+                              q, stage, sum / 16, mx, mxName);
         }
-        ok(minY >= -0.001f && shadow, "pet volant: ombre au sol, minY=" + minY);
+
+        // Stades 0/5/9 distincts, shiny distinct, déterminisme seed
+        for (int plan : new int[]{0, 4, 5, 11}) {
+            long h0 = hashGeom(Models47.pet(plan, 2, 0, 42, false, 0, 0, 0, 0, 1, 0.7f, false, 1));
+            long h5 = hashGeom(Models47.pet(plan, 2, 5, 42, false, 0, 0, 0, 0, 1, 0.7f, false, 1));
+            long h9 = hashGeom(Models47.pet(plan, 2, 9, 42, false, 0, 0, 0, 0, 1, 0.7f, false, 1));
+            ok(h0 != h5 && h5 != h9 && h0 != h9,
+               "stades 0/5/9 distincts " + planNames[plan]);
+            long hShiny = hashGeom(Models47.pet(plan, 2, 5, 42, true, 0, 0, 0, 0, 1, 0.7f, false, 1));
+            ok(hShiny != h5, "shiny distinct " + planNames[plan]);
+        }
+        float[] a1 = Models47.pet(4, 7, 5, 12345, false, 1, 2, 3, 0.5f, 1.2f, 0.7f, false, 2);
+        float[] a2 = Models47.pet(4, 7, 5, 12345, false, 1, 2, 3, 0.5f, 1.2f, 0.7f, false, 2);
+        ok(Arrays.equals(a1, a2), "déterminisme seed : même seed = même pet, bit à bit");
+        Set<Long> seedHashes = new HashSet<>();
+        for (int seed = 0; seed < 16; seed++)
+            seedHashes.add(hashGeom(Models47.pet(4, 7, 5, seed, false, 0, 0, 0, 0, 1, 0.7f, false, 1)));
+        System.out.println("Variantes seed renard (16 seeds): " + seedHashes.size() + " hash distincts");
+        ok(seedHashes.size() >= 12, "variantes seed visiblement distinctes: " + seedHashes.size());
+
+        // Vol : ombre au sol présente, corps surélevé, rien sous le sol
+        for (int plan : new int[]{2, 5, 10, 12}) {
+            float[] fly = Models47.pet(plan, 1, 5, 9, false, 0, 0, 0, 0, 1, 0.5f, true, 1);
+            float minY = 1e9f, minOpaqueY = 1e9f; boolean shadow = false;
+            for (int i = 0; i < fly.length; i += 11) {
+                minY = Math.min(minY, fly[i + 1]);
+                if (fly[i + 1] < 0.05f && fly[i + 9] < 0.6f) shadow = true;
+                if (fly[i + 9] > 0.9f) minOpaqueY = Math.min(minOpaqueY, fly[i + 1]);
+            }
+            ok(minY >= -0.001f && shadow, "pet volant " + planNames[plan]
+               + ": ombre au sol, minY=" + minY);
+            ok(minOpaqueY > 0.25f, "pet volant " + planNames[plan]
+               + ": corps surélevé minOpaqueY=" + minOpaqueY);
+        }
+
+        // Sommeil / joie : distincts de la marche, pieds au sol à phase 0,
+        // ombre présente, rien sous le sol
+        for (int plan = 0; plan < 16; plan++) {
+            long hWalk = hashGeom(Models47.pet(plan, 3, 5, 7, false, 0, 0, 0, 0, 1, 0.7f, false, 1));
+            long hSleep = hashGeom(Models47.pet(plan, 3, 5, 7, false, 0, 0, 0, 0, 1,
+                                                Models47.PET_WALK_SLEEP - 0.7f, false, 1));
+            long hJoy = hashGeom(Models47.pet(plan, 3, 5, 7, false, 0, 0, 0, 0, 1,
+                                              Models47.PET_WALK_JOY - 0.7f, false, 1));
+            ok(hSleep != hWalk && hJoy != hWalk && hSleep != hJoy,
+               "sommeil/joie distincts " + planNames[plan]);
+            for (float wp : new float[]{Models47.PET_WALK_SLEEP, Models47.PET_WALK_JOY}) {
+                float[] m = Models47.pet(plan, 3, 5, 7, false, 0, 0, 0, 0, 1, wp, false, 1);
+                boolean foot = false, shadow = false; float minY = 1e9f;
+                for (int i = 0; i < m.length; i += 11) {
+                    minY = Math.min(minY, m[i + 1]);
+                    if (m[i + 1] < 0.06f && m[i + 9] > 0.9f) foot = true;
+                    if (m[i + 1] < 0.05f && m[i + 9] < 0.6f) shadow = true;
+                }
+                ok(foot && shadow && minY >= -0.001f,
+                   "humeur phase0 pieds+ombre au sol " + planNames[plan] + " wp" + wp);
+            }
+        }
 
         // Décor + rubble au sol
         String[] decors = {"arbre", "sapin", "palmier", "rocher", "cristal", "lampadaire",

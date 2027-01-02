@@ -702,6 +702,17 @@ struct Game {
   std::map<std::string,int64_t> baselines47; // même clé -> compteur source au début de période
   std::map<std::string,int> counts47;
   std::vector<std::string> journal47;      // borné 40
+  // Leaf of Legend 48.0 (schéma 17, bloc additif "v48") : récolte pleine
+  // qui clignote, équipes par jeu (pets possédés), expédition d'équipe,
+  // boutique unique (exposition) et météo du jour à bonus réel.
+  std::map<std::string,std::vector<int>> teams48; // présence = choix explicite
+  bool exp48_active=false; std::vector<int> exp48_pets;
+  int64_t exp48_ends_at=0, exp48_reward_gold=0, exp48_reward_food=0;
+  int exp48_hours=0;
+  int64_t harvest48_count=0, harvest48_gold=0, harvest48_full_count=0;
+  int64_t expedition48_done=0;
+  std::map<std::string,int> counts48;
+  std::vector<std::string> journal48;      // borné 40
 };
 
 Game g;
@@ -2782,6 +2793,24 @@ int dragon_income_min(const Dragon& d){ int base=dragon_income_base_min(d); if(b
   return (base*(100+pct)+50)/100; }
 int habitat_income_min(int element){ int n=0; for(auto& d:g.dragons) if(d.habitat==element) n+=dragon_income_min(d); return n; }
 int64_t habitat_bank_cap(int element){ int lvl=g.habitats[element]; return lvl<=0?0:1200LL*lvl+habitat_capacity(lvl)*600LL; }
+// ---- 48 météo du jour : déterministe (jour epoch % 5), bonus RÉEL +10%
+// de production pour 2 éléments, appliqué dans tick() (pas qu'un label).
+// Chaque élément est couvert exactement un jour sur cinq.
+struct Weather48 { const char* kind; const char* label; int elem_a, elem_b; const char* bonus; };
+Weather48 weather48_for(int64_t now){
+  int64_t day=now>=0?now/86400:0;
+  static const Weather48 w[5]={
+    {"soleil","Soleil",0,6,"+10% de production des habitats Feu et Lumière aujourd'hui"},
+    {"pluie","Pluie",1,2,"+10% de production des habitats Eau et Nature aujourd'hui"},
+    {"neige","Neige",5,3,"+10% de production des habitats Glace et Terre aujourd'hui"},
+    {"brume","Brume chargée",4,8,"+10% de production des habitats Foudre et Métal aujourd'hui"},
+    {"nuit étoilée","Nuit étoilée",7,9,"+10% de production des habitats Ombre et Esprit aujourd'hui"}};
+  return w[int(day%5)];
+}
+int weather48_pct(int element,int64_t now){
+  Weather48 w=weather48_for(now);
+  return (element==w.elem_a||element==w.elem_b)?10:0;
+}
 int breeding_odds_percent(const Dragon& d){ const Species* sp=find_species(d.species); if(!sp) return 0;
   return std::clamp(18+sp->rarity*6+d.level/2+d.bond/5+d.stars*3,5,92); }
 const char* material_name(int m){ static const char* n[]={"Naturel","Cristal","Métal","Lave","Glace","Ombre","Or","Pierre","Verre","Esprit","Néon","Bois vivant"}; return n[std::clamp(m,0,11)]; }
@@ -2809,6 +2838,43 @@ int deck_multiplier_x100(const std::string& kind){
   return std::clamp(100+int(bonus*factor),100,kind=="gems"?260:kind=="xp"?420:kind=="combat"?380:650);
 }
 int deck_power_total(){ int p=0; for(auto* d:deck_dragons()) p+=pet_multiplier_x100(*d); return p; }
+// ---- 48 production exacte : même formule que tick() (base, île thématique,
+// tour gardienne, météo 48, multiplicateur deck), pour un revenu/min et un
+// temps avant plein cohérents avec l'accumulation réelle.
+int64_t habitat_gain48(int element,int64_t minutes,int64_t now){
+  if(element<0||element>9||minutes<=0) return 0;
+  int64_t total=0;
+  for(auto& d:g.dragons) if(d.habitat==element){
+    int64_t gain=minutes*dragon_income_base_min(d)*
+      (100+current_themed_income_pct()+tower_income_pct(element)+weather48_pct(element,now))/100;
+    gain=gain*deck_multiplier_x100("gold")/100;
+    total+=std::max<int64_t>(0,gain);
+  }
+  return total;
+}
+int habitat_income48_min(int element,int64_t now){
+  if(element<0||element>9) return 0;
+  int64_t num=0;
+  for(auto& d:g.dragons) if(d.habitat==element)
+    num+=int64_t(dragon_income_base_min(d))*
+      (100+current_themed_income_pct()+tower_income_pct(element)+weather48_pct(element,now))*
+      deck_multiplier_x100("gold");
+  return int((num+5000)/10000); // théorique arrondi, météo+deck inclus
+}
+// Minutes avant plein selon la formule exacte de tick ; -1 si déjà plein,
+// pas d'habitat, ou aucun revenu (jamais plein).
+int habitat_minutes_to_full48(int element,int64_t now){
+  if(element<0||element>9||g.habitats[element]<=0) return -1;
+  int64_t cap=habitat_bank_cap(element);
+  int64_t bank=std::max<int64_t>(0,g.habitat_bank[element]);
+  if(cap<=0||bank>=cap) return -1;
+  int64_t need=cap-bank;
+  if(habitat_gain48(element,1000000,now)<need) return -1;
+  int64_t lo=1,hi=1000000;
+  while(lo<hi){ int64_t mid=(lo+hi)/2;
+    if(habitat_gain48(element,mid,now)>=need) hi=mid; else lo=mid+1; }
+  return int(lo);
+}
 void sanitize_deck(){
   std::array<bool,6> used{}; used.fill(false);
   for(auto& d:g.dragons){
@@ -3177,7 +3243,8 @@ void tick(int64_t now) {
     for (auto& d : g.dragons) {
       if (d.habitat >= 0 && d.habitat < 10) {
         int64_t gain = minutes * dragon_income_base_min(d) *
-                       (100 + current_themed_income_pct() + tower_income_pct(d.habitat)) / 100;
+                       (100 + current_themed_income_pct() + tower_income_pct(d.habitat)
+                        + weather48_pct(d.habitat, now)) / 100; // 48 météo réelle
         gain = gain * deck_multiplier_x100("gold") / 100; // deck pets 8.0
         int64_t room = std::max<int64_t>(0, habitat_bank_cap(d.habitat) - g.habitat_bank[d.habitat]);
         int64_t stored = std::min(gain, room);
@@ -4141,6 +4208,135 @@ json modes47_json(int64_t now){
     {"note","47 : défis, difficultés, modificateurs, synergies et records. Adversaires et royaumes simulés hors ligne, aucun vrai joueur."}};
 }
 
+// ---------------------------------------------------------------- 48 récolte/équipes/expédition/boutique/météo
+// 48 : bouton récolte qui clignote quand l'habitat est PLEIN (bank>=cap),
+// une seule boutique exposée en onglets (aucune op d'achat retirée),
+// équipes par jeu composées uniquement de pets possédés, expédition
+// d'équipe 1/4/8 h et météo du jour à bonus réel. Tout est local,
+// adversaires/marchands simulés hors ligne, aucun argent réel.
+int team48_cap(const std::string& game){
+  if(game=="raid") return 8;
+  if(game=="arena"||game=="combat"||game=="minigames") return 6;
+  if(game=="expedition") return 4;
+  return 0;
+}
+bool team48_game_known(const std::string& game){ return team48_cap(game)>0; }
+// Filtre une liste d'ids : possédés seulement, dédoublonnés, plafonnés.
+std::vector<int> team48_filter(const std::vector<int>& ids,int cap){
+  std::vector<int> out;
+  for(int id:ids){
+    if(int(out.size())>=cap) break;
+    if(!find_dragon(id)) continue;
+    if(std::find(out.begin(),out.end(),id)!=out.end()) continue;
+    out.push_back(id);
+  }
+  return out;
+}
+// Équipe résolue pour un jeu : choix explicite 48 s'il existe (même vide),
+// sinon défauts existants filtrés aux possédés — deck (raid), formation
+// (arène/combat/mini-jeux/expédition), pet choisi 44 en tête, sinon les
+// plus forts possédés. Jamais d'id inventé ni de pet générique.
+std::vector<int> team48_resolved(const std::string& game){
+  int cap=team48_cap(game);
+  if(cap<=0) return {};
+  auto it=g.teams48.find(game);
+  if(it!=g.teams48.end()) return team48_filter(it->second,cap);
+  std::vector<int> ids;
+  auto chosen=g.chosen44.find(game);
+  if(chosen!=g.chosen44.end()&&find_dragon(chosen->second)) ids.push_back(chosen->second);
+  if(game=="raid"){
+    for(auto* d:deck_dragons()) ids.push_back(d->id);
+    for(int id:g.formation_dragons) if(id>=0) ids.push_back(id);
+  }else{
+    for(int id:g.formation_dragons) if(id>=0) ids.push_back(id);
+    for(auto* d:deck_dragons()) ids.push_back(d->id);
+  }
+  if(team48_filter(ids,cap).empty())
+    for(auto* d:team47_pets()) ids.push_back(d->id);
+  return team48_filter(ids,cap);
+}
+void journal48_push(const std::string& msg){
+  g.journal48.push_back(clean47_label(msg,200));
+  if(g.journal48.size()>40) g.journal48.erase(g.journal48.begin(),g.journal48.end()-40);
+}
+json v48_json(int64_t now){
+  // Récolte : un item par habitat construit. full = bank>=cap (le bouton
+  // clignote), ready = bank>=cap/2 (seuil 47, inclut les pleins).
+  json items=json::array();
+  int full_count=0,ready_count=0;
+  int64_t total_bank=0,total_cap=0;
+  for(int e=0;e<10;++e){
+    if(g.habitats[e]<=0) continue;
+    int64_t cap=habitat_bank_cap(e);
+    int64_t bank=std::max<int64_t>(0,g.habitat_bank[e]);
+    bool full=cap>0&&bank>=cap;
+    bool ready=cap>0&&bank*2>=cap;
+    if(full) full_count++;
+    if(ready) ready_count++;
+    total_bank+=bank; total_cap+=cap;
+    items.push_back({{"kind","habitat"},{"element",e},
+      {"element_name",kElements[e].name},{"level",g.habitats[e]},
+      {"bank",bank},{"cap",cap},{"full",full},{"ready",ready},
+      {"fill_pct",cap>0?int(std::min<int64_t>(100,bank*100/cap)):0},
+      {"income_per_min",habitat_income48_min(e,now)},
+      {"minutes_to_full",habitat_minutes_to_full48(e,now)},
+      {"weather_bonus_pct",weather48_pct(e,now)}});
+  }
+  json harvest={{"full_count",full_count},{"ready_count",ready_count},
+    {"total_bank",total_bank},{"total_cap",total_cap},{"items",items}};
+  json teams={{"raid",team48_resolved("raid")},
+    {"arena",team48_resolved("arena")},
+    {"combat",team48_resolved("combat")},
+    {"minigames",team48_resolved("minigames")},
+    {"expedition",team48_resolved("expedition")}};
+  bool exp_ready=g.exp48_active&&now>=g.exp48_ends_at;
+  json expedition={{"active",g.exp48_active},
+    {"pet_ids",team48_filter(g.exp48_pets,4)},
+    {"ends_at",g.exp48_active?g.exp48_ends_at:int64_t(0)},
+    {"hours",g.exp48_active?g.exp48_hours:0},
+    {"reward_gold",g.exp48_active?g.exp48_reward_gold:int64_t(0)},
+    {"reward_food",g.exp48_active?g.exp48_reward_food:int64_t(0)},
+    {"ready",exp_ready},
+    {"remaining_sec",g.exp48_active?std::max<int64_t>(0,g.exp48_ends_at-now):int64_t(0)}};
+  // Boutique unique : onglets + comptes depuis les catalogues existants.
+  // Les doublons historiques (shop Dragons vs egg_shop, shop16, guilde…)
+  // restent achetables par leurs ops ; l'UI reroute les portes ici.
+  json tabs=json::array({"Œufs","Nourriture","Objets","Bâtiments","Décor","Cosmétiques","Échange"});
+  std::map<std::string,int> counts={
+    {"Œufs",int(egg_shop_catalog(now).size())},              // egg_shop 40
+    {"Nourriture",4},                                        // buy_food + 3 packs
+    {"Objets",12},                                           // cartes15 6 + guilde 4 + orbes + échange gemmes
+    {"Bâtiments",int(kBuildings.size())+10+int(kBuildings16.size())}, // 6 + 10 habitats + 12 royaume16
+    {"Décor",int(decor_catalog().size())+2},                 // catalogue décor + 2 décors shop16
+    {"Cosmétiques",12},                                      // styles personnage forge15
+    {"Échange",int(market_offers(now).size())}};             // offres marché du jour
+  json tab_counts=json::array();
+  for(auto& t:tabs) tab_counts.push_back(counts[t.get<std::string>()]);
+  json shop48={{"tabs",tabs},{"counts",counts},{"tab_counts",tab_counts},
+    {"sources",{{"Œufs",json::array({"egg_shop.eggs (egg_shop_buy)","shop Dragons (shop_buy, doublon)","buy_egg (doublon)"})},
+      {"Nourriture",json::array({"buy_food","shop Packs (shop_buy/buy_pack)"})},
+      {"Objets",json::array({"extras15.card_shop (card_shop_buy15)","guild.shop (guild_shop_buy)","buy_orbs","exchange_gems","shop16 carte16 (shop16_buy)"})},
+      {"Bâtiments",json::array({"shop Bâtiments/Habitats/Agrandir (shop_buy)","kingdom16.catalog (shop16_buy)","buy_structure","buy_island/openworld_buy_island"})},
+      {"Décor",json::array({"shop Décor (shop_buy)","decor_catalog (buy_decor)","kingdom16.shop décors (shop16_buy)"})},
+      {"Cosmétiques",json::array({"forge15 styles (dim43_style/customize)"})},
+      {"Échange",json::array({"market (market_buy/market_counter/market_auction/market_sell)","trade_board (trade_*)","guild16_shop"})}}},
+    {"note","48 : une seule boutique en 7 onglets. Aucun achat retiré : les anciennes portes (shop, egg_shop, shop16, guilde, marché) sont reroutées vers ces onglets, leurs ops restent valables. Monnaies gagnées en jeu seulement, aucun argent réel, marchands simulés hors ligne."}};
+  Weather48 w=weather48_for(now);
+  json weather48={{"kind",w.kind},{"label",w.label},{"bonus",w.bonus},
+    {"bonus_pct",10},{"elements",json::array({w.elem_a,w.elem_b})},
+    {"element_names",json::array({kElements[w.elem_a].name,kElements[w.elem_b].name})},
+    {"day",now>=0?now/86400:int64_t(0)}};
+  return {{"harvest",harvest},{"teams48",teams},
+    {"team_caps",{{"raid",8},{"arena",6},{"combat",6},{"minigames",6},{"expedition",4}}},
+    {"expedition",expedition},{"shop48",shop48},{"weather48",weather48},
+    {"counters",{{"harvest_count",g.harvest48_count},
+      {"harvest_gold",g.harvest48_gold},
+      {"harvest_full_count",g.harvest48_full_count},
+      {"expedition_done",g.expedition48_done}}},
+    {"counts",g.counts48},{"journal",g.journal48},
+    {"note","48 : récolte pleine qui clignote, équipes de tes pets possédés pour chaque jeu, expédition d'équipe, boutique unique et météo du jour à bonus réel. Tout est simulé hors ligne."}};
+}
+
 // ---------------------------------------------------------------- save
 json save_json() {
   json j;
@@ -4380,6 +4576,14 @@ json save_json() {
     {"records",g.records47},{"history",g.history47},
     {"challenges_claimed",g.challenges47},{"baselines",g.baselines47},
     {"counts",g.counts47},{"journal",g.journal47}};
+  j["v48"]={{"teams48",g.teams48},
+    {"expedition",{{"active",g.exp48_active},{"pet_ids",g.exp48_pets},
+      {"ends_at",g.exp48_ends_at},{"hours",g.exp48_hours},
+      {"reward_gold",g.exp48_reward_gold},{"reward_food",g.exp48_reward_food}}},
+    {"harvest_count",g.harvest48_count},{"harvest_gold",g.harvest48_gold},
+    {"harvest_full_count",g.harvest48_full_count},
+    {"expedition_done",g.expedition48_done},
+    {"counts",g.counts48},{"journal",g.journal48}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -5072,6 +5276,62 @@ bool load_json(const json& j) {
         if(ng.journal47.size()>40) ng.journal47.erase(ng.journal47.begin(),ng.journal47.end()-40);
       }catch(...){ ng.journal47.clear(); }
     }catch(...){ /* v47 absent/corrompu : défauts, sauvegarde gardée */ }
+    try{ auto v=j.value("v48",json::object()); // 48 additif schéma 17
+      if(!v.is_object()) v=json::object();
+      auto owned48=[&](int id){
+        for(auto& d:ng.dragons) if(d.id==id) return true; return false; };
+      auto clean_team48=[&](const json& arr,int cap){
+        std::vector<int> out;
+        if(!arr.is_array()) return out;
+        for(auto& x:arr){
+          if(int(out.size())>=cap) break;
+          if(!x.is_number_integer()) continue;
+          int id=x.get<int>();
+          if(!owned48(id)) continue;
+          if(std::find(out.begin(),out.end(),id)!=out.end()) continue;
+          out.push_back(id);
+        }
+        return out; };
+      try{ auto t=v.value("teams48",json::object());
+        if(t.is_object()) for(auto& kv:t.items()){
+          if(!team48_game_known(kv.key())) continue;
+          if(!kv.value().is_array()) continue; // champ corrompu : défauts
+          ng.teams48[kv.key()]=clean_team48(kv.value(),team48_cap(kv.key()));
+        }
+      }catch(...){ ng.teams48.clear(); }
+      try{ auto e=v.value("expedition",json::object());
+        if(e.is_object()){
+          ng.exp48_pets=clean_team48(e.value("pet_ids",json::array()),4);
+          ng.exp48_ends_at=std::clamp<int64_t>(e.value("ends_at",int64_t(0)),0,9000000000LL);
+          int h=e.value("hours",0);
+          ng.exp48_hours=(h==1||h==4||h==8)?h:0;
+          ng.exp48_reward_gold=std::clamp<int64_t>(e.value("reward_gold",int64_t(0)),0,100000000);
+          ng.exp48_reward_food=std::clamp<int64_t>(e.value("reward_food",int64_t(0)),0,100000000);
+          ng.exp48_active=e.value("active",false)&&!ng.exp48_pets.empty()
+            &&ng.exp48_ends_at>0&&ng.exp48_hours>0;
+          if(!ng.exp48_active){ ng.exp48_pets.clear(); ng.exp48_ends_at=0;
+            ng.exp48_hours=0; ng.exp48_reward_gold=0; ng.exp48_reward_food=0; }
+        }
+      }catch(...){ ng.exp48_active=false; ng.exp48_pets.clear();
+        ng.exp48_ends_at=0; ng.exp48_hours=0;
+        ng.exp48_reward_gold=0; ng.exp48_reward_food=0; }
+      auto counter48=[&](const char* k,int64_t& dst){
+        try{ dst=std::clamp<int64_t>(v.value(k,int64_t(0)),0,1000000000); }
+        catch(...){ dst=0; } };
+      counter48("harvest_count",ng.harvest48_count);
+      counter48("harvest_gold",ng.harvest48_gold);
+      counter48("harvest_full_count",ng.harvest48_full_count);
+      counter48("expedition_done",ng.expedition48_done);
+      try{ ng.counts48=v.value("counts",std::map<std::string,int>{});
+        for(auto it=ng.counts48.begin();it!=ng.counts48.end();)
+          if(!route46_id_ok(it->first)) it=ng.counts48.erase(it);
+          else { it->second=std::clamp(it->second,0,1000000); ++it; }
+      }catch(...){ ng.counts48.clear(); }
+      try{ ng.journal48=v.value("journal",std::vector<std::string>{});
+        for(auto& h:ng.journal48) h=clean47_label(h,200);
+        if(ng.journal48.size()>40) ng.journal48.erase(ng.journal48.begin(),ng.journal48.end()-40);
+      }catch(...){ ng.journal48.clear(); }
+    }catch(...){ /* v48 absent/corrompu : défauts, sauvegarde gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -6457,7 +6717,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now); s["modes45"]=modes45_json(now); s["modes46"]=modes46_json(now); s["modes47"]=modes47_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now); s["modes45"]=modes45_json(now); s["modes46"]=modes46_json(now); s["modes47"]=modes47_json(now); s["v48"]=v48_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -9345,6 +9605,191 @@ std::string handle_command_inner33(const std::string& command_json) {
         return respond(true,text,now).dump();
       }
       return respond(false,"Opération 47 inconnue",now).dump();
+    }
+    if(op.rfind("v48_",0)==0){ // 48 récolte/équipes/expédition
+      auto respond48=[&](bool ok,const std::string& msg,const json& result){
+        json r=respond(ok,msg,now); r["v48_result"]=result; return r.dump(); };
+      // Lit pet_ids : tableau d'entiers requis. Retourne false si illisible.
+      auto read_pet_ids=[&](std::vector<int>& out,std::vector<int>& unknown){
+        out.clear(); unknown.clear();
+        if(!cmd.contains("pet_ids")||!cmd["pet_ids"].is_array()) return false;
+        for(auto& x:cmd["pet_ids"]){
+          if(!x.is_number_integer()) return false;
+          int id=x.get<int>();
+          if(!find_dragon(id)){ if(std::find(unknown.begin(),unknown.end(),id)==unknown.end()) unknown.push_back(id); }
+          else if(std::find(out.begin(),out.end(),id)==out.end()) out.push_back(id);
+        }
+        return true; };
+      auto ids_label=[&](const std::vector<int>& ids){
+        std::string t; for(size_t i=0;i<ids.size();++i){ if(i) t+=", "; t+=std::to_string(ids[i]); }
+        return t; };
+      if(op=="v48_harvest_one"){
+        if(!cmd.contains("element")||!cmd["element"].is_number_integer())
+          return respond48(false,"Récolte : élément d'habitat requis (0 à 9)",
+            {{"gain",0},{"element",-1}});
+        int e=cmd["element"].get<int>();
+        if(e<0||e>9||g.habitats[e]<=0)
+          return respond48(false,"Récolte : cet habitat n'est pas construit",
+            {{"gain",0},{"element",e}});
+        int64_t cap=habitat_bank_cap(e);
+        int64_t bank_before=std::max<int64_t>(0,g.habitat_bank[e]);
+        bool full_before=cap>0&&bank_before>=cap;
+        // Transactionnel : vider la bulle d'abord, payer ensuite, une fois.
+        // Double appel immédiat : second gain 0, jamais négatif.
+        int64_t gain=bank_before;
+        g.habitat_bank[e]=0;
+        if(gain>0){
+          g.gold+=gain;
+          g.harvest48_count++; g.harvest48_gold+=gain;
+          if(full_before) g.harvest48_full_count++;
+          g.counts48["harvest_one"]++;
+          quest_bump("collect"); event_bump("collect",now);
+        }
+        std::string m=gain>0
+          ?fmt::format("🫧 Habitat {} récolté{} : +{} or",kElements[e].name,
+              full_before?" (il était plein !)":"",gain)
+          :fmt::format("Habitat {} : rien à récolter pour le moment ({} or/min)",
+              kElements[e].name,habitat_income48_min(e,now));
+        if(gain>0) journal48_push(m);
+        return respond48(true,m,{{"gain",gain},{"element",e},
+          {"full_before",full_before},{"full_after",false},
+          {"bank_before",bank_before},{"bank_after",0},{"cap",cap}});
+      }
+      if(op=="v48_harvest_all_full"){
+        int64_t gain=0; json elements=json::array();
+        for(int e=0;e<10;++e){
+          if(g.habitats[e]<=0) continue;
+          int64_t cap=habitat_bank_cap(e);
+          int64_t bank=std::max<int64_t>(0,g.habitat_bank[e]);
+          if(cap<=0||bank<cap) continue; // seulement les pleins
+          g.habitat_bank[e]=0; gain+=bank; elements.push_back(e);
+        }
+        int count=int(elements.size());
+        if(count>0){
+          g.gold+=gain;
+          g.harvest48_count+=count; g.harvest48_gold+=gain;
+          g.harvest48_full_count+=count; g.counts48["harvest_all_full"]++;
+          quest_bump("collect",count); event_bump("collect",now,count);
+        }
+        std::string m=count>0
+          ?fmt::format("🫧 {} habitat(s) plein(s) récolté(s) : +{} or",count,gain)
+          :"Aucun habitat plein pour le moment : rien récolté, rien perdu";
+        if(count>0) journal48_push(m);
+        return respond48(true,m,{{"gain",gain},{"count",count},{"elements",elements}});
+      }
+      if(op=="v48_team_set"){
+        std::string game=cmd.contains("game")&&cmd["game"].is_string()
+          ?cmd["game"].get<std::string>():std::string("");
+        if(!team48_game_known(game))
+          return respond48(false,"Équipe : jeu inconnu (raid, arena, combat, minigames ou expedition)",
+            {{"game",game},{"pet_ids",json::array()}});
+        std::vector<int> ids,unknown;
+        if(!read_pet_ids(ids,unknown))
+          return respond48(false,"Équipe : pet_ids (tableau d'ids de tes pets) requis",
+            {{"game",game},{"pet_ids",json::array()}});
+        if(!unknown.empty())
+          return respond48(false,fmt::format(
+            "Équipe {} refusée : pet(s) {} pas dans ton inventaire — équipe inchangée",
+            game,ids_label(unknown)),
+            {{"game",game},{"pet_ids",team48_resolved(game)},{"unknown_ids",unknown}});
+        int cap=team48_cap(game);
+        bool truncated=int(ids.size())>cap;
+        if(truncated) ids.resize(size_t(cap));
+        g.teams48[game]=ids; g.counts48["team_set"]++;
+        if(!ids.empty()) g.chosen44[game]=ids[0]; else g.chosen44.erase(game);
+        // Branchement réel : raid = deck des cartes, combat = formation.
+        if(game=="raid"){
+          for(auto& d:g.dragons) d.deck_slot=-1;
+          for(size_t i=0;i<std::min<size_t>(6,ids.size());++i)
+            if(Dragon* d=find_dragon(ids[i])) d->deck_slot=int(i);
+        }else if(game=="combat"){
+          g.formation_dragons.fill(-1);
+          for(size_t i=0;i<std::min<size_t>(6,ids.size());++i)
+            g.formation_dragons[i]=ids[i];
+        }
+        std::string names;
+        for(size_t i=0;i<ids.size();++i){ if(i) names+=", ";
+          Dragon* d=find_dragon(ids[i]); names+=d?d->name:std::to_string(ids[i]); }
+        std::string m=fmt::format("👥 Équipe {} : {}{}",game,
+          ids.empty()?"vide (tu choisiras tes pets)":names,
+          truncated?fmt::format(" (plafonnée à {} pets)",cap):"");
+        journal48_push(m);
+        return respond48(true,m,{{"game",game},{"pet_ids",ids},{"cap",cap}});
+      }
+      if(op=="v48_expedition_start"){
+        if(!cmd.contains("hours")||!cmd["hours"].is_number_integer())
+          return respond48(false,"Expédition : durée 1, 4 ou 8 heures requise",
+            {{"active",g.exp48_active}});
+        int hours=cmd["hours"].get<int>();
+        if(hours!=1&&hours!=4&&hours!=8)
+          return respond48(false,"Expédition : durée 1, 4 ou 8 heures seulement",
+            {{"active",g.exp48_active}});
+        if(g.exp48_active)
+          return respond48(false,now>=g.exp48_ends_at
+            ?"Expédition terminée : récolte-la d'abord, rien n'est perdu"
+            :fmt::format("Une expédition est déjà en cours (retour dans {} min)",
+                int((g.exp48_ends_at-now+59)/60)),
+            {{"active",true},{"ends_at",g.exp48_ends_at}});
+        std::vector<int> ids,unknown;
+        if(!read_pet_ids(ids,unknown))
+          return respond48(false,"Expédition : pet_ids (tes pets) requis",
+            {{"active",false}});
+        if(!unknown.empty())
+          return respond48(false,fmt::format(
+            "Expédition refusée : pet(s) {} pas dans ton inventaire",ids_label(unknown)),
+            {{"active",false},{"unknown_ids",unknown}});
+        if(ids.empty())
+          return respond48(false,"Expédition : choisis au moins 1 de tes pets",
+            {{"active",false}});
+        bool truncated=int(ids.size())>4;
+        if(truncated) ids.resize(4);
+        // Récompense depuis puissance/niveau réels des pets choisis.
+        int64_t base=0;
+        for(int id:ids){ Dragon* d=find_dragon(id);
+          base+=40+d->level*6+dragon_power(*d)/10; }
+        int64_t reward_gold=base*hours;
+        int64_t reward_food=reward_gold/3;
+        g.exp48_active=true; g.exp48_pets=ids; g.exp48_hours=hours;
+        g.exp48_ends_at=now+int64_t(hours)*3600;
+        g.exp48_reward_gold=reward_gold; g.exp48_reward_food=reward_food;
+        g.teams48["expedition"]=ids; g.counts48["expedition_start"]++;
+        std::string names;
+        for(size_t i=0;i<ids.size();++i){ if(i) names+=", ";
+          Dragon* d=find_dragon(ids[i]); names+=d?d->name:std::to_string(ids[i]); }
+        std::string m=fmt::format(
+          "🗺️ Expédition de {} h : {} partent{} — retour avec +{} or, +{} nourriture (ils restent utilisables dans tes autres jeux)",
+          hours,names,truncated?" (4 pets maximum)":"",reward_gold,reward_food);
+        journal48_push(m);
+        return respond48(true,m,{{"active",true},{"pet_ids",ids},
+          {"ends_at",g.exp48_ends_at},{"hours",hours},
+          {"reward_gold",reward_gold},{"reward_food",reward_food},{"ready",false}});
+      }
+      if(op=="v48_expedition_collect"){
+        if(!g.exp48_active)
+          return respond48(false,"Aucune expédition en cours",
+            {{"gain_gold",0},{"gain_food",0},{"active",false}});
+        if(now<g.exp48_ends_at)
+          return respond48(false,fmt::format(
+            "Expédition pas encore rentrée : retour dans {} min",
+            int((g.exp48_ends_at-now+59)/60)),
+            {{"gain_gold",0},{"gain_food",0},{"active",true},
+             {"ends_at",g.exp48_ends_at},
+             {"remaining_sec",g.exp48_ends_at-now}});
+        // Transactionnel : fermer d'abord, payer ensuite, une seule fois.
+        int64_t gain_gold=g.exp48_reward_gold, gain_food=g.exp48_reward_food;
+        std::vector<int> ids=g.exp48_pets;
+        g.exp48_active=false; g.exp48_pets.clear(); g.exp48_ends_at=0;
+        g.exp48_hours=0; g.exp48_reward_gold=0; g.exp48_reward_food=0;
+        g.gold+=gain_gold; g.food+=gain_food;
+        g.expedition48_done++; g.counts48["expedition_collect"]++;
+        quest_bump("expedition"); event_bump("explore",now);
+        std::string m=fmt::format("🗺️ Expédition rentrée : +{} or, +{} nourriture",
+          gain_gold,gain_food);
+        journal48_push(m);
+        return respond48(true,m,{{"gain_gold",gain_gold},{"gain_food",gain_food},
+          {"pet_ids",ids},{"active",false}});
+      }
+      return respond48(false,"Opération 48 inconnue",json::object());
     }
     if(op.rfind("dim43_",0)==0){ // 43 dimensions : menu 2D, MMO 4D, sauvage 5D, jeux, style
       auto bump43=[&](const std::string& k){ g.counts43[k]++; };

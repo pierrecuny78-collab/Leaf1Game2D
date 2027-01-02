@@ -2194,16 +2194,46 @@ public final class Models47 {
 
     // ----------------------------------------------------------------- pets
     /**
-     * Pet procédural, pieds exactement à y (ombre au sol même en vol).
+     * Pet procédural 48.0.0, pieds exactement à y (ombre au sol même en vol).
      * Plans 0..15 : 0 quadrupède, 1 serpent, 2 oiseau, 3 crabe, 4 renard,
      * 5 dragon ailé, 6 lanterne, 7 tortue, 8 félin, 9 loup,
      * 10 poisson volant, 11 golem, 12 papillon, 13 cheval, 14 grenouille,
-     * 15 hibou. Stage 0..9 : bébé (grosse tête) -> collier, cristaux,
-     * armure, couronne + aura. shiny = palette dorée/irisée.
+     * 15 hibou. Même niveau de détail que les bâtiments 47 : visage complet
+     * (blanc d'œil + iris élémentaire + pupille + reflets + paupière,
+     * museau/nez/bouche), oreilles/cornes/crêtes différenciées, pattes à
+     * griffes, queue articulée en segments à pointe variable, ailes
+     * membraneuses à doigts et panneaux, écailles/fourrure/plumes en
+     * rangées de petites géométries, ventre, marques déterministes par
+     * seed (4 familles : taches, rayures, anneaux, losanges) et emblème
+     * d'élément. Stage 0..9 : bébé simple et mignon -> collier à clochette
+     * (1), collier doré à gemme (2), accessoire de tête + emblème (3),
+     * cristaux du dos (4), couverture/armure du dos (5), épaulières (6),
+     * orbes orbitaux (7), couronne + cape + halo (8), chaîne, grand
+     * cristal et orbes supplémentaires (9, gacha anime maximal).
+     * shiny = palette dorée/irisée conservée. Tout est procédural
+     * original, aucun asset copié, ce ne sont pas des modèles IA.
      * Animation racine seulement : walkPhase fait swinguer pattes/ailes/
-     * queue et bob le corps dans la géométrie, pas de rig/squelette.
-     * Budget visé q1 < 700 triangles.
+     * queue, respirer et bob le corps dans la géométrie, pas de
+     * rig/squelette articulé.
+     *
+     * Convention walkPhase (signature inchangée) :
+     *   walkPhase >= 0            : marche/idle, phase = walkPhase
+     *                               (respiration, queue, oreilles inclus) ;
+     *   walkPhase = -1000 - phase : SOMMEIL (yeux fermés, respiration
+     *                               lente, pattes posées, « Z » flottants) ;
+     *   walkPhase = -2000 - phase : JOIE (yeux en arc, bouche ouverte,
+     *                               petits sauts, cœurs, queue rapide).
+     *   phase doit être ramenée dans [0, 900) par l'appelant, par ex.
+     *   (temps * vitesse) % 6.283f. Les constantes PET_WALK_SLEEP /
+     *   PET_WALK_JOY ci-dessous donnent les bases à additionner :
+     *   pet(..., Models47.PET_WALK_SLEEP - phase, ...).
+     * Budgets 48 : q0 <= 500, q1 <= 950, q2 <= 1500 triangles par pet
+     * (mesurés par tools/Models47Test.java, tous plans/stades 0/5/9).
+     * q0 = silhouette lisible sans micro-détail.
      */
+    public static final float PET_WALK_SLEEP = -1000f;
+    public static final float PET_WALK_JOY = -2000f;
+
     public static float[] pet(int plan, int element, int stage, int seed, boolean shiny,
                               float x, float y, float z, float rot, float scale,
                               float walkPhase, boolean flying, int quality) {
@@ -2213,9 +2243,9 @@ public final class Models47 {
         int pl = ((plan % 16) + 16) % 16;
         // ombre de contact au sol (même en vol : plus petite et pâle)
         float shR = flying ? 0.52f : 0.72f;
-        p.disc(0.10f, 0.02f, 0.08f, shR, shR * 0.82f,
-               alpha(SHADOW, flying ? 0.20f : 0.32f), 0);
-        if (c.stage >= 8) p.ring(0, 0.03f, 0, 0.78f, 0.90f, alpha(GOLD, 0.85f), 5);
+        c.groundDisc(0.10f, 0.02f, 0.08f, shR, shR * 0.82f,
+                     alpha(SHADOW, flying ? 0.20f : 0.32f));
+        if (c.stage >= 8) c.groundRing(0.78f, 0.90f, alpha(GOLD, 0.85f));
         switch (pl) {
             case 0: petQuadruped(c, 1.0f, 0.34f, false); break;
             case 1: petSerpent(c); break;
@@ -2234,51 +2264,279 @@ public final class Models47 {
             case 14: petFrog(c); break;
             default: petOwl(c); break;
         }
+        c.moodFx();
         return p.b.build();
     }
 
     private static final class PetCtx {
         final Pen p;
-        final float[] prim, sec, belly, dark, accent;
-        final int stage, seed, el;
-        final float phase, lift, bob, headScale, wingScale;
+        final float[] prim, sec, belly, dark, accent, markCol, iris;
+        final int stage, seed, el, mode; // mode 0 marche, 1 sommeil, 2 joie
+        final int markKind, headVar, tipVar; // variantes déterministes seed
+        final float phase, lift, bob, hop, headScale, wingScale, earTwitch;
         final boolean flying, shiny;
 
-        PetCtx(Pen p, int el, int stage, int seed, boolean shiny, float phase, boolean flying) {
+        PetCtx(Pen p, int el, int stage, int seed, boolean shiny, float phaseIn, boolean flying) {
             this.p = p; this.el = el; this.stage = stage; this.seed = seed;
-            this.shiny = shiny; this.phase = phase; this.flying = flying;
+            this.shiny = shiny; this.flying = flying;
+            // décodage convention walkPhase (voir javadoc de pet())
+            if (phaseIn < -1500f)      { mode = 2; phase = Math.max(0f, -phaseIn - 2000f); }
+            else if (phaseIn < 0f)     { mode = 1; phase = phaseIn < -900f
+                                             ? Math.max(0f, -phaseIn - 1000f) : -phaseIn; }
+            else                       { mode = 0; phase = phaseIn; }
             float v = hash(seed * 31 + 7);
+            float v2 = hash(seed * 57 + 13);
             if (shiny) {
                 float[][] iri = {{1f, 0.80f, 0.25f}, {1f, 0.62f, 0.85f}, {0.55f, 0.92f, 1f}};
                 prim = mix(iri[Math.abs(seed) % 3], GOLD, 0.45f);
                 sec = mix(WHITE, GOLD, 0.35f);
                 accent = iri[(Math.abs(seed) + 1) % 3];
             } else {
-                prim = mix(ELEM[el], ELEM2[el], v * 0.28f);
-                sec = ELEM2[el];
+                prim = mix(ELEM[el], ELEM2[el], v * 0.38f);
+                sec = mix(ELEM2[el], WHITE, v2 * 0.18f);
                 accent = ELEM2[el];
             }
             belly = mix(CREAM, sec, 0.22f);
             dark = mix(prim, INK, 0.38f);
+            iris = mix(ELEM[el], INK, 0.30f);
+            markKind = Math.floorMod(seed * 7 + el * 3, 4);
+            headVar = Math.floorMod(seed * 5 + 1, 3);
+            tipVar = Math.floorMod(seed * 11 + 2, 4);
+            float[][] markCols = {accent, belly, dark, shiny ? WHITE : GOLD};
+            markCol = markCols[Math.floorMod(seed * 13 + 3, 4)];
             lift = flying ? 0.85f : 0f;
-            bob = Math.abs((float) Math.sin(phase)) * (flying ? 0.10f : 0.045f);
+            if (mode == 1) {           // sommeil : respiration lente, jamais sous le sol
+                bob = 0.010f + 0.010f * (float) Math.sin(phase * 1.4f);
+                hop = 0f;
+            } else if (mode == 2) {    // joie : petits sauts (phase 0 = pieds au sol)
+                bob = Math.abs((float) Math.sin(phase * 2f)) * 0.16f;
+                hop = flying ? 0f : bob * 0.55f;
+            } else {                   // marche/idle : bob + respiration
+                bob = Math.abs((float) Math.sin(phase)) * (flying ? 0.10f : 0.045f)
+                    + 0.008f * (0.5f + 0.5f * (float) Math.sin(phase * 1.3f));
+                hop = 0f;
+            }
+            float tw = Math.max(0f, (float) Math.sin(phase * 0.7f + seed));
+            earTwitch = mode == 1 ? 0f : tw * tw * tw * tw * 0.05f;
             headScale = stage == 0 ? 1.28f : (stage == 1 ? 1.14f : 1f);
             wingScale = 0.8f + stage * 0.055f;
         }
 
-        /** Patte : hanche -> pied au sol (swing walkPhase), patte + coussinet. */
-        void leg(float hx, float hipY, float hz, float r, float phaseOff, float[] col) {
-            float sw = (float) Math.sin(phase + phaseOff);
-            float footZ = hz + (flying ? -0.22f : sw * 0.20f);
-            float footY = flying ? lift + 0.18f
-                                 : Math.max(0f, (float) Math.cos(phase + phaseOff)) * 0.13f;
-            float len = Math.max(0.15f, hipY - footY);
-            float pitch = -(float) Math.asin(clampf((footZ - hz) / len, -0.8f, 0.8f));
-            p.boxT(hx, (hipY + footY) / 2 + 0.04f, (hz + footZ) / 2,
-                   r * 2, len, r * 2.1f, 0, pitch, 0, col);
-            p.box(hx, footY + 0.05f, footZ + 0.05f, r * 2.2f, 0.10f, r * 3.0f, belly);
+        boolean d1() { return p.q >= 1; }          // micro-détail q1/q2
+        boolean d2() { return p.q >= 2; }
+
+        // ------------------------------------------------ primitives pets
+        /** Sphéroïde à segments selon qualité (q0 allégé pour le budget). */
+        void sph(float cx, float cy, float cz, float rx, float ry, float rz, float[] col) {
+            float r = Math.max(rx, Math.max(ry, rz));
+            int lon, lat;
+            if (p.q == 0)      { lon = r < 0.22f ? 4 : 5; lat = 3; }
+            else if (p.q == 2) { lon = r < 0.16f ? 6 : (r < 0.34f ? 7 : (r < 0.60f ? 9 : 10));
+                                 lat = r < 0.34f ? 3 : (r < 0.60f ? 4 : 5); }
+            else               { lon = r < 0.34f ? 5 : (r < 0.60f ? 6 : 7);
+                                 lat = r < 0.34f ? 3 : 4; }
+            p.sphere(cx, cy, cz, rx, ry, rz, col, lon, lat, 1f);
+        }
+        /** Segment capsule (queue, épaulière) : 2 anneaux, bouts pointus. */
+        void cap(float cx, float cy, float cz, float rx, float ry, float rz, float[] col) {
+            int lon = p.q == 0 ? 5 : (p.q == 2 ? 7 : 6);
+            p.sphere(cx, cy, cz, rx, ry, rz, col, lon, 2, 1f);
+        }
+        void domePet(float cx, float cy, float cz, float r, float h, float[] col) {
+            p.sphere(cx, cy, cz, r, h, r, col, p.q == 0 ? 7 : (p.q == 2 ? 11 : 8),
+                     p.q == 2 ? 4 : 3, 0.5f);
+        }
+        /** Disque plat face +z légèrement bombé (yeux, studs, pois). */
+        void discZ(float cx, float cy, float cz, float rx, float ry, float[] col) {
+            discZ(cx, cy, cz, rx, ry, col, p.q == 0 ? 6 : (p.q == 2 ? 10 : 8));
+        }
+        void discZ(float cx, float cy, float cz, float rx, float ry, float[] col, int seg) {
+            for (int i = 0; i < seg; i++) {
+                double a0 = i * 2 * Math.PI / seg, a1 = (i + 1) * 2 * Math.PI / seg;
+                p.tri(p.p(cx, cy, cz + 0.012f),
+                      p.p(cx + (float) Math.cos(a0) * rx, cy + (float) Math.sin(a0) * ry, cz),
+                      p.p(cx + (float) Math.cos(a1) * rx, cy + (float) Math.sin(a1) * ry, cz),
+                      col, 0);
+            }
+        }
+        /** Patch plat sur le flanc (face ±x) : taches, écailles, pois d'aile. */
+        void patchX(float sx, float cy, float cz, float ry, float rz, float[] col) {
+            int seg = p.q == 0 ? 5 : (p.q == 2 ? 7 : 6);
+            for (int i = 0; i < seg; i++) {
+                double a0 = i * 2 * Math.PI / seg, a1 = (i + 1) * 2 * Math.PI / seg;
+                float[] c = p.p(sx, cy, cz);
+                float[] a = p.p(sx, cy + (float) Math.cos(a0) * ry, cz + (float) Math.sin(a0) * rz);
+                float[] b = p.p(sx, cy + (float) Math.cos(a1) * ry, cz + (float) Math.sin(a1) * rz);
+                if (sx >= 0) p.tri(c, a, b, col, 0); else p.tri(c, b, a, col, 0);
+            }
+        }
+        /** Bande fine face +z entre deux points (bouche, sourcil, moustache). */
+        void strip(float x0, float y0, float x1, float y1, float z, float w, float[] col) {
+            float dx = x1 - x0, dy = y1 - y0;
+            float len = Math.max(0.001f, (float) Math.sqrt(dx * dx + dy * dy));
+            float nx = -dy / len * w / 2, ny = dx / len * w / 2;
+            p.quad(p.p(x0 - nx, y0 - ny, z), p.p(x1 - nx, y1 - ny, z),
+                   p.p(x1 + nx, y1 + ny, z), p.p(x0 + nx, y0 + ny, z), col, 0);
+        }
+        /** Arc de bandes face +z (sourire, œil fermé, paupière). */
+        void arc(float cx, float cy, float cz, float r, float a0, float a1,
+                 float w, float[] col) { arc(cx, cy, cz, r, a0, a1, w, col, 3); }
+        void arc(float cx, float cy, float cz, float r, float a0, float a1,
+                 float w, float[] col, int seg) {
+            for (int i = 0; i < seg; i++) {
+                float t0 = a0 + (a1 - a0) * i / seg, t1 = a0 + (a1 - a0) * (i + 1) / seg;
+                strip(cx + (float) Math.cos(t0) * r, cy + (float) Math.sin(t0) * r,
+                      cx + (float) Math.cos(t1) * r, cy + (float) Math.sin(t1) * r,
+                      cz, w, col);
+            }
+        }
+        void groundDisc(float cx, float cy, float cz, float rx, float rz, float[] col) {
+            int seg = p.q == 0 ? 7 : (p.q == 2 ? 12 : 10);
+            for (int i = 0; i < seg; i++) {
+                double a0 = i * 2 * Math.PI / seg, a1 = (i + 1) * 2 * Math.PI / seg;
+                p.tri(p.p(cx, cy, cz),
+                      p.p(cx + (float) Math.cos(a1) * rx, cy, cz + (float) Math.sin(a1) * rz),
+                      p.p(cx + (float) Math.cos(a0) * rx, cy, cz + (float) Math.sin(a0) * rz),
+                      col, 0);
+            }
+        }
+        void groundRing(float r0, float r1, float[] col) {
+            int seg = p.q == 0 ? 6 : (p.q == 2 ? 12 : 10);
+            for (int i = 0; i < seg; i++) {
+                double a0 = i * 2 * Math.PI / seg, a1 = (i + 1) * 2 * Math.PI / seg;
+                p.quad(p.p((float) Math.cos(a0) * r0, 0.03f, (float) Math.sin(a0) * r0),
+                       p.p((float) Math.cos(a1) * r0, 0.03f, (float) Math.sin(a1) * r0),
+                       p.p((float) Math.cos(a1) * r1, 0.03f, (float) Math.sin(a1) * r1),
+                       p.p((float) Math.cos(a0) * r1, 0.03f, (float) Math.sin(a0) * r1),
+                       col, 5);
+            }
+        }
+        /** Griffe/croc triangulaire dans le plan yz, pointe vers dirZ. */
+        void claw(float cx, float cy, float cz, float s, float dirZ, float[] col) {
+            p.tri2(p.p(cx, cy + s * 0.5f, cz), p.p(cx, cy - s * 0.5f, cz),
+                   p.p(cx, cy - s * 0.35f, cz + dirZ * s * 1.6f), col, 0);
         }
 
+        // ------------------------------------------------------- visage
+        /** Œil anime complet : blanc, iris, pupille, reflets, paupière. */
+        void eye(float ex, float ey, float ez, float r) {
+            if (mode == 1) { // sommeil : arc fermé vers le bas
+                arc(ex, ey + r * 0.35f, ez + r * 0.3f, r * 0.95f,
+                    (float) Math.PI * 1.15f, (float) Math.PI * 1.85f, r * 0.30f, INK);
+                return;
+            }
+            if (mode == 2) { // joie : arc fermé vers le haut
+                arc(ex, ey - r * 0.30f, ez + r * 0.3f, r * 0.95f,
+                    (float) Math.PI * 0.15f, (float) Math.PI * 0.85f, r * 0.32f, INK);
+                return;
+            }
+            discZ(ex, ey, ez, r * 0.88f, r * 1.12f, WHITE, p.q == 0 ? 6 : (p.q == 2 ? 9 : 7));
+            discZ(ex, ey - r * 0.08f, ez + r * 0.30f, r * 0.58f, r * 0.78f, iris,
+                  p.q == 0 ? 5 : (p.q == 2 ? 8 : 7));
+            discZ(ex, ey - r * 0.08f, ez + r * 0.48f, r * 0.32f, r * 0.48f, INK,
+                  p.q == 0 ? 5 : 6);
+            discZ(ex + r * 0.26f, ey + r * 0.38f, ez + r * 0.62f,
+                  r * 0.24f, r * 0.24f, WHITE, p.q == 0 ? 4 : 5);
+            if (d2()) discZ(ex - r * 0.28f, ey - r * 0.42f, ez + r * 0.62f,
+                            r * 0.13f, r * 0.13f, WHITE, 5);
+            if (d1()) { // paupière supérieure + cil externe
+                arc(ex, ey + r * 0.10f, ez + r * 0.42f, r * 1.02f,
+                    (float) Math.PI * 0.12f, (float) Math.PI * 0.88f, r * 0.26f, INK, 2);
+                float sx = ex >= 0 ? 1f : -1f;
+                strip(ex + sx * r * 0.85f, ey + r * 0.55f,
+                      ex + sx * r * 1.30f, ey + r * 0.85f, ez + r * 0.35f, r * 0.20f, INK);
+            }
+            if (d1() && stage >= 6) { // sourcil déterminé des stades hauts
+                float sx = ex >= 0 ? 1f : -1f;
+                strip(ex - sx * r * 0.75f, ey + r * 1.45f,
+                      ex + sx * r * 0.85f, ey + r * 1.80f, ez + r * 0.30f, r * 0.24f, dark);
+            }
+        }
+        void eyes(float hx, float hy, float hz, float spread, float r) {
+            eye(hx - spread, hy, hz, r);
+            eye(hx + spread, hy, hz, r);
+            // joues rosées anime (plus grandes bébé/joie)
+            float cs = (stage == 0 || mode == 2) ? 1.25f : 1f;
+            float[] cheek = alpha(new float[]{1f, 0.55f, 0.65f}, 0.85f);
+            discZ(hx - spread * 1.55f, hy - r * 1.15f, hz - r * 0.10f,
+                  r * 0.72f * cs, r * 0.42f * cs, cheek, p.q == 0 ? 5 : 6);
+            discZ(hx + spread * 1.55f, hy - r * 1.15f, hz - r * 0.10f,
+                  r * 0.72f * cs, r * 0.42f * cs, cheek, p.q == 0 ? 5 : 6);
+        }
+        /** Bouche : sourire, petit « o » de sommeil, ouverte en joie. */
+        void mouth(float cx, float cy, float cz, float w) {
+            if (mode == 1) {
+                discZ(cx, cy, cz, w * 0.28f, w * 0.34f, INK, 6);
+            } else if (mode == 2) {
+                discZ(cx, cy - w * 0.10f, cz, w * 0.55f, w * 0.62f,
+                      new float[]{0.45f, 0.16f, 0.22f}, 7);
+                discZ(cx, cy - w * 0.38f, cz + 0.015f, w * 0.36f, w * 0.26f,
+                      new float[]{1f, 0.55f, 0.65f}, 6); // langue
+            } else {
+                arc(cx, cy + w * 0.42f, cz, w * 0.85f,
+                    (float) Math.PI * 1.18f, (float) Math.PI * 1.82f, w * 0.20f, INK);
+                if (d1() && stage >= 3) // petit croc
+                    claw(cx + w * 0.45f, cy - w * 0.18f, cz + 0.01f, w * 0.30f, 0.15f, WHITE);
+            }
+        }
+        /** Effets d'humeur : Z de sommeil, cœurs de joie. */
+        void moodFx() {
+            if (mode == 1) {
+                int n = d1() ? 2 : 1;
+                for (int i = 0; i < n; i++) {
+                    float s = 0.13f + i * 0.07f;
+                    float cx = 0.55f + i * 0.28f;
+                    float cy = 1.55f + lift + i * 0.30f
+                             + 0.05f * (float) Math.sin(phase * 1.4f + i * 1.7f);
+                    float[] col = alpha(accent, 0.92f);
+                    strip(cx - s, cy + s, cx + s, cy + s, 0.25f, s * 0.42f, col);
+                    strip(cx + s, cy + s, cx - s, cy - s, 0.25f, s * 0.42f, col);
+                    strip(cx - s, cy - s, cx + s, cy - s, 0.25f, s * 0.42f, col);
+                }
+            } else if (mode == 2) {
+                int n = d2() ? 3 : 2;
+                float[] pink = {1f, 0.45f, 0.62f};
+                for (int i = 0; i < n; i++) {
+                    float a = phase * 1.8f + i * 2.1f;
+                    float cx = (float) Math.cos(a) * 0.72f;
+                    float cy = 1.15f + lift + bob + 0.22f * (float) Math.sin(a * 1.3f);
+                    float cz = (float) Math.sin(a) * 0.55f + 0.15f;
+                    float s = 0.085f;
+                    int hseg = p.q == 0 ? 4 : (p.q == 2 ? 6 : 5);
+                    discZ(cx - s * 0.55f, cy + s * 0.45f, cz, s * 0.62f, s * 0.62f, pink, hseg);
+                    discZ(cx + s * 0.55f, cy + s * 0.45f, cz, s * 0.62f, s * 0.62f, pink, hseg);
+                    p.tri2(p.p(cx - s * 1.05f, cy + s * 0.35f, cz),
+                           p.p(cx + s * 1.05f, cy + s * 0.35f, cz),
+                           p.p(cx, cy - s * 1.25f, cz), pink, 0);
+                }
+            }
+        }
+
+        // ------------------------------------------------------- corps
+        /** Patte : hanche -> pied au sol (swing walkPhase), griffes q1+. */
+        void leg(float hx, float hipY, float hz, float r, float phaseOff, float[] col) {
+            float sw = mode == 1 ? 0f : (float) Math.sin(phase + phaseOff);
+            float footZ = hz + (flying ? -0.22f : sw * (mode == 2 ? 0.08f : 0.20f));
+            float footY = flying ? lift + 0.18f
+                        : mode == 1 ? 0f
+                        : mode == 2 ? hop
+                        : Math.max(0f, (float) Math.cos(phase + phaseOff)) * 0.13f;
+            float len = Math.max(0.15f, hipY - footY);
+            float pitch = -(float) Math.asin(clampf((footZ - hz) / len, -0.8f, 0.8f));
+            p.boxT(hx, (hipY + footY) / 2 + 0.04f + r * 0.35f, (hz + footZ) / 2,
+                   r * 2, len, r * 2.1f, 0, pitch, 0, col);
+            if (d2()) // chaussette claire au-dessus du pied (q2)
+                p.box(hx, footY + 0.13f, footZ + 0.02f, r * 2.15f, 0.09f, r * 2.3f, belly);
+            p.box(hx, footY + 0.05f, footZ + 0.05f, r * 2.2f, 0.10f, r * 3.0f, belly, flying);
+            if (d1()) { // griffes (2 en q1, 3 en q2)
+                int nc = d2() ? 3 : 2;
+                for (int i = 0; i < nc; i++) {
+                    float off = (i - (nc - 1) / 2f) * r * 0.85f;
+                    claw(hx + off, footY + 0.05f, footZ + r * 1.45f,
+                         r * 0.62f, 1f, WHITE);
+                }
+            }
+        }
         void legs4(float hipY, float spreadX, float spreadZ, float r, float[] col) {
             leg(-spreadX, hipY, spreadZ, r, 0f, col);
             leg(spreadX, hipY, spreadZ, r, (float) Math.PI, col);
@@ -2286,58 +2544,80 @@ public final class Models47 {
             leg(spreadX, hipY, -spreadZ, r, 0f, col);
         }
 
-        /** Œil anime : ovale sombre + reflet. dirZ = avant du visage. */
-        void eye(float ex, float ey, float ez, float r) {
-            p.sphere(ex, ey, ez, r * 0.82f, r * 1.15f, r * 0.55f, INK);
-            p.sphere(ex + r * 0.28f, ey + r * 0.42f, ez + r * 0.42f,
-                     r * 0.30f, r * 0.30f, r * 0.22f, WHITE);
-        }
-        void eyes(float hx, float hy, float hz, float spread, float r) {
-            eye(hx - spread, hy, hz, r);
-            eye(hx + spread, hy, hz, r);
-            // joues rosées anime
-            float[] cheek = alpha(new float[]{1f, 0.55f, 0.65f}, 0.85f);
-            p.sphere(hx - spread * 1.55f, hy - r * 1.15f, hz - r * 0.25f,
-                     r * 0.75f, r * 0.45f, r * 0.4f, cheek);
-            p.sphere(hx + spread * 1.55f, hy - r * 1.15f, hz - r * 0.25f,
-                     r * 0.75f, r * 0.45f, r * 0.4f, cheek);
-        }
-
-        /** Aile membraneuse (dragon/oiseau/papillon), battement walkPhase. */
+        /** Aile membraneuse à doigts : 3 panneaux festonnés + nervures. */
         void wing(float sx, float wy, float wz, float size, float[] col, float[] col2) {
-            float flap = flying ? (float) Math.sin(phase * 2.2f) * 0.55f
-                                : (float) Math.sin(phase) * 0.14f;
-            float tipY = wy + size * (0.42f + flap);
-            float tipX = sx + Math.signum(sx) * size * 1.25f;
+            float flap = mode == 1 ? -0.22f + (float) Math.sin(phase * 1.4f) * 0.03f
+                       : flying ? (float) Math.sin(phase * (mode == 2 ? 3.4f : 2.2f)) * 0.55f
+                       : (float) Math.sin(phase) * (mode == 2 ? 0.30f : 0.14f);
+            float sgn = Math.signum(sx);
+            float tipY = wy + size * (0.30f + flap);
+            float tipX = sx + sgn * size * 1.25f;
             float[] root = p.p(sx, wy, wz);
             float[] tip = p.p(tipX, tipY, wz - size * 0.35f);
-            float[] mid = p.p(sx + Math.signum(sx) * size * 0.72f,
-                              wy - size * 0.18f + flap * size * 0.5f, wz - size * 0.85f);
-            float[] low = p.p(sx, wy - size * 0.42f, wz - size * 0.55f);
-            p.tri2(root, tip, mid, col, 0);
-            p.tri2(root, mid, low, col2, 0);
-            // bras d'aile + griffe
-            p.boxT((sx + tipX) / 2, (wy + tipY) / 2, wz - size * 0.17f,
+            float[] m1 = p.p(sx + sgn * size * 0.92f,
+                             wy - size * 0.22f + flap * size * 0.55f, wz - size * 0.78f);
+            float[] m2 = p.p(sx + sgn * size * 0.55f,
+                             wy - size * 0.48f + flap * size * 0.32f, wz - size * 0.92f);
+            float[] low = p.p(sx, wy - size * 0.52f, wz - size * 0.58f);
+            p.tri2(root, tip, m1, col, 0);
+            p.tri2(root, m1, m2, col2, 0);
+            p.tri2(root, m2, low, col, 0);
+            if (d1()) { // doigts de membrane (nervures fines)
+                for (float[] m : new float[][]{m1, m2}) {
+                    p.tri2(p.p(sx, wy + 0.02f, wz - 0.02f),
+                           p.p(m[0], m[1] + 0.035f, m[2]),
+                           p.p(m[0], m[1] - 0.035f, m[2]), dark, 0);
+                }
+                // bord festonné clair
+                p.tri2(m1, m2, p.p((m1[0] + m2[0]) / 2, (m1[1] + m2[1]) / 2 - 0.07f,
+                                   (m1[2] + m2[2]) / 2), belly, 0);
+            }
+            // bras d'aile + griffe (triangle q0/q1, volume q2)
+            if (d2()) p.boxT((sx + tipX) / 2, (wy + tipY) / 2, wz - size * 0.17f,
                    size * 1.3f, 0.09f, 0.09f, 0, 0,
-                   (float) Math.atan2(tipY - wy, Math.abs(tipX - sx)) * Math.signum(sx), dark);
+                   (float) Math.atan2(tipY - wy, Math.abs(tipX - sx)) * sgn, dark);
+            else p.tri2(p.p(sx, wy + 0.05f, wz), p.p(sx, wy - 0.05f, wz),
+                        p.p(tipX, tipY, wz - size * 0.35f), dark, 0);
             p.cone(tipX, tipY + 0.08f, wz - size * 0.35f, 0.06f, 0.18f, 4, belly);
         }
 
-        /** Queue en segments coniques, ondulation walkPhase. */
+        /** Queue articulée en segments, pointe selon variante seed. */
         void tail(float tx, float ty, float tz, float len, float r, float[] col,
                   float[] tipCol, boolean up) {
-            int segN = 3;
+            int segN = p.q == 0 ? 3 : (p.q == 2 ? 5 : 4);
+            float wagAmp = mode == 1 ? 0.035f : (mode == 2 ? 0.17f : 0.10f);
+            float wagSpd = mode == 1 ? 0.8f : (mode == 2 ? 3.2f : 1.6f);
             float px = tx, py = ty, pz = tz;
             for (int i = 0; i < segN; i++) {
                 float t = (i + 1) / (float) segN;
-                float wag = (float) Math.sin(phase * 1.6f - i * 0.9f) * 0.10f * t;
+                float wag = (float) Math.sin(phase * wagSpd - i * 0.9f) * wagAmp * t;
                 float nx = tx + wag;
-                float ny = ty + (up ? len * 0.55f * t : -len * 0.18f * t + t * t * len * 0.30f);
+                float ny = ty + (up ? len * 0.55f * t
+                                    : -len * 0.18f * t + t * t * len * 0.30f);
                 float nz = tz - len * t;
                 float rr = r * (1f - t * 0.45f);
-                p.sphere((px + nx) / 2, (py + ny) / 2, (pz + nz) / 2,
-                         rr, rr, len / segN * 0.62f, i == segN - 1 ? tipCol : col);
+                float[] segCol = (markKind == 2 && i % 2 == 1) ? markCol
+                               : (i == segN - 1 ? tipCol : col);
+                cap((px + nx) / 2, (py + ny) / 2, (pz + nz) / 2,
+                    rr, rr, len / segN * 0.66f, segCol);
                 px = nx; py = ny; pz = nz;
+            }
+            if (d1() && stage >= 1) { // pointe de queue selon seed
+                switch (tipVar) {
+                    case 0: // flèche / nageoire
+                        p.tri2(p.p(px, py + 0.16f, pz + 0.05f), p.p(px, py - 0.16f, pz + 0.05f),
+                               p.p(px, py, pz - 0.30f), tipCol, 0);
+                        break;
+                    case 1: // cristal
+                        p.octa(px, py + 0.05f, pz - 0.10f, 0.10f, 0.17f, accent, 5);
+                        break;
+                    case 2: // flamme / tuft
+                        p.cone(px, py + 0.14f, pz - 0.08f, 0.11f, 0.34f, 5, accent);
+                        break;
+                    default: // boule touffue
+                        sph(px, py + 0.03f, pz - 0.10f, 0.15f, 0.15f, 0.15f, belly);
+                        break;
+                }
             }
         }
 
@@ -2349,52 +2629,260 @@ public final class Models47 {
                 p.cone(cx, cy + s * 0.4f - t * 0.10f, cz, s * 0.42f, s, 4, col);
             }
         }
-
-        void spots(float cy, float cz, float rx, float rz, int n) {
+        /** Rangée de shards (fourrure/plumes/écailles) le long du dos. */
+        void shardRow(float cy, float cz0, float cz1, int n, float size,
+                      float[] col, float tilt) {
+            if (!d1()) return;
             for (int i = 0; i < n; i++) {
-                double a = hash(seed + i * 43) * 6.28;
-                float sx = (float) Math.cos(a) * rx;
-                float sz = cz + (float) Math.sin(a) * rz;
-                float sy = cy + (hash(seed + i * 17) - 0.25f) * 0.35f;
-                p.sphere(sx, sy, sz, 0.10f, 0.08f, 0.10f,
-                         i % 2 == 0 ? accent : belly);
+                float t = n == 1 ? 0 : i / (float) (n - 1);
+                float cz = cz0 + (cz1 - cz0) * t;
+                float sway = (float) Math.sin(phase * 1.6f - i) * 0.02f;
+                p.tri2(p.p(sway - size * 0.45f, cy, cz),
+                       p.p(sway + size * 0.45f, cy, cz),
+                       p.p(sway, cy + size, cz - tilt), col, 0);
             }
         }
+        /** Marques du corps selon seed : taches/rayures/anneaux/losanges. */
+        void marks(float cy, float cz, float rx, float ry, float rz) {
+            if (!d1()) return;
+            int n = stage == 0 ? 2 : (d2() ? 4 : 2);
+            if (markKind == 1 || markKind == 2) { // rayures / anneaux sur le dos
+                for (int i = 0; i < n; i++) {
+                    float t = n == 1 ? 0.5f : i / (float) (n - 1);
+                    float sz = cz + rz * (0.55f - t * 1.1f);
+                    float wHalf = rx * (0.92f - Math.abs(t - 0.5f) * 0.35f);
+                    int seg = 3;
+                    for (int j = 0; j < seg; j++) {
+                        float u0 = -1f + 2f * j / seg, u1 = -1f + 2f * (j + 1) / seg;
+                        float y0 = cy + ry * (float) Math.sqrt(Math.max(0f, 1 - u0 * u0)) * 0.98f;
+                        float y1 = cy + ry * (float) Math.sqrt(Math.max(0f, 1 - u1 * u1)) * 0.98f;
+                        float bw = markKind == 2 ? 0.07f : 0.11f;
+                        p.quad(p.p(u0 * wHalf, y0, sz - bw), p.p(u1 * wHalf, y1, sz - bw),
+                               p.p(u1 * wHalf, y1, sz + bw), p.p(u0 * wHalf, y0, sz + bw),
+                               markCol, 0);
+                    }
+                }
+                if (markKind == 1) return;
+                // anneaux : + anneau de flanc de chaque côté
+                for (float sx : new float[]{-1f, 1f}) {
+                    patchX(sx * (rx + 0.012f), cy + ry * 0.15f, cz, ry * 0.42f, rz * 0.30f, markCol);
+                    patchX(sx * (rx + 0.024f), cy + ry * 0.15f, cz, ry * 0.24f, rz * 0.17f, prim);
+                }
+                return;
+            }
+            for (float sx : new float[]{-1f, 1f}) {
+                for (int i = 0; i < n; i++) {
+                    float h1 = hash(seed * 3 + i * 43 + (sx > 0 ? 7 : 0));
+                    float h2 = hash(seed * 5 + i * 17 + (sx > 0 ? 11 : 0));
+                    float py = cy + (h1 - 0.35f) * ry * 1.1f;
+                    float pz = cz + (h2 - 0.5f) * rz * 1.3f;
+                    float s = 0.11f + h1 * 0.08f;
+                    if (markKind == 3) { // losange
+                        float px = sx * (rx + 0.015f);
+                        p.quad(p.p(px, py + s, pz), p.p(px, py, pz + s * 0.75f),
+                               p.p(px, py - s, pz), p.p(px, py, pz - s * 0.75f),
+                               markCol, 0);
+                    } else {             // tache
+                        patchX(sx * (rx + 0.012f), py, pz, s, s * 1.15f,
+                               i % 2 == 0 ? markCol : belly);
+                    }
+                }
+            }
+        }
+        /** Emblème d'élément au front (stade >= 3), forme par élément. */
+        void emblem(float cx, float cy, float cz, float s) {
+            if (!d1()) return;
+            switch (el) {
+                case 0: p.cone(cx, cy, cz, s * 0.55f, s * 1.7f, 5, accent); break; // flamme
+                case 1: sph(cx, cy, cz, s * 0.55f, s * 0.8f, s * 0.4f, accent); break; // goutte
+                case 2: // feuille
+                    p.tri2(p.p(cx - s * 0.7f, cy - s * 0.6f, cz),
+                           p.p(cx + s * 0.7f, cy - s * 0.6f, cz),
+                           p.p(cx, cy + s * 1.1f, cz), accent, 0);
+                    break;
+                case 3: p.box(cx, cy, cz, s * 1.1f, s * 1.1f, s * 0.5f, accent); break; // roche
+                case 4: // éclair zigzag
+                    strip(cx + s * 0.3f, cy + s, cx - s * 0.25f, cy, cz, s * 0.42f, accent);
+                    strip(cx - s * 0.25f, cy, cx + s * 0.3f, cy - s, cz, s * 0.42f, accent);
+                    break;
+                case 5: p.octa(cx, cy, cz, s * 0.55f, s * 1.0f, accent, 5); break; // cristal glace
+                case 6: // soleil : centre + rayons
+                    discZ(cx, cy, cz, s * 0.55f, s * 0.55f, accent, 8);
+                    for (int i = 0; i < 4; i++) {
+                        double a = i * Math.PI / 2 + 0.4;
+                        strip(cx + (float) Math.cos(a) * s * 0.65f,
+                              cy + (float) Math.sin(a) * s * 0.65f,
+                              cx + (float) Math.cos(a) * s * 1.15f,
+                              cy + (float) Math.sin(a) * s * 1.15f, cz, s * 0.28f, accent);
+                    }
+                    break;
+                case 7: // croissant d'ombre
+                    discZ(cx, cy, cz, s * 0.8f, s * 0.8f, accent, 8);
+                    discZ(cx + s * 0.45f, cy + s * 0.25f, cz + 0.02f,
+                          s * 0.68f, s * 0.68f, prim, 8);
+                    break;
+                case 8: gearZ(cx, cy, cz, s * 0.95f, accent); break; // engrenage métal
+                default: // esprit : anneau + point
+                    discZ(cx, cy, cz, s * 0.85f, s * 0.85f, accent, 9);
+                    discZ(cx, cy, cz + 0.02f, s * 0.55f, s * 0.55f, prim, 8);
+                    discZ(cx, cy, cz + 0.04f, s * 0.24f, s * 0.24f, WHITE, 6);
+                    break;
+            }
+        }
+        /** Engrenage face +z : disque + dents + moyeu. */
+        void gearZ(float cx, float cy, float cz, float r, float[] col) {
+            discZ(cx, cy, cz, r * 0.78f, r * 0.78f, col, 8);
+            for (int i = 0; i < 5; i++) {
+                double a = i * 2 * Math.PI / 5; // fixe : identité stable
+                float tx = cx + (float) Math.cos(a) * r * 0.92f;
+                float ty = cy + (float) Math.sin(a) * r * 0.92f;
+                strip(tx - (float) Math.sin(a) * r * 0.20f, ty + (float) Math.cos(a) * r * 0.20f,
+                      tx + (float) Math.sin(a) * r * 0.20f, ty - (float) Math.cos(a) * r * 0.20f,
+                      cz, r * 0.34f, col);
+            }
+            discZ(cx, cy, cz + 0.02f, r * 0.34f, r * 0.34f, INK, 6);
+        }
 
-        /** Accessoires d'évolution communs (collier/cristaux/armure/couronne). */
+        /** Accessoires d'évolution progressifs stades 1 -> 9. */
         void stageGear(float headX, float headY, float headZ, float headR,
                        float backY, float backZ) {
-            if (stage >= 2) { // collier doré + gemme élémentaire
+            int cylSeg = p.q == 0 ? 6 : (p.q == 2 ? 10 : 7);
+            if (stage == 1) { // collier fin + clochette
                 p.cyl(headX, headY - headR * 0.95f, headZ - headR * 0.55f,
-                      headR * 0.92f, headR * 0.92f, 0.13f, p.seg(8), GOLD, false);
-                p.octa(headX, headY - headR * 1.05f, headZ + headR * 0.35f,
-                       0.10f, 0.15f, accent, 5);
+                      headR * 0.88f, headR * 0.88f, 0.09f, cylSeg, accent, false);
+                sph(headX, headY - headR * 1.18f, headZ + headR * 0.30f,
+                    0.085f, 0.085f, 0.085f, GOLD);
+            }
+            if (stage >= 2) { // collier doré + gemme + studs
+                p.cyl(headX, headY - headR * 0.95f, headZ - headR * 0.55f,
+                      headR * 0.92f, headR * 0.92f, 0.13f, cylSeg, GOLD, false);
+                if (p.q == 0) p.cone(headX, headY - headR * 1.05f, headZ + headR * 0.35f,
+                                     0.09f, 0.24f, 5, accent);
+                else p.octa(headX, headY - headR * 1.05f, headZ + headR * 0.35f,
+                            0.10f, 0.15f, accent, 5);
+                if (d1()) for (int i = -1; i <= 1; i++)
+                    discZ(headX + i * headR * 0.55f, headY - headR * 0.95f,
+                          headZ + headR * 0.28f, 0.045f, 0.045f, accent, 4);
+            }
+            if (stage >= 3 && d1()) { // accessoire de tête selon seed + emblème
+                float ax = headX + headR * 0.72f, ay = headY + headR * 0.78f;
+                float az = headZ + headR * 0.25f;
+                if (headVar == 0) { // nœud papillon
+                    p.tri2(p.p(ax, ay, az), p.p(ax - 0.20f, ay + 0.13f, az),
+                           p.p(ax - 0.20f, ay - 0.13f, az), accent, 0);
+                    p.tri2(p.p(ax, ay, az), p.p(ax + 0.20f, ay - 0.13f, az),
+                           p.p(ax + 0.20f, ay + 0.13f, az), accent, 0);
+                    discZ(ax, ay, az + 0.02f, 0.06f, 0.06f, GOLD, 6);
+                } else if (headVar == 1) { // plume
+                    p.tri2(p.p(ax - 0.05f, ay - 0.10f, az), p.p(ax + 0.10f, ay - 0.05f, az),
+                           p.p(ax + 0.22f, ay + 0.34f, az - 0.05f), accent, 0);
+                    p.tri2(p.p(ax - 0.05f, ay - 0.10f, az), p.p(ax + 0.22f, ay + 0.34f, az - 0.05f),
+                           p.p(ax - 0.10f, ay + 0.28f, az - 0.05f), belly, 0);
+                } else { // boucle anneau
+                    discZ(ax, ay, az, 0.11f, 0.11f, GOLD, 7);
+                    discZ(ax, ay, az + 0.02f, 0.065f, 0.065f, prim, 6);
+                }
+                emblem(headX, headY + headR * 0.62f, headZ + headR * 0.88f, 0.11f);
             }
             if (stage >= 4) { // cristaux du dos
                 for (int i = 0; i < 3; i++) {
                     float cz = backZ + (i - 1) * 0.30f;
                     float s = 0.16f + (i == 1 ? 0.10f : 0f) + stage * 0.012f;
-                    p.octa(0, backY + s * 0.7f, cz, s * 0.55f, s, accent, 5);
+                    if (p.q == 0) p.cone(0, backY + s * 0.7f, cz, s * 0.55f, s * 1.6f, 5, accent);
+                    else p.octa(0, backY + s * 0.7f, cz, s * 0.55f, s, accent, 5);
+                }
+                if (d2()) for (float sx : new float[]{-1f, 1f})
+                    p.tri2(p.p(sx * 0.30f, backY - 0.05f, backZ - 0.25f),
+                           p.p(sx * 0.42f, backY - 0.05f, backZ - 0.45f),
+                           p.p(sx * 0.40f, backY + 0.28f, backZ - 0.40f), accent, 0);
+            }
+            if (stage >= 5 && d1()) { // couverture / plaque d'armure du dos (q1+)
+                float[] blanket = el == 8 ? mix(ELEM[8], GOLD, 0.35f)
+                                : mix(accent, INK, 0.15f);
+                cap(0, backY - 0.08f, backZ, 0.38f, 0.11f, 0.42f, blanket);
+                if (d1()) {
+                    p.tri2(p.p(-0.36f, backY - 0.14f, backZ + 0.39f),
+                           p.p(0.36f, backY - 0.14f, backZ + 0.39f),
+                           p.p(0, backY - 0.34f, backZ + 0.39f), GOLD, 0);
+                    if (el == 8) gearZ(0, backY + 0.10f, backZ + 0.30f, 0.17f, GOLD);
+                    else discZ(0, backY - 0.02f, backZ + 0.41f, 0.09f, 0.09f, GOLD, 7);
                 }
             }
-            if (stage >= 6) { // épaulières d'armure
+            if (stage >= 6) { // épaulières d'armure à pointe
                 for (float sx : new float[]{-0.42f, 0.42f}) {
-                    p.sphere(sx, backY - 0.18f, backZ + 0.38f, 0.24f, 0.20f, 0.28f,
-                             mix(ELEM[8], GOLD, 0.4f));
-                    p.octa(sx, backY + 0.02f, backZ + 0.38f, 0.08f, 0.13f, GOLD, 5);
+                    cap(sx, backY - 0.18f, backZ + 0.38f, 0.24f, 0.20f, 0.28f,
+                        mix(ELEM[8], GOLD, 0.4f));
+                    if (d1()) p.cone(sx, backY + 0.04f, backZ + 0.38f, 0.07f, 0.22f, 4, GOLD);
                 }
             }
-            if (stage >= 8) { // couronne
+            if (stage >= 7) { // orbes orbitaux (stades hauts seulement)
+                int nOrb = stage >= 9 ? (d2() ? 4 : (d1() ? 3 : 2)) : 2;
+                for (int i = 0; i < nOrb; i++) {
+                    double a = phase * 1.5f + i * 2 * Math.PI / nOrb;
+                    float ox = (float) Math.cos(a) * 0.88f;
+                    float oz = backZ + (float) Math.sin(a) * 0.88f;
+                    float oy = backY - 0.10f + 0.14f * (float) Math.sin(phase * 2f + i * 2.1f);
+                    if (p.q == 0) cap(ox, oy, oz, 0.10f, 0.16f, 0.10f,
+                                      i % 2 == 0 ? accent : GOLD);
+                    else p.octa(ox, oy, oz, 0.10f, 0.16f, i % 2 == 0 ? accent : GOLD, 5);
+                }
+            }
+            if (stage >= 8) { // couronne + cape (+ halo q1+)
                 float cy = headY + headR * 0.92f;
                 p.cyl(headX, cy, headZ - headR * 0.1f, headR * 0.62f, headR * 0.68f,
-                      0.16f, p.seg(8), GOLD, false);
-                for (int i = 0; i < 5; i++) {
-                    double a = i * 2 * Math.PI / 5;
+                      0.16f, cylSeg, GOLD, false);
+                int nPt = p.q == 0 ? 3 : 5;
+                for (int i = 0; i < nPt; i++) {
+                    double a = i * 2 * Math.PI / nPt;
                     p.cone(headX + (float) Math.cos(a) * headR * 0.62f, cy + 0.16f,
                            headZ - headR * 0.1f + (float) Math.sin(a) * headR * 0.62f,
                            0.06f, 0.20f, 4, GOLD);
                 }
-                p.octa(headX, cy + 0.02f, headZ + headR * 0.55f, 0.08f, 0.12f, accent, 5);
+                if (p.q == 0) discZ(headX, cy + 0.02f, headZ + headR * 0.55f,
+                                    0.07f, 0.09f, accent, 6);
+                else p.octa(headX, cy + 0.02f, headZ + headR * 0.55f, 0.08f, 0.12f, accent, 5);
+                float capeBot = Math.max(0.22f + lift, backY - 0.85f);
+                float wag = (float) Math.sin(phase * 1.6f) * 0.06f;
+                p.tri2(p.p(-0.38f, backY - 0.02f, backZ - 0.30f),
+                       p.p(0f, backY - 0.02f, backZ - 0.34f),
+                       p.p(wag - 0.30f, capeBot, backZ - 0.78f), mix(accent, INK, 0.25f), 0);
+                p.tri2(p.p(0f, backY - 0.02f, backZ - 0.34f),
+                       p.p(0.38f, backY - 0.02f, backZ - 0.30f),
+                       p.p(wag + 0.30f, capeBot, backZ - 0.78f), mix(accent, INK, 0.40f), 0);
+                if (d1()) { // halo doré au-dessus de la tête
+                    float hy = headY + headR * 1.55f + 0.05f * (float) Math.sin(phase * 1.8f);
+                    int seg = p.q == 2 ? 9 : 6;
+                    for (int i = 0; i < seg; i++) {
+                        double a0 = i * 2 * Math.PI / seg, a1 = (i + 1) * 2 * Math.PI / seg;
+                        float r0 = headR * 0.52f, r1 = headR * 0.68f;
+                        p.quad2(p.p(headX + (float) Math.cos(a0) * r0, hy,
+                                    headZ + (float) Math.sin(a0) * r0),
+                                p.p(headX + (float) Math.cos(a1) * r0, hy,
+                                    headZ + (float) Math.sin(a1) * r0),
+                                p.p(headX + (float) Math.cos(a1) * r1, hy,
+                                    headZ + (float) Math.sin(a1) * r1),
+                                p.p(headX + (float) Math.cos(a0) * r1, hy,
+                                    headZ + (float) Math.sin(a0) * r1),
+                                alpha(GOLD, 0.92f), 5);
+                    }
+                }
+            }
+            if (stage >= 9 && d1()) { // chaîne + pendentif + grand cristal
+                strip(headX - headR * 0.62f, headY - headR * 0.95f,
+                      headX, headY - headR * 1.55f, headZ + headR * 0.42f, 0.055f, GOLD);
+                strip(headX, headY - headR * 1.55f,
+                      headX + headR * 0.62f, headY - headR * 0.95f,
+                      headZ + headR * 0.42f, 0.055f, GOLD);
+                p.octa(headX, headY - headR * 1.68f, headZ + headR * 0.42f,
+                       0.11f, 0.18f, accent, 5);
+                if (d2()) p.octa(0, backY + 0.42f, backZ - 0.42f, 0.15f, 0.30f, accent, 5);
+                if (d2()) for (int i = 0; i < 4; i++) { // étincelles gacha q2
+                    double a = phase * 2.2f + i * Math.PI / 2;
+                    discZ((float) Math.cos(a) * 0.95f,
+                          backY + 0.25f + 0.30f * (float) Math.sin(a * 1.7f),
+                          backZ + (float) Math.sin(a) * 0.95f,
+                          0.055f, 0.055f, alpha(GOLD, 0.95f), 5);
+                }
             }
         }
     }
@@ -2403,24 +2891,49 @@ public final class Models47 {
         Pen p = c.p;
         float by = 0.62f * size + c.lift + c.bob;
         c.legs4(by - 0.08f, 0.30f * size, 0.42f * size, 0.11f * size, c.dark);
-        p.sphere(0, by, -0.05f, 0.46f * size, 0.42f * size, 0.62f * size, c.prim);
-        p.sphere(0, by - 0.16f * size, 0.12f, 0.36f * size, 0.32f * size, 0.48f * size, c.belly);
+        c.sph(0, by, -0.05f, 0.46f * size, 0.42f * size, 0.62f * size, c.prim);
+        c.cap(0, by - 0.16f * size, 0.12f, 0.36f * size, 0.32f * size, 0.48f * size, c.belly);
+        c.marks(by + 0.05f, -0.08f, 0.455f * size, 0.40f * size, 0.55f * size);
         float hr = 0.36f * size * c.headScale;
         float hy = by + 0.38f * size, hz = 0.62f * size;
-        if (mane) p.sphere(0, hy - 0.05f, hz - 0.22f, hr * 1.35f, hr * 1.35f, hr * 0.8f, c.dark);
-        p.sphere(0, hy, hz, hr, hr * 0.92f, hr, c.prim);
-        p.sphere(0, hy - hr * 0.38f, hz + hr * 0.72f, hr * 0.55f, hr * 0.42f, hr * 0.5f, c.belly);
-        p.sphere(0, hy - hr * 0.22f, hz + hr * 1.12f, 0.07f, 0.06f, 0.06f, INK); // truffe
+        if (mane) { // crinière de loup en shards autour du cou
+            c.sph(0, hy - 0.05f, hz - 0.22f, hr * 1.35f, hr * 1.35f, hr * 0.8f, c.dark);
+            if (c.d1()) for (int i = 0; i < (c.d2() ? 7 : 5); i++) {
+                double a = Math.PI * (0.15 + 0.7 * i / 6.0);
+                float ex = (float) Math.cos(a) * hr * 1.45f;
+                float ey = hy - 0.05f + (float) Math.sin(a) * hr * 1.30f - hr * 0.55f;
+                p.tri2(p.p(ex * 0.72f, ey + hr * 0.35f, hz - 0.30f),
+                       p.p(ex * 0.72f, ey - hr * 0.35f, hz - 0.30f),
+                       p.p(ex, ey - hr * 0.55f, hz - 0.42f), c.dark, 0);
+            }
+        } else if (c.d1()) { // collerette de fourrure
+            for (float sx : new float[]{-1f, 1f})
+                p.tri2(p.p(sx * hr * 0.55f, hy - hr * 0.15f, hz - hr * 0.45f),
+                       p.p(sx * hr * 0.55f, hy - hr * 0.95f, hz - hr * 0.45f),
+                       p.p(sx * hr * 1.15f, hy - hr * 0.85f, hz - hr * 0.55f), c.belly, 0);
+        }
+        c.sph(0, hy, hz, hr, hr * 0.92f, hr, c.prim);
+        c.cap(0, hy - hr * 0.38f, hz + hr * 0.72f, hr * 0.55f, hr * 0.42f, hr * 0.5f, c.belly);
+        c.sph(0, hy - hr * 0.22f, hz + hr * 1.12f, 0.07f, 0.06f, 0.06f, INK); // truffe
+        if (c.d1()) for (float sx : new float[]{-1f, 1f}) // narines
+            c.discZ(sx * 0.035f, hy - hr * 0.20f, hz + hr * 1.17f, 0.018f, 0.018f, WHITE, 5);
+        c.mouth(0, hy - hr * 0.62f, hz + hr * 1.05f, hr * 0.42f);
         for (float sx : new float[]{-1f, 1f}) {
-            p.cone(sx * hr * 0.62f, hy + hr * 0.95f, hz - hr * 0.15f,
+            float tw = sx * c.earTwitch;
+            p.cone(sx * hr * 0.62f + tw, hy + hr * 0.95f, hz - hr * 0.15f,
                    earR * size, earR * 2.4f * size, 5, c.dark);
-            p.cone(sx * hr * 0.62f, hy + hr * 0.88f, hz - hr * 0.05f,
+            p.cone(sx * hr * 0.62f + tw, hy + hr * 0.88f, hz - hr * 0.05f,
                    earR * 0.55f * size, earR * 1.5f * size, 5, c.accent);
+            if (c.d1()) // toupet d'oreille
+                p.tri2(p.p(sx * hr * 0.62f - 0.05f + tw, hy + hr * 1.55f, hz - hr * 0.15f),
+                       p.p(sx * hr * 0.62f + 0.05f + tw, hy + hr * 1.55f, hz - hr * 0.15f),
+                       p.p(sx * hr * 0.75f + tw, hy + hr * 1.95f, hz - hr * 0.25f), c.belly, 0);
         }
         c.eyes(0, hy + hr * 0.12f, hz + hr * 0.82f, hr * 0.42f, 0.085f * size);
         c.crest(0, by + 0.40f * size, 0.30f * size, -0.55f * size, 4, 0.20f * size, c.accent);
+        c.shardRow(by + 0.38f * size, 0.18f * size, -0.42f * size,
+                   c.d2() ? 5 : 4, 0.17f * size, c.dark, 0.10f);
         c.tail(0, by + 0.15f, -0.62f * size, 0.65f * size, 0.13f * size, c.prim, c.accent, true);
-        c.spots(by + 0.1f, -0.1f, 0.44f * size, 0.5f * size, p.q == 2 ? 4 : 3);
         p.octa(0, by - 0.05f, 0.55f * size, 0.10f, 0.15f, c.accent, 5); // gemme poitrail
         c.stageGear(0, hy, hz, hr, by + 0.42f * size, -0.05f);
     }
@@ -2431,25 +2944,38 @@ public final class Models47 {
         Pen p = c.p;
         float by = 0.58f + c.lift + c.bob;
         c.legs4(by - 0.06f, 0.26f, 0.38f, 0.09f, c.dark);
-        p.sphere(0, by, -0.05f, 0.40f, 0.37f, 0.56f, c.prim);
-        p.sphere(0, by - 0.15f, 0.10f, 0.31f, 0.28f, 0.44f, c.belly);
+        c.sph(0, by, -0.05f, 0.40f, 0.37f, 0.56f, c.prim);
+        c.cap(0, by - 0.15f, 0.10f, 0.31f, 0.28f, 0.44f, c.belly);
+        c.marks(by + 0.04f, -0.08f, 0.395f, 0.35f, 0.50f);
         float hr = 0.33f * c.headScale, hy = by + 0.36f, hz = 0.56f;
-        p.sphere(0, hy, hz, hr, hr * 0.9f, hr, c.prim);
+        c.sph(0, hy, hz, hr, hr * 0.9f, hr, c.prim);
         // museau pointu + joues touffues
         p.cone(0, hy - hr * 0.30f, hz + hr * 0.95f, hr * 0.42f, hr * 0.95f, 6, c.belly);
-        p.sphere(0, hy - hr * 0.30f, hz + hr * 1.38f, 0.06f, 0.05f, 0.06f, INK);
+        c.sph(0, hy - hr * 0.30f, hz + hr * 1.38f, 0.06f, 0.05f, 0.06f, INK);
+        c.mouth(0, hy - hr * 0.58f, hz + hr * 1.18f, hr * 0.36f);
         for (float sx : new float[]{-1f, 1f}) {
             p.cone(sx * hr * 0.95f, hy - hr * 0.35f, hz, hr * 0.4f, hr * 0.8f, 5, c.belly);
-            p.cone(sx * hr * 0.58f, hy + hr * 1.05f, hz - hr * 0.1f, 0.15f, 0.42f, 5, c.dark);
-            p.cone(sx * hr * 0.58f, hy + hr * 0.98f, hz, 0.08f, 0.28f, 5,
+            if (c.d1()) // shard de joue supplémentaire
+                p.tri2(p.p(sx * hr * 0.80f, hy - hr * 0.05f, hz - hr * 0.1f),
+                       p.p(sx * hr * 0.80f, hy - hr * 0.75f, hz - hr * 0.1f),
+                       p.p(sx * hr * 1.45f, hy - hr * 0.70f, hz - hr * 0.25f), c.belly, 0);
+            float tw = sx * c.earTwitch;
+            p.cone(sx * hr * 0.58f + tw, hy + hr * 1.05f, hz - hr * 0.1f, 0.15f, 0.42f, 5, c.dark);
+            p.cone(sx * hr * 0.58f + tw, hy + hr * 0.98f, hz, 0.08f, 0.28f, 5,
                    new float[]{1f, 0.6f, 0.7f});
         }
         c.eyes(0, hy + hr * 0.10f, hz + hr * 0.80f, hr * 0.40f, 0.08f);
-        // énorme queue touffue à bout blanc
-        float wag = (float) Math.sin(c.phase * 1.6f) * 0.12f;
-        p.sphere(wag, by + 0.02f, -0.78f, 0.30f, 0.34f, 0.42f, c.prim);
-        p.sphere(wag * 1.6f, by + 0.18f, -1.12f, 0.24f, 0.28f, 0.30f, c.belly);
+        // énorme queue touffue articulée à bout blanc et anneau
+        float wagAmp = c.mode == 1 ? 0.04f : (c.mode == 2 ? 0.20f : 0.12f);
+        float wag = (float) Math.sin(c.phase * (c.mode == 2 ? 3.2f : 1.6f)) * wagAmp;
+        c.sph(wag * 0.4f, by + 0.02f, -0.74f, 0.28f, 0.32f, 0.38f, c.prim);
+        if (c.d1()) c.cap(wag * 0.8f, by + 0.10f, -0.98f, 0.25f, 0.28f, 0.26f, c.markCol);
+        c.sph(wag * 1.4f, by + 0.20f, -1.16f, 0.23f, 0.27f, 0.28f, c.belly);
+        if (c.d1()) p.tri2(p.p(wag * 1.4f - 0.10f, by + 0.38f, -1.30f),
+                           p.p(wag * 1.4f + 0.10f, by + 0.38f, -1.30f),
+                           p.p(wag * 1.7f, by + 0.62f, -1.42f), c.belly, 0);
         c.crest(0, by + 0.36f, 0.25f, -0.45f, 3, 0.16f, c.accent);
+        c.shardRow(by + 0.34f, 0.12f, -0.36f, 4, 0.15f, c.dark, 0.09f);
         c.stageGear(0, hy, hz, hr, by + 0.38f, -0.05f);
     }
 
@@ -2457,27 +2983,43 @@ public final class Models47 {
         Pen p = c.p;
         float by = 0.56f + c.lift + c.bob;
         c.legs4(by - 0.05f, 0.25f, 0.38f, 0.085f, c.prim);
-        p.sphere(0, by, -0.05f, 0.38f, 0.35f, 0.56f, c.prim);
-        p.sphere(0, by - 0.14f, 0.10f, 0.29f, 0.26f, 0.44f, c.belly);
-        // rayures du dos
-        for (int i = 0; i < 3; i++)
-            p.box(0, by + 0.30f - i * 0.03f, 0.22f - i * 0.30f, 0.55f, 0.14f, 0.13f, c.dark);
+        c.sph(0, by, -0.05f, 0.38f, 0.35f, 0.56f, c.prim);
+        c.cap(0, by - 0.14f, 0.10f, 0.29f, 0.26f, 0.44f, c.belly);
+        c.marks(by + 0.04f, -0.08f, 0.375f, 0.33f, 0.50f);
         float hr = 0.32f * c.headScale, hy = by + 0.34f, hz = 0.55f;
-        p.sphere(0, hy, hz, hr, hr * 0.9f, hr * 0.95f, c.prim);
-        p.sphere(0, hy - hr * 0.42f, hz + hr * 0.65f, hr * 0.5f, hr * 0.36f, hr * 0.42f, c.belly);
-        p.sphere(0, hy - hr * 0.28f, hz + hr * 1.0f, 0.055f, 0.045f, 0.05f,
-                 new float[]{1f, 0.5f, 0.6f});
+        c.sph(0, hy, hz, hr, hr * 0.9f, hr * 0.95f, c.prim);
+        c.cap(0, hy - hr * 0.42f, hz + hr * 0.65f, hr * 0.5f, hr * 0.36f, hr * 0.42f, c.belly);
+        c.sph(0, hy - hr * 0.28f, hz + hr * 1.0f, 0.055f, 0.045f, 0.05f,
+              new float[]{1f, 0.5f, 0.6f});
+        c.mouth(0, hy - hr * 0.66f, hz + hr * 0.95f, hr * 0.36f);
         for (float sx : new float[]{-1f, 1f}) {
-            p.cone(sx * hr * 0.60f, hy + hr * 0.92f, hz - hr * 0.1f, 0.14f, 0.30f, 4, c.prim);
-            p.cone(sx * hr * 0.60f, hy + hr * 0.86f, hz, 0.07f, 0.19f, 4,
+            float tw = sx * c.earTwitch;
+            p.cone(sx * hr * 0.60f + tw, hy + hr * 0.92f, hz - hr * 0.1f, 0.14f, 0.30f, 4, c.prim);
+            p.cone(sx * hr * 0.60f + tw, hy + hr * 0.86f, hz, 0.07f, 0.19f, 4,
                    new float[]{1f, 0.6f, 0.7f});
+            if (c.d1()) { // moustaches
+                for (int i = 0; i < (c.d2() ? 3 : 2); i++) {
+                    float my = hy - hr * (0.38f + i * 0.14f);
+                    c.strip(sx * hr * 0.45f, my, sx * hr * 1.55f,
+                            my + hr * (0.10f - i * 0.12f), hz + hr * 0.88f, 0.018f, WHITE);
+                }
+                // collerette de fourrure
+                p.tri2(p.p(sx * hr * 0.60f, hy - hr * 0.20f, hz - hr * 0.40f),
+                       p.p(sx * hr * 0.60f, hy - hr * 0.95f, hz - hr * 0.40f),
+                       p.p(sx * hr * 1.20f, hy - hr * 0.85f, hz - hr * 0.52f), c.belly, 0);
+            }
         }
         c.eyes(0, hy + hr * 0.12f, hz + hr * 0.80f, hr * 0.42f, 0.085f);
-        // longue queue recourbée
-        float wag = (float) Math.sin(c.phase * 1.8f) * 0.14f;
-        p.sphere(wag * 0.5f, by + 0.10f, -0.72f, 0.11f, 0.11f, 0.30f, c.prim);
-        p.sphere(wag, by + 0.38f, -0.92f, 0.10f, 0.26f, 0.11f, c.prim);
-        p.sphere(wag * 1.3f, by + 0.66f, -0.88f, 0.11f, 0.13f, 0.11f, c.accent);
+        // longue queue recourbée en segments annelés
+        float wagAmp = c.mode == 1 ? 0.05f : (c.mode == 2 ? 0.22f : 0.14f);
+        float wag = (float) Math.sin(c.phase * (c.mode == 2 ? 3.4f : 1.8f)) * wagAmp;
+        c.cap(wag * 0.3f, by + 0.08f, -0.70f, 0.105f, 0.105f, 0.28f, c.prim);
+        c.cap(wag * 0.7f, by + 0.32f, -0.90f, 0.095f, 0.24f, 0.105f,
+              c.markKind == 2 ? c.markCol : c.prim);
+        c.sph(wag * 1.1f, by + 0.60f, -0.88f, 0.105f, 0.13f, 0.105f, c.accent);
+        if (c.d1()) p.tri2(p.p(wag * 1.1f - 0.07f, by + 0.68f, -0.90f),
+                           p.p(wag * 1.1f + 0.07f, by + 0.68f, -0.90f),
+                           p.p(wag * 1.3f, by + 0.90f, -0.98f), c.accent, 0);
         c.stageGear(0, hy, hz, hr, by + 0.36f, -0.05f);
     }
 
@@ -2485,64 +3027,105 @@ public final class Models47 {
         Pen p = c.p;
         float by = 0.68f + c.lift + c.bob;
         c.legs4(by - 0.10f, 0.32f, 0.40f, 0.12f, c.dark);
-        p.sphere(0, by, -0.08f, 0.48f, 0.46f, 0.64f, c.prim);
-        // plaques ventrales
-        for (int i = 0; i < (p.q == 2 ? 3 : 2); i++)
-            p.sphere(0, by - 0.22f + i * 0.05f, 0.42f - i * 0.34f, 0.30f, 0.30f, 0.20f, c.belly);
-        // cou + tête à cornes
-        p.sphere(0, by + 0.38f, 0.52f, 0.26f, 0.34f, 0.30f, c.prim);
+        c.sph(0, by, -0.08f, 0.48f, 0.46f, 0.64f, c.prim);
+        c.marks(by + 0.06f, -0.12f, 0.475f, 0.43f, 0.55f);
+        // plaques ventrales à lignes
+        for (int i = 0; i < (c.d2() ? 3 : 2); i++) {
+            c.cap(0, by - 0.22f + i * 0.05f, 0.42f - i * 0.34f, 0.30f, 0.30f, 0.20f, c.belly);
+            if (c.d1()) c.strip(-0.20f, by - 0.30f + i * 0.05f, 0.20f,
+                                by - 0.30f + i * 0.05f, 0.60f - i * 0.34f, 0.035f, c.dark);
+        }
+        // cou + tête à cornes segmentées
+        c.cap(0, by + 0.38f, 0.52f, 0.26f, 0.34f, 0.30f, c.prim);
+        if (c.d1()) for (int i = 0; i < 2; i++) // écailles du cou
+            c.patchX((i % 2 == 0 ? 1f : -1f) * 0.255f, by + 0.30f + i * 0.14f,
+                     0.52f, 0.09f, 0.11f, c.accent);
         float hr = 0.34f * c.headScale, hy = by + 0.72f, hz = 0.72f;
-        p.sphere(0, hy, hz, hr, hr * 0.9f, hr * 1.05f, c.prim);
+        c.sph(0, hy, hz, hr, hr * 0.9f, hr * 1.05f, c.prim);
         p.box(0, hy - hr * 0.38f, hz + hr * 0.85f, hr * 1.05f, hr * 0.62f, hr * 0.85f, c.belly);
         for (float sx : new float[]{-1f, 1f}) {
-            p.sphere(sx * hr * 0.28f, hy - hr * 0.18f, hz + hr * 1.22f, 0.045f, 0.04f, 0.04f, INK);
-            p.boxT(sx * hr * 0.55f, hy + hr * 0.85f, hz - hr * 0.45f, 0.09f, 0.48f, 0.09f,
-                   0, 0.65f, sx * 0.35f, c.belly); // corne recourbée
-            p.cone(sx * hr * 0.85f, hy + hr * 0.25f, hz - hr * 0.3f, 0.13f, 0.34f, 4, c.accent);
-            if (p.q > 0) p.cone(sx * hr * 0.35f, hy - hr * 0.72f, hz + hr * 0.95f,
-                                0.04f, 0.13f, 4, WHITE); // croc
+            c.discZ(sx * hr * 0.28f, hy - hr * 0.18f, hz + hr * 1.28f, 0.04f, 0.035f, INK, 5);
+            // corne recourbée en 2 segments annelés (1 segment + pointe en q0)
+            p.boxT(sx * hr * 0.55f, hy + hr * 0.80f, hz - hr * 0.42f, 0.10f, 0.34f, 0.10f,
+                   0, 0.55f, sx * 0.32f, c.belly);
+            if (c.d1()) p.boxT(sx * hr * 0.72f, hy + hr * 1.08f, hz - hr * 0.62f,
+                               0.07f, 0.30f, 0.07f, 0, 0.85f, sx * 0.45f, c.accent);
+            else p.cone(sx * hr * 0.72f, hy + hr * 1.05f, hz - hr * 0.60f,
+                        0.06f, 0.26f, 4, c.accent);
+            // frill d'oreille membraneux
+            p.tri2(p.p(sx * hr * 0.80f, hy + hr * 0.45f, hz - hr * 0.25f),
+                   p.p(sx * hr * 0.80f, hy - hr * 0.35f, hz - hr * 0.25f),
+                   p.p(sx * hr * 1.55f, hy + hr * 0.10f, hz - hr * 0.55f), c.accent, 0);
+            if (c.d1()) { // crocs + dent
+                c.claw(sx * hr * 0.38f, hy - hr * 0.68f, hz + hr * 1.12f,
+                       0.11f, 0.25f, WHITE);
+                c.claw(sx * hr * 0.12f, hy - hr * 0.70f, hz + hr * 1.18f,
+                       0.08f, 0.25f, WHITE);
+            }
         }
+        c.mouth(0, hy - hr * 0.62f, hz + hr * 1.28f, hr * 0.55f);
         c.eyes(0, hy + hr * 0.15f, hz + hr * 0.85f, hr * 0.45f, 0.085f);
         c.wing(-0.38f, by + 0.42f, 0.05f, 0.85f * c.wingScale, c.dark, c.accent);
         c.wing(0.38f, by + 0.42f, 0.05f, 0.85f * c.wingScale, c.dark, c.accent);
-        c.crest(0, by + 0.46f, 0.35f, -0.60f, p.q == 2 ? 5 : 4, 0.24f, c.accent);
+        c.crest(0, by + 0.46f, 0.35f, -0.60f, p.q == 0 ? 3 : (c.d2() ? 5 : 4), 0.24f, c.accent);
+        c.shardRow(by + 0.44f, 0.22f, -0.48f, c.d2() ? 5 : 4, 0.19f, c.dark, 0.12f);
         c.tail(0, by + 0.05f, -0.68f, 0.95f, 0.16f, c.prim, c.accent, false);
-        p.octa(0, by + 0.02f, 0.58f, 0.11f, 0.17f, c.accent, 5);
+        if (p.q == 0) p.cone(0, by + 0.02f, 0.58f, 0.10f, 0.28f, 5, c.accent);
+        else p.octa(0, by + 0.02f, 0.58f, 0.11f, 0.17f, c.accent, 5);
         c.stageGear(0, hy, hz, hr, by + 0.48f, -0.08f);
     }
 
     private static void petSerpent(PetCtx c) {
         Pen p = c.p;
-        float lift = c.lift + c.bob * 0.5f;
-        // corps en S au sol, segments qui ondulent
+        float lift = c.lift + c.bob * 0.5f + c.hop;
+        float swayAmp = c.mode == 1 ? 0.08f : 0.22f;
+        // corps en S au sol, segments annelés qui ondulent
         int segN = p.q == 0 ? 6 : (p.q == 2 ? 8 : 7);
         for (int i = 0; i < segN; i++) {
             float t = i / (float) (segN - 1);
             float cz = 0.55f - t * 1.65f;
-            float cx = (float) Math.sin(c.phase * 2.2f - t * 4.5f) * 0.22f * (0.4f + t);
+            float cx = (float) Math.sin(c.phase * 2.2f - t * 4.5f) * swayAmp * (0.4f + t);
             float r = 0.30f * (1f - t * 0.55f) + 0.05f;
             float cy = r * 0.88f + lift + (i == 0 ? 0.28f : 0f);
-            p.sphere(cx, cy, cz, r, r * 0.85f, r * 1.25f, i % 2 == 0 ? c.prim : c.dark);
-            if (i % 3 == 0 && p.q > 0)
-                p.sphere(cx, cy - r * 0.45f, cz + r * 0.5f, r * 0.7f, r * 0.4f, r * 0.7f, c.belly);
+            float[] segCol = (c.markKind == 2 && i % 2 == 1) ? c.markCol
+                           : (i % 2 == 0 ? c.prim : c.dark);
+            c.sph(cx, cy, cz, r, r * 0.85f, r * 1.25f, segCol);
+            if (i % 3 == 0 && c.d1())
+                c.cap(cx, cy - r * 0.45f, cz + r * 0.5f, r * 0.7f, r * 0.4f, r * 0.7f, c.belly);
+            if (c.d1() && i > 0) // écaille dorsale
+                p.tri2(p.p(cx - r * 0.45f, cy + r * 0.72f, cz),
+                       p.p(cx + r * 0.45f, cy + r * 0.72f, cz),
+                       p.p(cx, cy + r * 1.35f, cz - r * 0.55f), c.accent, 0);
+            if (c.d2() && i % 2 == 0) // patch de flanc
+                c.patchX(cx + (i % 4 == 0 ? 1f : -1f) * (r + 0.01f), cy, cz,
+                         r * 0.38f, r * 0.45f, c.markCol);
         }
-        // tête levée, capuchon, langue fourchue
+        // tête levée, capuchon à motifs, langue fourchue, crochets
         float hx = (float) Math.sin(c.phase * 2.2f) * 0.09f;
-        float hr = 0.30f * c.headScale, hy = 0.78f + lift, hz = 0.78f;
-        p.sphere(hx, hy - 0.30f, hz - 0.28f, 0.20f, 0.34f, 0.22f, c.prim); // cou
-        for (float sx : new float[]{-1f, 1f})
-            p.sphere(hx + sx * hr * 1.05f, hy - hr * 0.25f, hz - hr * 0.55f,
-                     hr * 0.55f, hr * 0.95f, hr * 0.30f, c.accent);        // capuchon
-        p.sphere(hx, hy, hz, hr, hr * 0.88f, hr * 1.1f, c.prim);
-        p.sphere(hx, hy - hr * 0.40f, hz + hr * 0.75f, hr * 0.6f, hr * 0.4f, hr * 0.55f, c.belly);
+        float hr = 0.30f * c.headScale, hy = 0.88f + lift, hz = 0.78f;
+        c.cap(hx, hy - 0.30f, hz - 0.28f, 0.20f, 0.34f, 0.22f, c.prim); // cou
+        for (float sx : new float[]{-1f, 1f}) {
+            c.cap(hx + sx * hr * 1.05f, hy - hr * 0.25f, hz - hr * 0.55f,
+                  hr * 0.55f, hr * 0.95f, hr * 0.30f, c.accent);        // capuchon
+            if (c.d1()) c.discZ(hx + sx * hr * 1.05f, hy - hr * 0.10f, hz - hr * 0.22f,
+                                hr * 0.30f, hr * 0.42f, c.markCol, 7); // motif capuchon
+        }
+        c.sph(hx, hy, hz, hr, hr * 0.88f, hr * 1.1f, c.prim);
+        c.cap(hx, hy - hr * 0.40f, hz + hr * 0.75f, hr * 0.6f, hr * 0.4f, hr * 0.55f, c.belly);
+        c.mouth(hx, hy - hr * 0.58f, hz + hr * 1.18f, hr * 0.45f);
         c.eyes(hx, hy + hr * 0.18f, hz + hr * 0.82f, hr * 0.44f, 0.085f);
-        float tongue = 0.16f + 0.08f * (float) Math.sin(c.phase * 3f);
-        for (float sx : new float[]{-1f, 1f})
-            p.boxT(hx + sx * 0.045f, hy - hr * 0.42f, hz + hr * 1.25f + tongue / 2,
-                   0.035f, 0.035f, tongue, sx * 0.35f, 0, 0, RED);
+        if (c.mode != 1) {
+            float tongue = 0.16f + 0.08f * (float) Math.sin(c.phase * 3f);
+            for (float sx : new float[]{-1f, 1f})
+                p.boxT(hx + sx * 0.045f, hy - hr * 0.42f, hz + hr * 1.25f + tongue / 2,
+                       0.035f, 0.035f, tongue, sx * 0.35f, 0, 0, RED);
+            if (c.d1()) for (float sx : new float[]{-1f, 1f})
+                c.claw(hx + sx * hr * 0.35f, hy - hr * 0.62f, hz + hr * 1.05f,
+                       0.10f, 0.3f, WHITE);
+        }
         c.crest(hx, hy + hr * 0.85f, hz - 0.05f, hz - 0.35f, 3, 0.16f, c.accent);
         // grelot-gemme au bout de la queue
-        float tx = (float) Math.sin(c.phase * 2.2f - 4.5f) * 0.22f * 1.4f;
+        float tx = (float) Math.sin(c.phase * 2.2f - 4.5f) * swayAmp * 1.4f;
         p.octa(tx, 0.22f + lift, -1.28f, 0.13f, 0.20f, c.accent, 5);
         c.stageGear(hx, hy, hz, hr, 0.55f + lift, -0.3f);
     }
@@ -2550,35 +3133,62 @@ public final class Models47 {
     private static void petBird(PetCtx c) {
         Pen p = c.p;
         float by = 0.72f + c.lift + c.bob;
-        // pattes fines, pieds au sol
+        // pattes fines, doigts et griffes, pieds au sol
         for (float sx : new float[]{-0.16f, 0.16f}) {
-            float sw = (float) Math.sin(c.phase + (sx < 0 ? 0 : Math.PI));
-            float footY = c.flying ? c.lift + 0.15f : Math.max(0f, (float) Math.cos(
-                    c.phase + (sx < 0 ? 0 : Math.PI))) * 0.10f;
+            float sw = c.mode == 1 ? 0f
+                     : (float) Math.sin(c.phase + (sx < 0 ? 0 : Math.PI));
+            float footY = c.flying ? c.lift + 0.15f
+                        : c.mode == 1 ? 0f : c.mode == 2 ? c.hop
+                        : Math.max(0f, (float) Math.cos(c.phase + (sx < 0 ? 0 : Math.PI))) * 0.10f;
             p.cyl(sx, (by - 0.30f + footY) / 2, sw * 0.10f, 0.045f, 0.04f,
                   Math.max(0.15f, by - 0.30f - footY), 5, GOLD, false);
-            for (int tI = -1; tI <= 1; tI++)
+            for (int tI = -1; tI <= 1; tI++) {
                 p.boxT(sx + tI * 0.07f, footY + 0.03f, sw * 0.10f + 0.10f,
                        0.05f, 0.05f, 0.24f, tI * 0.45f, 0, 0, GOLD);
+                if (c.d1()) c.claw(sx + tI * 0.11f, footY + 0.03f, sw * 0.10f + 0.22f,
+                                   0.06f, 1f, INK);
+            }
         }
-        p.sphere(0, by, -0.02f, 0.44f, 0.50f, 0.52f, c.prim);
-        p.sphere(0, by - 0.18f, 0.22f, 0.33f, 0.36f, 0.34f, c.belly);
+        c.sph(0, by, -0.02f, 0.44f, 0.50f, 0.52f, c.prim);
+        c.cap(0, by - 0.18f, 0.22f, 0.33f, 0.36f, 0.34f, c.belly);
+        c.marks(by + 0.06f, -0.10f, 0.435f, 0.46f, 0.44f);
+        if (c.d1()) for (int i = 0; i < 3; i++) // arcs de plumes du ventre
+            c.arc(0, by - 0.02f - i * 0.16f, 0.52f - i * 0.04f, 0.20f - i * 0.03f,
+                  (float) Math.PI * 1.2f, (float) Math.PI * 1.8f, 0.035f, c.accent);
         float hr = 0.34f * c.headScale, hy = by + 0.55f, hz = 0.30f;
-        p.sphere(0, hy, hz, hr, hr * 0.95f, hr, c.prim);
-        // bec
-        p.cone(0, hy - hr * 0.22f, hz + hr * 1.05f, hr * 0.42f, hr * 0.85f, 6, GOLD);
-        p.box(0, hy - hr * 0.22f, hz + hr * 0.72f, hr * 0.7f, hr * 0.5f, hr * 0.5f, GOLD);
+        c.sph(0, hy, hz, hr, hr * 0.95f, hr, c.prim);
+        // bec en deux parties + narines
+        p.cone(0, hy - hr * 0.16f, hz + hr * 1.05f, hr * 0.42f, hr * 0.85f, 6, GOLD);
+        p.box(0, hy - hr * 0.18f, hz + hr * 0.72f, hr * 0.7f, hr * 0.45f, hr * 0.5f, GOLD);
+        if (c.d1()) {
+            p.box(0, hy - hr * 0.48f, hz + hr * 0.78f, hr * 0.55f, hr * 0.28f, hr * 0.55f,
+                  mix(GOLD, RED, 0.35f)); // bec inférieur
+            for (float sx : new float[]{-1f, 1f})
+                c.discZ(sx * hr * 0.20f, hy - hr * 0.02f, hz + hr * 0.98f,
+                        0.022f, 0.022f, INK, 5);
+        }
         c.eyes(0, hy + hr * 0.18f, hz + hr * 0.80f, hr * 0.44f, 0.09f);
-        // crête de plumes
+        // crête de plumes en shards
         for (int i = -1; i <= 1; i++)
-            p.boxT(i * 0.13f, hy + hr * 1.05f, hz - 0.08f, 0.10f, 0.42f, 0.05f,
-                   0, 0.45f, i * 0.4f, i == 0 ? c.accent : c.dark);
+            p.tri2(p.p(i * 0.13f - 0.06f, hy + hr * 0.80f, hz - 0.08f),
+                   p.p(i * 0.13f + 0.06f, hy + hr * 0.80f, hz - 0.08f),
+                   p.p(i * 0.22f, hy + hr * 1.65f, hz - 0.30f),
+                   i == 0 ? c.accent : c.dark, 0);
         c.wing(-0.36f, by + 0.18f, 0.02f, 0.62f * c.wingScale, c.dark, c.accent);
         c.wing(0.36f, by + 0.18f, 0.02f, 0.62f * c.wingScale, c.dark, c.accent);
-        // queue en éventail
-        for (int i = -2; i <= 2; i++)
+        if (c.d1()) for (float sx : new float[]{-1f, 1f}) // rangée de plumes d'aile
+            for (int i = 0; i < 3; i++)
+                p.tri2(p.p(sx * (0.55f + i * 0.16f), by + 0.28f - i * 0.10f, -0.10f - i * 0.08f),
+                       p.p(sx * (0.68f + i * 0.16f), by + 0.16f - i * 0.10f, -0.10f - i * 0.08f),
+                       p.p(sx * (0.62f + i * 0.16f), by - 0.08f - i * 0.08f, -0.34f - i * 0.06f),
+                       i % 2 == 0 ? c.accent : c.belly, 0);
+        // queue en éventail barrée
+        for (int i = -2; i <= 2; i++) {
             p.boxT(i * 0.13f, by + 0.05f, -0.72f, 0.13f, 0.05f, 0.62f,
                    i * 0.28f, -0.35f, 0, i % 2 == 0 ? c.accent : c.dark);
+            if (c.d1()) p.boxT(i * 0.17f, by - 0.02f, -0.95f, 0.13f, 0.055f, 0.14f,
+                               i * 0.28f, -0.35f, 0, c.belly);
+        }
         c.stageGear(0, hy, hz, hr, by + 0.50f, -0.02f);
     }
 
@@ -2586,33 +3196,52 @@ public final class Models47 {
         Pen p = c.p;
         float by = 0.68f + c.lift + c.bob;
         for (float sx : new float[]{-0.18f, 0.18f}) {
-            float footY = c.flying ? c.lift + 0.12f : 0f;
+            float footY = c.flying ? c.lift + 0.12f : c.hop;
             p.cyl(sx, (by - 0.42f + footY) / 2 + 0.05f, 0.05f, 0.06f, 0.055f,
                   Math.max(0.12f, by - 0.42f - footY), 5, GOLD, false);
-            for (int tI = -1; tI <= 1; tI++)
+            for (int tI = -1; tI <= 1; tI++) {
                 p.cone(sx + tI * 0.08f, footY + 0.09f, 0.16f, 0.045f, 0.16f, 4, GOLD);
+                if (c.d1()) c.claw(sx + tI * 0.08f, footY + 0.04f, 0.22f, 0.07f, 1f, INK);
+            }
         }
-        p.sphere(0, by, 0, 0.50f, 0.58f, 0.46f, c.prim);
-        p.sphere(0, by - 0.20f, 0.24f, 0.36f, 0.40f, 0.26f, c.belly);
-        // disque facial + grands yeux
+        c.sph(0, by, 0, 0.50f, 0.58f, 0.46f, c.prim);
+        c.cap(0, by - 0.20f, 0.24f, 0.36f, 0.40f, 0.26f, c.belly);
+        if (c.d1()) for (int i = 0; i < 3; i++) // chevrons du ventre
+            c.arc(0, by - 0.05f - i * 0.17f, 0.48f - i * 0.03f, 0.22f - i * 0.03f,
+                  (float) Math.PI * 1.2f, (float) Math.PI * 1.8f, 0.04f, c.dark);
+        // disque facial + grands yeux à iris
         float hy = by + 0.42f;
-        p.sphere(0, hy, 0.30f, 0.40f * c.headScale, 0.38f * c.headScale, 0.24f, c.belly);
-        for (float sx : new float[]{-1f, 1f}) {
-            p.sphere(sx * 0.19f, hy + 0.06f, 0.50f, 0.15f, 0.16f, 0.08f, WHITE);
-            p.sphere(sx * 0.19f, hy + 0.06f, 0.56f, 0.085f, 0.10f, 0.05f, INK);
-            p.sphere(sx * 0.22f, hy + 0.12f, 0.60f, 0.035f, 0.035f, 0.03f, WHITE);
-            p.cone(sx * 0.34f, hy + 0.48f, 0.05f, 0.13f, 0.36f, 4, c.dark); // aigrettes
+        c.cap(0, hy, 0.30f, 0.40f * c.headScale, 0.38f * c.headScale, 0.24f, c.belly);
+        if (c.d1()) { // anneau du disque facial
+            c.discZ(0, hy + 0.02f, 0.50f, 0.34f, 0.32f, c.accent, 10);
+            c.discZ(0, hy + 0.02f, 0.515f, 0.29f, 0.27f, c.belly, 10);
         }
-        p.cone(0, hy - 0.14f, 0.55f, 0.09f, 0.20f, 4, GOLD); // bec
-        // ailes plaquées qui battent
-        float flap = c.flying ? (float) Math.sin(c.phase * 2.2f) * 0.5f : 0.06f;
         for (float sx : new float[]{-1f, 1f}) {
-            p.sphere(sx * (0.52f + flap * 0.25f), by + 0.05f + flap * 0.3f, -0.05f,
-                     0.16f, 0.44f, 0.34f, c.dark);
-            p.sphere(sx * (0.55f + flap * 0.25f), by - 0.18f + flap * 0.3f, -0.08f,
-                     0.13f, 0.30f, 0.28f, c.accent);
+            c.eye(sx * 0.19f, hy + 0.06f, 0.52f, 0.135f);
+            p.cone(sx * 0.34f, hy + 0.48f, 0.05f, 0.13f, 0.36f, 4, c.dark); // aigrettes
+            if (c.d1()) p.tri2(p.p(sx * 0.30f, hy + 0.55f, 0.02f),
+                               p.p(sx * 0.42f, hy + 0.55f, 0.02f),
+                               p.p(sx * 0.48f, hy + 0.85f, -0.08f), c.accent, 0);
+        }
+        p.cone(0, hy - 0.14f, 0.55f, 0.09f, 0.20f, 4, GOLD); // bec crochu
+        if (c.d1()) c.claw(0, hy - 0.24f, 0.56f, 0.09f, 0.8f, mix(GOLD, RED, 0.3f));
+        // ailes plaquées qui battent, rangées de plumes
+        float flap = c.mode == 1 ? -0.05f
+                   : c.flying ? (float) Math.sin(c.phase * 2.2f) * 0.5f : 0.06f;
+        for (float sx : new float[]{-1f, 1f}) {
+            c.cap(sx * (0.52f + flap * 0.25f), by + 0.05f + flap * 0.3f, -0.05f,
+                  0.16f, 0.44f, 0.34f, c.dark);
+            c.cap(sx * (0.55f + flap * 0.25f), by - 0.18f + flap * 0.3f, -0.08f,
+                  0.13f, 0.30f, 0.28f, c.accent);
+            if (c.d1()) for (int i = 0; i < 3; i++)
+                p.tri2(p.p(sx * (0.66f + flap * 0.25f), by + 0.22f - i * 0.22f + flap * 0.3f, 0.12f),
+                       p.p(sx * (0.66f + flap * 0.25f), by + 0.22f - i * 0.22f + flap * 0.3f, -0.14f),
+                       p.p(sx * (0.72f + flap * 0.25f), by - 0.08f - i * 0.20f + flap * 0.3f, -0.30f),
+                       i % 2 == 0 ? c.belly : c.markCol, 0);
         }
         p.box(0, by - 0.42f, -0.48f, 0.42f, 0.08f, 0.34f, c.dark);
+        if (c.d1()) for (int i = -1; i <= 1; i++) // barres de queue
+            p.box(i * 0.14f, by - 0.40f, -0.62f, 0.09f, 0.09f, 0.10f, c.accent);
         c.stageGear(0, hy + 0.1f, 0.15f, 0.36f, by + 0.58f, 0f);
     }
 
@@ -2623,35 +3252,55 @@ public final class Models47 {
         for (float sx : new float[]{-1f, 1f}) {
             for (int i = 0; i < 3; i++) {
                 float lz = 0.35f - i * 0.38f;
-                float sw = (float) Math.sin(c.phase * 2f + i * 1.4f + (sx < 0 ? 0 : Math.PI)) * 0.08f;
-                float footY = c.flying ? c.lift + 0.10f : Math.max(0f, sw) * 0.6f;
+                float sw = c.mode == 1 ? 0f
+                         : (float) Math.sin(c.phase * 2f + i * 1.4f + (sx < 0 ? 0 : Math.PI)) * 0.08f;
+                float footY = c.flying ? c.lift + 0.10f
+                            : c.mode == 2 ? c.hop : Math.max(0f, sw) * 0.6f;
                 p.boxT(sx * 0.62f, by + 0.02f, lz, 0.55f, 0.11f, 0.11f, 0, 0, sx * -0.55f, c.dark);
-                p.boxT(sx * 0.92f, (by + footY) / 2 + 0.07f, lz + sw, 0.10f, by - footY + 0.02f, 0.10f,
-                       0, 0, sx * 0.35f, c.dark);
-                p.box(sx * 1.02f, footY + 0.04f, lz + sw, 0.16f, 0.08f, 0.16f, c.belly, true);
+                p.cyl(sx * 0.95f, (by + footY) / 2 + 0.05f, lz + sw, 0.055f, 0.045f,
+                      Math.max(0.12f, by - footY), 5, c.dark, false);
+                if (c.d1()) { // articulation + pointe
+                    c.patchX(sx * 0.90f, by + 0.16f, lz, 0.09f, 0.09f, c.accent);
+                    p.box(sx * 1.02f, footY + 0.04f, lz + sw, 0.16f, 0.08f, 0.16f, c.belly, c.flying);
+                }
             }
         }
-        // carapace large + motifs
-        p.sphere(0, by, 0, 0.72f, 0.42f, 0.58f, c.prim);
-        p.sphere(0, by + 0.16f, -0.05f, 0.55f, 0.30f, 0.44f, c.dark);
-        p.sphere(0, by - 0.18f, 0.28f, 0.48f, 0.26f, 0.34f, c.belly);
-        c.spots(by + 0.28f, -0.05f, 0.5f, 0.38f, p.q == 2 ? 4 : 2);
-        c.crest(0, by + 0.42f, 0.25f, -0.40f, 4, 0.18f, c.accent);
-        // yeux sur tiges
-        for (float sx : new float[]{-1f, 1f}) {
-            p.cyl(sx * 0.20f, by + 0.42f, 0.48f, 0.045f, 0.04f, 0.34f, 5, c.dark, false);
-            p.sphere(sx * 0.20f, by + 0.66f, 0.50f, 0.13f, 0.14f, 0.13f, WHITE);
-            p.sphere(sx * 0.20f, by + 0.68f, 0.60f, 0.07f, 0.08f, 0.05f, INK);
+        // carapace large en plaques + motifs
+        c.sph(0, by, 0, 0.72f, 0.42f, 0.58f, c.prim);
+        c.cap(0, by + 0.16f, -0.05f, 0.55f, 0.30f, 0.44f, c.dark);
+        c.cap(0, by - 0.18f, 0.28f, 0.48f, 0.26f, 0.34f, c.belly);
+        c.marks(by + 0.22f, -0.05f, 0.62f, 0.34f, 0.44f);
+        if (c.d1()) for (int i = -1; i <= 1; i++) // rivets de carapace
+            c.discZ(i * 0.30f, by + 0.30f, 0.38f, 0.05f, 0.05f, GOLD, 5);
+        c.crest(0, by + 0.42f, 0.25f, -0.40f, p.q == 0 ? 3 : 4, 0.18f, c.accent);
+        // bouche + antennes
+        c.mouth(0, by - 0.05f, 0.62f, 0.22f);
+        if (c.d1()) for (float sx : new float[]{-1f, 1f}) {
+            float sway = (float) Math.sin(c.phase * 2.4f + sx) * 0.05f;
+            p.tri2(p.p(sx * 0.24f, by + 0.20f, 0.52f), p.p(sx * 0.34f, by + 0.20f, 0.52f),
+                   p.p(sx * 0.42f + sway, by + 0.60f, 0.64f), c.dark, 0);
+            c.discZ(sx * 0.42f + sway, by + 0.62f, 0.66f, 0.06f, 0.06f, c.accent, 6);
         }
-        // grosses pinces qui claquent
-        float snap = 0.18f + 0.14f * (float) Math.sin(c.phase * 2.6f);
+        // yeux sur tiges à iris
+        for (float sx : new float[]{-1f, 1f}) {
+            p.cyl(sx * 0.20f, by + 0.42f, 0.48f, 0.045f, 0.04f, 0.34f, 4, c.dark, false);
+            c.cap(sx * 0.20f, by + 0.66f, 0.50f, 0.13f, 0.14f, 0.13f, WHITE);
+            c.eye(sx * 0.20f, by + 0.68f, 0.60f, 0.085f);
+        }
+        // grosses pinces dentées qui claquent
+        float snap = c.mode == 1 ? 0.05f
+                   : 0.18f + 0.14f * (float) Math.sin(c.phase * (c.mode == 2 ? 4f : 2.6f));
         for (float sx : new float[]{-1f, 1f}) {
             p.boxT(sx * 0.62f, by + 0.02f, 0.52f, 0.42f, 0.14f, 0.14f, sx * -0.5f, 0, 0, c.dark);
             float cx = sx * 0.88f, cy = by + 0.22f, cz = 0.78f;
-            p.sphere(cx, cy, cz, 0.28f, 0.31f, 0.31f, c.prim);
-            p.cone(cx + sx * 0.10f, cy + 0.30f, cz + 0.18f, 0.15f, 0.42f, 5, c.accent);
+            c.cap(cx, cy, cz, 0.28f, 0.31f, 0.31f, c.prim);
+            if (c.d1()) c.patchX(cx + sx * 0.27f, cy + 0.05f, cz, 0.14f, 0.16f, c.markCol);
+            c.claw(cx + sx * 0.10f, cy + 0.28f, cz + 0.16f, 0.30f, 1f, c.accent);
             p.boxT(cx - sx * 0.05f, cy + 0.28f, cz + 0.30f, 0.13f, 0.40f, 0.13f,
                    0, -0.5f - snap, sx * 0.3f, c.belly);
+            if (c.d1()) for (int i = 0; i < 2; i++) // dents de pince
+                c.claw(cx + sx * 0.05f, cy + 0.34f + i * 0.14f, cz + 0.30f,
+                       0.08f, 1f, WHITE);
         }
         c.stageGear(0, by + 0.55f, 0.35f, 0.30f, by + 0.45f, -0.05f);
     }
@@ -2660,21 +3309,34 @@ public final class Models47 {
         Pen p = c.p;
         float by = 0.50f + c.lift + c.bob * 0.6f;
         c.legs4(by - 0.12f, 0.42f, 0.42f, 0.13f, c.dark);
-        // carapace dôme à motifs hexagonaux suggérés
-        p.sphere(0, by - 0.05f, -0.05f, 0.62f, 0.42f, 0.70f, c.belly);
-        p.dome(0, by + 0.02f, -0.05f, 0.66f, 0.55f, c.prim);
-        p.sphere(0, by + 0.50f, -0.05f, 0.30f, 0.14f, 0.36f, c.accent);
+        // carapace dôme à plaques suggérées + bord
+        c.cap(0, by - 0.05f, -0.05f, 0.62f, 0.42f, 0.70f, c.belly);
+        c.domePet(0, by + 0.02f, -0.05f, 0.66f, 0.55f, c.prim);
+        c.cap(0, by + 0.50f, -0.05f, 0.30f, 0.14f, 0.36f, c.accent);
         for (int i = 0; i < 4; i++) {
             double a = i * Math.PI / 2 + 0.6;
-            p.sphere((float) Math.cos(a) * 0.42f, by + 0.34f, -0.05f + (float) Math.sin(a) * 0.46f,
-                     0.17f, 0.10f, 0.19f, i % 2 == 0 ? c.dark : c.accent);
+            c.cap((float) Math.cos(a) * 0.42f, by + 0.34f, -0.05f + (float) Math.sin(a) * 0.46f,
+                  0.17f, 0.10f, 0.19f, i % 2 == 0 ? c.dark : c.accent);
         }
-        p.cyl(0, by + 0.02f, -0.05f, 0.68f, 0.68f, 0.13f, p.seg(11), c.dark, false);
-        // tête + cou
+        if (c.d1()) { // plaque centrale losange + rivets du bord
+            c.discZ(0, by + 0.58f, 0.16f, 0.13f, 0.10f, c.markCol, 4);
+            for (int i = 0; i < (c.d2() ? 6 : 4); i++) {
+                double a = i * 2 * Math.PI / (c.d2() ? 6 : 4) + 0.4;
+                c.cap((float) Math.cos(a) * 0.66f, by + 0.06f,
+                      -0.05f + (float) Math.sin(a) * 0.66f, 0.055f, 0.055f, 0.055f, GOLD);
+            }
+        }
+        p.cyl(0, by + 0.02f, -0.05f, 0.68f, 0.68f, 0.13f,
+              p.q == 0 ? 8 : (p.q == 2 ? 12 : 9), c.dark, false);
+        // tête + cou, bouche et narines
         float hr = 0.27f * c.headScale, hy = by + 0.28f, hz = 0.78f;
-        p.sphere(0, hy - 0.14f, hz - 0.22f, 0.16f, 0.18f, 0.24f, c.prim);
-        p.sphere(0, hy, hz, hr, hr * 0.9f, hr, mix(c.prim, c.belly, 0.35f));
-        p.sphere(0, hy - hr * 0.45f, hz + hr * 0.6f, hr * 0.55f, hr * 0.35f, hr * 0.45f, c.belly);
+        c.cap(0, hy - 0.14f, hz - 0.22f, 0.16f, 0.18f, 0.24f, c.prim);
+        c.sph(0, hy, hz, hr, hr * 0.9f, hr, mix(c.prim, c.belly, 0.35f));
+        c.cap(0, hy - hr * 0.45f, hz + hr * 0.6f, hr * 0.55f, hr * 0.35f, hr * 0.45f, c.belly);
+        if (c.d1()) for (float sx : new float[]{-1f, 1f})
+            c.discZ(sx * hr * 0.20f, hy - hr * 0.30f, hz + hr * 1.0f,
+                    0.022f, 0.022f, INK, 5);
+        c.mouth(0, hy - hr * 0.62f, hz + hr * 0.95f, hr * 0.45f);
         c.eyes(0, hy + hr * 0.15f, hz + hr * 0.78f, hr * 0.44f, 0.075f);
         p.cone(0, by - 0.02f, -0.85f, 0.11f, 0.34f, 5, c.dark);
         c.stageGear(0, hy, hz, hr, by + 0.58f, -0.05f);
@@ -2683,38 +3345,52 @@ public final class Models47 {
     private static void petFish(PetCtx c) {
         Pen p = c.p;
         float by = 0.62f + c.lift + c.bob;
-        float sway = (float) Math.sin(c.phase * 2.4f) * 0.10f;
+        float sway = (float) Math.sin(c.phase * 2.4f) * (c.mode == 1 ? 0.04f : 0.10f);
         // corps poisson horizontal, museau rond
-        p.sphere(0, by, 0.05f, 0.40f, 0.46f, 0.66f, c.prim);
-        p.sphere(0, by - 0.20f, 0.22f, 0.30f, 0.30f, 0.44f, c.belly);
-        // écailles suggérées : bandes
+        c.sph(0, by, 0.05f, 0.40f, 0.46f, 0.66f, c.prim);
+        c.cap(0, by - 0.20f, 0.22f, 0.30f, 0.30f, 0.44f, c.belly);
+        c.marks(by + 0.05f, -0.05f, 0.395f, 0.42f, 0.48f);
+        // écailles suggérées : bandes + rangées de patches
         for (int i = 0; i < 2; i++)
             p.cyl(0, by, 0.28f - i * 0.42f, 0.42f - i * 0.05f, 0.42f - i * 0.05f,
-                  0.10f, p.seg(9), c.accent, false);
+                  0.10f, p.q == 0 ? 7 : (p.q == 2 ? 11 : 9), c.accent, false);
+        if (c.d1()) for (float sx : new float[]{-1f, 1f})
+            for (int i = 0; i < 3; i++)
+                c.patchX(sx * 0.40f, by + 0.16f - (i % 2) * 0.24f, 0.30f - i * 0.30f,
+                         0.10f, 0.13f, i % 2 == 0 ? c.accent : c.belly);
         float hr = 0.30f * c.headScale, hy = by + 0.10f, hz = 0.58f;
-        p.sphere(0, hy - 0.16f, hz + 0.16f, 0.16f, 0.13f, 0.14f, c.accent); // bouche
+        c.cap(0, hy - 0.16f, hz + 0.16f, 0.16f, 0.13f, 0.14f, c.accent); // bouche
+        c.mouth(0, hy - 0.16f, hz + 0.30f, 0.13f);
         c.eyes(0, hy + 0.14f, hz + 0.10f, 0.24f, 0.095f);
-        // nageoire dorsale + queue en éventail qui ondule
+        // nageoire dorsale à rayons + queue en éventail qui ondule
         p.tri2(p.p(0, by + 0.40f, 0.25f), p.p(0, by + 0.78f, -0.10f),
                p.p(0, by + 0.38f, -0.42f), c.accent, 0);
+        if (c.d1()) for (int i = 0; i < 3; i++)
+            p.tri2(p.p(0.015f, by + 0.42f, 0.18f - i * 0.22f),
+                   p.p(0.015f, by + 0.70f - i * 0.10f, -0.02f - i * 0.14f),
+                   p.p(0.015f, by + 0.42f, 0.02f - i * 0.22f), c.belly, 0);
         p.tri2(p.p(sway * 0.4f, by, -0.58f), p.p(sway, by + 0.52f, -1.12f),
                p.p(sway, by - 0.05f, -0.98f), c.dark, 0);
         p.tri2(p.p(sway * 0.4f, by, -0.58f), p.p(sway, by - 0.05f, -0.98f),
                p.p(sway, by - 0.52f, -1.12f), c.accent, 0);
+        if (c.d1()) for (int i = -1; i <= 1; i++) // rayons de queue
+            p.tri2(p.p(sway * 0.5f, by + i * 0.08f, -0.66f),
+                   p.p(sway + 0.03f, by + i * 0.38f, -1.06f),
+                   p.p(sway - 0.03f, by + i * 0.38f, -1.06f), c.belly, 0);
         // nageoires-ailes latérales (vol)
         c.wing(-0.34f, by + 0.05f, 0.18f, 0.58f * c.wingScale, c.accent, c.dark);
         c.wing(0.34f, by + 0.05f, 0.18f, 0.58f * c.wingScale, c.accent, c.dark);
         // petites nageoires ventrales touchant le sol si pas en vol
         for (float sx : new float[]{-1f, 1f}) {
-            float fy = c.flying ? c.lift + 0.18f : 0.03f;
+            float fy = c.flying ? c.lift + 0.18f : c.hop + 0.03f;
             p.tri2(p.p(sx * 0.22f, by - 0.38f, 0.30f), p.p(sx * 0.48f, fy, 0.42f),
                    p.p(sx * 0.30f, fy, 0.05f), c.accent, 0);
         }
         // bulles
-        if (p.q > 0) for (int i = 0; i < 3; i++) {
+        if (c.d1() && c.mode != 1) for (int i = 0; i < 3; i++) {
             float bb = ((c.phase * 0.4f + i * 0.33f) % 1f);
-            p.sphere(0.28f + i * 0.14f, by + 0.25f + bb * 0.7f, hz + 0.25f,
-                     0.07f, 0.07f, 0.07f, alpha(mix(WATER, WHITE, 0.5f), 0.7f));
+            c.sph(0.28f + i * 0.14f, by + 0.25f + bb * 0.7f, hz + 0.25f,
+                  0.07f, 0.07f, 0.07f, alpha(mix(WATER, WHITE, 0.5f), 0.7f));
         }
         c.stageGear(0, hy + 0.25f, hz - 0.1f, hr, by + 0.48f, 0f);
     }
@@ -2725,40 +3401,67 @@ public final class Models47 {
         float[] rock = mix(c.prim, STONE_D, 0.45f);
         float[] rockD = mix(c.dark, STONE_D, 0.4f);
         c.legs4(by - 0.35f, 0.34f, 0.30f, 0.16f, rockD);
-        // torse massif facetté
-        p.sphere(0, by, 0, 0.58f, 0.55f, 0.50f, rock);
-        p.sphere(0, by + 0.28f, 0.18f, 0.46f, 0.36f, 0.36f, mix(rock, c.belly, 0.2f));
+        // torse massif facetté en plaques
+        c.sph(0, by, 0, 0.58f, 0.55f, 0.50f, rock);
+        c.cap(0, by + 0.28f, 0.18f, 0.46f, 0.36f, 0.36f, mix(rock, c.belly, 0.2f));
+        if (c.d1()) for (float sx : new float[]{-1f, 1f}) // plaques d'épaule/flanc
+            c.patchX(sx * 0.575f, by + 0.05f, 0.05f, 0.26f, 0.28f, rockD);
         p.octa(0, by + 0.05f, 0.52f, 0.16f, 0.24f, c.accent, 5); // cœur cristal
-        // fissures lumineuses
-        p.boxT(-0.30f, by + 0.28f, 0.44f, 0.06f, 0.42f, 0.04f, 0, 0, 0.5f, c.accent);
-        p.boxT(0.34f, by - 0.05f, 0.42f, 0.06f, 0.36f, 0.04f, 0, 0, -0.6f, c.accent);
-        // bras énormes, poings au sol
+        if (c.d1()) c.discZ(0, by + 0.05f, 0.55f, 0.20f, 0.20f,
+                            alpha(c.accent, 0.45f), 8); // halo du cœur
+        // fissures lumineuses (bandes plates)
+        c.strip(-0.40f, by + 0.46f, -0.20f, by + 0.10f, 0.46f, 0.055f, c.accent);
+        c.strip(0.44f, by + 0.12f, 0.24f, by - 0.22f, 0.45f, 0.055f, c.accent);
+        if (c.d2()) c.strip(0.0f, by - 0.24f, 0.10f, by - 0.52f, 0.48f, 0.045f, c.accent);
+        // bras énormes, poings au sol, doigts en boîtes
         for (float sx : new float[]{-1f, 1f}) {
-            float sw = (float) Math.sin(c.phase + (sx < 0 ? Math.PI : 0)) * 0.10f;
-            float fistY = c.flying ? c.lift + 0.30f : 0.25f + Math.max(0f, sw) * 0.5f;
-            p.sphere(sx * 0.62f, by + 0.30f, 0.05f, 0.30f, 0.30f, 0.30f, rockD); // épaule
+            float sw = c.mode == 1 ? 0f
+                     : (float) Math.sin(c.phase + (sx < 0 ? Math.PI : 0)) * 0.10f;
+            float fistY = c.flying ? c.lift + 0.30f
+                        : 0.25f + c.hop + Math.max(0f, sw) * 0.5f;
+            c.cap(sx * 0.62f, by + 0.30f, 0.05f, 0.30f, 0.30f, 0.30f, rockD); // épaule
             p.boxT(sx * 0.74f, (by + fistY) / 2 + 0.05f, 0.10f + sw, 0.34f,
                    by - fistY + 0.25f, 0.34f, 0, -sw * 0.8f, sx * 0.10f, rock);
-            p.sphere(sx * 0.78f, fistY, 0.14f + sw * 1.6f, 0.30f, 0.24f, 0.32f, rockD); // poing
-            for (int fI = 0; fI < 3; fI++)
-                p.sphere(sx * 0.78f + (fI - 1) * 0.17f, fistY - 0.10f, 0.40f + sw * 1.6f,
-                         0.09f, 0.09f, 0.10f, rock);
+            if (c.d1()) p.box(sx * 0.74f, fistY + 0.42f, 0.12f + sw,
+                              0.40f, 0.16f, 0.40f, rockD); // bracelet de pierre
+            c.sph(sx * 0.78f, fistY, 0.14f + sw * 1.6f, 0.30f, 0.24f, 0.32f, rockD); // poing
+            if (c.d1()) for (int fI = 0; fI < 3; fI++)
+                p.box(sx * 0.78f + (fI - 1) * 0.17f, fistY - 0.10f, 0.40f + sw * 1.6f,
+                      0.15f, 0.15f, 0.16f, rock);
         }
-        // petite tête enfoncée, yeux lumineux
+        // petite tête enfoncée, yeux lumineux, mâchoire dentée
         float hr = 0.27f * c.headScale, hy = by + 0.62f, hz = 0.22f;
-        p.sphere(0, hy, hz, hr, hr * 0.9f, hr, rock);
+        c.sph(0, hy, hz, hr, hr * 0.9f, hr, rock);
         p.box(0, hy + hr * 0.55f, hz + hr * 0.55f, hr * 1.5f, hr * 0.4f, hr * 0.6f, rockD);
         for (float sx : new float[]{-1f, 1f}) {
-            p.sphere(sx * hr * 0.42f, hy + hr * 0.05f, hz + hr * 0.82f,
-                     0.065f, 0.075f, 0.05f, c.accent);
+            if (c.mode == 1) c.arc(sx * hr * 0.42f, hy + hr * 0.18f, hz + hr * 0.85f,
+                                   0.07f, (float) Math.PI * 1.15f, (float) Math.PI * 1.85f,
+                                   0.03f, c.accent);
+            else {
+                c.discZ(sx * hr * 0.42f, hy + hr * 0.05f, hz + hr * 0.86f,
+                        0.065f, 0.075f, c.accent, 7);
+                if (c.d1()) c.discZ(sx * hr * 0.45f, hy + hr * 0.12f, hz + hr * 0.90f,
+                                    0.022f, 0.022f, WHITE, 5);
+            }
             p.cone(sx * hr * 0.85f, hy + hr * 0.75f, hz - hr * 0.2f, 0.11f, 0.34f, 5, c.accent);
         }
         p.box(0, hy - hr * 0.55f, hz + hr * 0.72f, hr * 0.9f, hr * 0.35f, hr * 0.4f, rockD);
+        if (c.d1()) for (int i = -1; i <= 1; i++) // dents de pierre
+            c.claw(i * hr * 0.30f, hy - hr * 0.42f, hz + hr * 0.92f, 0.07f, 0.3f, c.belly);
         // cristaux du dos toujours (signature golem)
         for (int i = 0; i < 3; i++)
-            p.octa((i - 1) * 0.28f, by + 0.62f + (i == 1 ? 0.16f : 0f), -0.38f,
-                   0.14f, 0.34f + (i == 1 ? 0.14f : 0f), c.accent, 5);
-        if (p.q > 0) p.sphere(-0.45f, by + 0.52f, -0.2f, 0.22f, 0.14f, 0.22f, LEAF); // mousse
+            if (p.q == 0) p.cone((i - 1) * 0.28f, by + 0.62f + (i == 1 ? 0.16f : 0f), -0.38f,
+                                 0.14f, 0.55f + (i == 1 ? 0.22f : 0f), 5, c.accent);
+            else p.octa((i - 1) * 0.28f, by + 0.62f + (i == 1 ? 0.16f : 0f), -0.38f,
+                        0.14f, 0.34f + (i == 1 ? 0.14f : 0f), c.accent, 5);
+        if (c.d1()) { // mousse + petite fleur selon seed
+            c.cap(-0.45f, by + 0.52f, -0.2f, 0.22f, 0.14f, 0.22f, LEAF);
+            if (c.headVar == 0) {
+                c.discZ(-0.45f, by + 0.66f, -0.05f, 0.07f, 0.07f,
+                        new float[]{1f, 0.6f, 0.75f}, 6);
+                c.discZ(-0.45f, by + 0.66f, -0.03f, 0.03f, 0.03f, GOLD, 5);
+            }
+        }
         c.stageGear(0, hy, hz, hr, by + 0.72f, -0.1f);
     }
 
@@ -2769,28 +3472,35 @@ public final class Models47 {
         for (float sx : new float[]{-1f, 1f}) {
             for (int i = 0; i < 2; i++) {
                 float lz = 0.18f - i * 0.30f;
-                float footY = c.flying ? c.lift + 0.12f : 0.03f;
+                float footY = c.flying ? c.lift + 0.12f : c.hop + 0.03f;
                 p.boxT(sx * 0.22f, (by - 0.25f + footY) / 2, lz, 0.05f,
                        by - 0.25f - footY, 0.05f, 0, 0, sx * 0.35f, c.dark);
-                p.box(sx * 0.34f, footY, lz + 0.05f, 0.14f, 0.05f, 0.20f, c.dark, true);
+                p.box(sx * 0.34f, footY, lz + 0.05f, 0.14f, 0.05f, 0.20f, c.dark, c.flying);
             }
         }
-        // corps capsule verticale + abdomen
-        p.sphere(0, by, 0.05f, 0.24f, 0.38f, 0.26f, c.dark);
-        p.sphere(0, by - 0.28f, -0.28f, 0.20f, 0.26f, 0.36f, c.prim);
-        p.sphere(0, by - 0.05f, 0.26f, 0.17f, 0.26f, 0.14f, c.belly);
+        // corps capsule verticale + abdomen annelé
+        c.sph(0, by, 0.05f, 0.24f, 0.38f, 0.26f, c.dark);
+        c.cap(0, by - 0.28f, -0.28f, 0.20f, 0.26f, 0.36f, c.prim);
+        if (c.d1()) for (int i = 0; i < 2; i++)
+            p.cyl(0, by - 0.18f - i * 0.20f, -0.20f - i * 0.16f, 0.21f, 0.21f, 0.07f,
+                  7, c.accent, false);
+        c.cap(0, by - 0.05f, 0.26f, 0.17f, 0.26f, 0.14f, c.belly);
         float hr = 0.27f * c.headScale, hy = by + 0.52f, hz = 0.12f;
-        p.sphere(0, hy, hz, hr, hr * 0.95f, hr, mix(c.prim, c.belly, 0.3f));
+        c.sph(0, hy, hz, hr, hr * 0.95f, hr, mix(c.prim, c.belly, 0.3f));
+        c.mouth(0, hy - hr * 0.55f, hz + hr * 0.85f, hr * 0.40f);
         c.eyes(0, hy + hr * 0.10f, hz + hr * 0.80f, hr * 0.42f, 0.085f);
         // antennes à boules
         for (float sx : new float[]{-1f, 1f}) {
             float sway = (float) Math.sin(c.phase * 2f + sx) * 0.05f;
             p.boxT(sx * 0.16f, hy + hr * 0.95f, hz, 0.04f, 0.44f, 0.04f, 0, 0, sx * -0.45f, c.dark);
-            p.sphere(sx * 0.30f + sway, hy + hr * 1.45f, hz, 0.09f, 0.09f, 0.09f, c.accent);
+            c.cap(sx * 0.30f + sway, hy + hr * 1.45f, hz, 0.09f, 0.09f, 0.09f, c.accent);
+            if (c.d1()) c.discZ(sx * 0.30f + sway, hy + hr * 1.48f, hz + 0.07f,
+                                0.04f, 0.04f, WHITE, 5);
         }
-        // 4 grandes ailes à pois, battement ample
-        float flap = c.flying ? (float) Math.sin(c.phase * 3.2f) * 0.65f
-                              : 0.25f + (float) Math.sin(c.phase * 1.6f) * 0.18f;
+        // 4 grandes ailes à pois et bordure, battement ample
+        float flap = c.mode == 1 ? -0.10f
+                   : c.flying ? (float) Math.sin(c.phase * 3.2f) * 0.65f
+                   : 0.25f + (float) Math.sin(c.phase * 1.6f) * 0.18f;
         float ws = c.wingScale;
         for (float sx : new float[]{-1f, 1f}) {
             float tipX = sx * 1.05f * ws, tipY = by + 0.55f + flap * 0.75f;
@@ -2799,13 +3509,19 @@ public final class Models47 {
             p.tri2(p.p(sx * 0.14f, by + 0.05f, -0.05f),
                    p.p(sx * 0.78f * ws, by - 0.05f + flap * 0.45f, -0.42f),
                    p.p(sx * 0.62f * ws, by - 0.62f + flap * 0.35f, -0.62f), c.accent, 0);
-            // pois des ailes
-            p.sphere(sx * 0.68f * ws, by + 0.30f + flap * 0.55f, -0.22f,
-                     0.15f, 0.13f, 0.05f, c.belly);
-            p.sphere(sx * 0.48f * ws, by - 0.28f + flap * 0.38f, -0.48f,
-                     0.11f, 0.10f, 0.05f, GOLD);
-            p.sphere(sx * 0.88f * ws, by + 0.42f + flap * 0.65f, -0.16f,
-                     0.09f, 0.08f, 0.05f, c.dark);
+            // pois des ailes en patches plats (symétriques, seed)
+            c.discZ(sx * 0.68f * ws, by + 0.30f + flap * 0.55f, -0.20f,
+                    0.15f, 0.13f, c.belly, 8);
+            c.discZ(sx * 0.68f * ws, by + 0.30f + flap * 0.55f, -0.18f,
+                    0.08f, 0.07f, c.markCol, 7);
+            c.discZ(sx * 0.48f * ws, by - 0.28f + flap * 0.38f, -0.46f,
+                    0.11f, 0.10f, GOLD, 7);
+            c.discZ(sx * 0.88f * ws, by + 0.42f + flap * 0.65f, -0.14f,
+                    0.09f, 0.08f, c.dark, 7);
+            if (c.d1()) // bordure claire de l'aile haute
+                p.tri2(p.p(tipX, tipY, -0.16f),
+                       p.p(sx * 0.78f * ws, by - 0.05f + flap * 0.45f, -0.40f),
+                       p.p(sx * 0.92f * ws, by + 0.30f + flap * 0.62f, -0.30f), c.belly, 0);
         }
         c.stageGear(0, hy, hz, hr, by + 0.40f, -0.05f);
     }
@@ -2813,85 +3529,124 @@ public final class Models47 {
     private static void petHorse(PetCtx c) {
         Pen p = c.p;
         float by = 0.78f + c.lift + c.bob;
-        // jambes longues, sabots dorés
+        // jambes longues, sabots dorés à fer
         float[][] hips = {{-0.26f, 0.40f, 0f}, {0.26f, 0.40f, 3.14f},
                           {-0.26f, -0.42f, 3.14f}, {0.26f, -0.42f, 0f}};
         for (float[] h : hips) {
-            float sw = (float) Math.sin(c.phase + h[2]);
+            float sw = c.mode == 1 ? 0f : (float) Math.sin(c.phase + h[2]);
             float footZ = h[1] + (c.flying ? -0.18f : sw * 0.22f);
             float footY = c.flying ? c.lift + 0.16f
-                                   : Math.max(0f, (float) Math.cos(c.phase + h[2])) * 0.14f;
+                        : c.mode == 1 ? 0f : c.mode == 2 ? c.hop
+                        : Math.max(0f, (float) Math.cos(c.phase + h[2])) * 0.14f;
             float len = Math.max(0.2f, by - 0.12f - footY);
             float pitch = -(float) Math.asin(clampf((footZ - h[1]) / len, -0.8f, 0.8f));
-            p.boxT(h[0], (by - 0.12f + footY) / 2, (h[1] + footZ) / 2,
+            p.boxT(h[0], (by - 0.12f + footY) / 2 + 0.035f, (h[1] + footZ) / 2,
                    0.17f, len, 0.19f, 0, pitch, 0, c.prim);
-            p.box(h[0], footY + 0.06f, footZ + 0.03f, 0.20f, 0.12f, 0.24f, GOLD, true);
+            if (c.d2()) p.box(h[0], footY + 0.17f, footZ, 0.19f, 0.10f, 0.21f, c.belly);
+            p.box(h[0], footY + 0.06f, footZ + 0.03f, 0.20f, 0.12f, 0.24f, GOLD, c.flying);
         }
-        p.sphere(0, by, -0.02f, 0.42f, 0.42f, 0.66f, c.prim);
-        p.sphere(0, by - 0.18f, 0.08f, 0.33f, 0.30f, 0.52f, c.belly);
+        c.sph(0, by, -0.02f, 0.42f, 0.42f, 0.66f, c.prim);
+        c.cap(0, by - 0.18f, 0.08f, 0.33f, 0.30f, 0.52f, c.belly);
+        c.marks(by + 0.05f, -0.10f, 0.415f, 0.39f, 0.55f);
         // encolure inclinée + tête longue
         p.boxT(0, by + 0.42f, 0.58f, 0.34f, 0.85f, 0.40f, 0, 0.55f, 0, c.prim);
         float hr = 0.27f * c.headScale, hy = by + 0.82f, hz = 0.92f;
-        p.sphere(0, hy, hz, hr * 0.9f, hr, hr * 1.15f, c.prim);
+        c.sph(0, hy, hz, hr * 0.9f, hr, hr * 1.15f, c.prim);
         p.box(0, hy - hr * 0.55f, hz + hr * 1.05f, hr * 0.85f, hr * 0.7f, hr * 0.95f, c.belly);
         for (float sx : new float[]{-1f, 1f}) {
-            p.sphere(sx * hr * 0.22f, hy - hr * 0.45f, hz + hr * 1.48f, 0.04f, 0.035f, 0.04f, INK);
-            p.cone(sx * hr * 0.55f, hy + hr * 1.05f, hz - hr * 0.35f, 0.09f, 0.28f, 4, c.dark);
+            c.discZ(sx * hr * 0.22f, hy - hr * 0.45f, hz + hr * 1.54f, 0.038f, 0.033f, INK, 5);
+            float tw = sx * c.earTwitch;
+            p.cone(sx * hr * 0.55f + tw, hy + hr * 1.05f, hz - hr * 0.35f, 0.09f, 0.28f, 4, c.dark);
+            if (c.d1()) p.cone(sx * hr * 0.55f + tw, hy + hr * 0.98f, hz - hr * 0.22f,
+                               0.05f, 0.18f, 4, new float[]{1f, 0.6f, 0.7f});
         }
+        c.mouth(0, hy - hr * 0.85f, hz + hr * 1.45f, hr * 0.45f);
         c.eyes(0, hy + hr * 0.22f, hz + hr * 0.72f, hr * 0.52f, 0.075f);
-        // crinière en mèches + toupet
-        for (int i = 0; i < 4; i++) {
-            float t = i / 3f;
-            p.boxT(0.10f, by + 0.78f - t * 0.55f, 0.78f - t * 0.42f, 0.14f, 0.52f, 0.30f,
-                   0, 0.55f, 0.15f, i % 2 == 0 ? c.accent : c.dark);
+        // crinière en mèches shards + toupet
+        for (int i = 0; i < 5; i++) {
+            float t = i / 4f;
+            float mx = 0.14f, my = by + 0.85f - t * 0.62f, mz = 0.72f - t * 0.48f;
+            p.tri2(p.p(mx - 0.05f, my + 0.22f, mz + 0.10f),
+                   p.p(mx + 0.16f, my + 0.18f, mz - 0.12f),
+                   p.p(mx + 0.10f, my - 0.38f, mz - 0.05f),
+                   i % 2 == 0 ? c.accent : c.dark, 0);
+            if (c.d1()) p.tri2(p.p(-mx + 0.05f, my + 0.22f, mz + 0.10f),
+                               p.p(-mx - 0.16f, my + 0.18f, mz - 0.12f),
+                               p.p(-mx - 0.10f, my - 0.34f, mz - 0.05f),
+                               i % 2 == 0 ? c.dark : c.accent, 0);
         }
-        p.boxT(0, hy + hr * 0.85f, hz + hr * 0.25f, 0.16f, 0.40f, 0.26f, 0, 0.5f, 0, c.accent);
-        if (c.stage >= 3) p.cone(0, hy + hr * 1.35f, hz + hr * 0.45f, 0.07f, 0.42f, 6, GOLD);
-        // queue crinière
-        float wag = (float) Math.sin(c.phase * 1.7f) * 0.10f;
-        p.sphere(wag * 0.5f, by + 0.12f, -0.78f, 0.16f, 0.34f, 0.20f, c.dark);
-        p.sphere(wag, by - 0.28f, -0.88f, 0.18f, 0.36f, 0.20f, c.accent);
-        c.spots(by + 0.08f, -0.15f, 0.40f, 0.45f, p.q == 0 ? 2 : 3);
+        p.tri2(p.p(-0.09f, hy + hr * 0.95f, hz + hr * 0.30f),
+               p.p(0.09f, hy + hr * 0.95f, hz + hr * 0.30f),
+               p.p(0, hy + hr * 0.45f, hz + hr * 0.75f), c.accent, 0); // toupet
+        if (c.stage >= 3) { // corne spiralée à anneaux
+            p.cone(0, hy + hr * 1.35f, hz + hr * 0.45f, 0.07f, 0.42f, 6, GOLD);
+            if (c.d1()) for (int i = 0; i < 2; i++)
+                p.cyl(0, hy + hr * (1.22f + i * 0.28f), hz + hr * 0.45f,
+                      0.075f - i * 0.02f, 0.075f - i * 0.02f, 0.05f, 6, c.accent, false);
+        }
+        // queue crinière en mèches
+        float wag = (float) Math.sin(c.phase * 1.7f) * (c.mode == 1 ? 0.04f : 0.10f);
+        c.cap(wag * 0.5f, by + 0.12f, -0.78f, 0.16f, 0.34f, 0.20f, c.dark);
+        c.cap(wag, by - 0.28f, -0.88f, 0.18f, 0.36f, 0.20f, c.accent);
+        if (c.d1()) for (int i = -1; i <= 1; i++)
+            p.tri2(p.p(wag + i * 0.12f - 0.06f, by - 0.45f, -0.92f),
+                   p.p(wag + i * 0.12f + 0.06f, by - 0.45f, -0.92f),
+                   p.p(wag * 1.4f + i * 0.16f, by - 0.68f, -1.02f),
+                   i == 0 ? c.accent : c.dark, 0);
         c.stageGear(0, hy, hz, hr, by + 0.44f, -0.02f);
     }
 
     private static void petFrog(PetCtx c) {
         Pen p = c.p;
-        float hop = c.flying ? 0f : Math.abs((float) Math.sin(c.phase)) * 0.16f;
-        float by = 0.46f + c.lift + hop;
+        float hopF = c.flying || c.mode == 1 ? 0f
+                   : Math.abs((float) Math.sin(c.phase)) * (c.mode == 2 ? 0.22f : 0.16f);
+        float by = 0.46f + c.lift + hopF;
         // cuisses arrière repliées, pieds palmés au sol
         for (float sx : new float[]{-1f, 1f}) {
-            p.sphere(sx * 0.52f, by - 0.08f, -0.28f, 0.30f, 0.34f, 0.42f, c.prim);
+            c.sph(sx * 0.52f, by - 0.08f, -0.28f, 0.30f, 0.34f, 0.42f, c.prim);
+            if (c.d1()) c.patchX(sx * 0.81f, by + 0.02f, -0.28f, 0.16f, 0.22f, c.markCol);
             float footY = c.flying ? c.lift + 0.10f : 0.05f;
-            p.box(sx * 0.58f, footY, 0.28f, 0.30f, 0.09f, 0.52f, c.accent, true);
-            for (int tI = -1; tI <= 1; tI += (p.q == 2 ? 1 : 2))
-                p.sphere(sx * 0.58f + tI * 0.11f, footY + 0.02f, 0.58f, 0.06f, 0.05f, 0.08f, c.accent);
+            p.box(sx * 0.58f, footY, 0.28f, 0.30f, 0.09f, 0.52f, c.accent, c.flying);
+            for (int tI = -1; tI <= 1; tI += (c.d2() ? 1 : 2))
+                c.cap(sx * 0.58f + tI * 0.11f, footY + 0.02f, 0.58f, 0.06f, 0.05f, 0.08f, c.accent);
             // pattes avant fines
-            float sw = (float) Math.sin(c.phase + (sx < 0 ? 0 : Math.PI)) * 0.08f;
+            float sw = c.mode == 1 ? 0f
+                     : (float) Math.sin(c.phase + (sx < 0 ? 0 : Math.PI)) * 0.08f;
             p.boxT(sx * 0.34f, (by - 0.15f + footY) / 2 + 0.05f, 0.42f + sw,
                    0.11f, by - 0.15f - footY + 0.1f, 0.11f, 0, -sw, 0, c.prim);
-            p.box(sx * 0.34f, footY, 0.55f + sw, 0.20f, 0.07f, 0.30f, c.accent, true);
+            p.box(sx * 0.34f, footY, 0.55f + sw, 0.20f, 0.07f, 0.30f, c.accent, c.flying);
+            if (c.d1()) for (int tI = -1; tI <= 1; tI += 2)
+                c.cap(sx * 0.34f + tI * 0.07f, footY + 0.02f, 0.72f + sw,
+                      0.045f, 0.04f, 0.06f, c.accent);
         }
         // corps large et bas, ventre clair
-        p.sphere(0, by, 0, 0.58f, 0.44f, 0.56f, c.prim);
-        p.sphere(0, by - 0.13f, 0.24f, 0.42f, 0.30f, 0.36f, c.belly);
-        c.spots(by + 0.22f, -0.15f, 0.48f, 0.4f, p.q == 2 ? 4 : 3);
+        c.sph(0, by, 0, 0.58f, 0.44f, 0.56f, c.prim);
+        c.cap(0, by - 0.13f, 0.24f, 0.42f, 0.30f, 0.36f, c.belly);
+        c.marks(by + 0.20f, -0.18f, 0.54f, 0.36f, 0.42f);
         // grands yeux sur le dessus + bouche large
         float hy = by + 0.40f;
         for (float sx : new float[]{-1f, 1f}) {
-            p.sphere(sx * 0.27f, hy + 0.02f, 0.36f, 0.155f, 0.165f, 0.15f, WHITE);
-            p.sphere(sx * 0.27f, hy + 0.06f, 0.50f, 0.07f, 0.085f, 0.05f, INK);
-            p.sphere(sx * 0.30f, hy + 0.11f, 0.54f, 0.03f, 0.03f, 0.025f, WHITE);
-            p.sphere(sx * 0.48f, by + 0.02f, 0.42f, 0.11f, 0.07f, 0.07f,
-                     alpha(new float[]{1f, 0.55f, 0.65f}, 0.85f));
+            c.cap(sx * 0.27f, hy + 0.02f, 0.36f, 0.155f, 0.165f, 0.15f, c.prim);
+            c.eye(sx * 0.27f, hy + 0.06f, 0.48f, 0.115f);
+            c.discZ(sx * 0.48f, by + 0.02f, 0.50f, 0.11f, 0.07f,
+                    alpha(new float[]{1f, 0.55f, 0.65f}, 0.85f), 6);
         }
-        p.box(0, by + 0.10f, 0.54f, 0.55f, 0.05f, 0.05f, c.dark); // sourire
-        p.boxT(-0.30f, by + 0.14f, 0.50f, 0.16f, 0.05f, 0.05f, 0, 0, 0.5f, c.dark);
-        p.boxT(0.30f, by + 0.14f, 0.50f, 0.16f, 0.05f, 0.05f, 0, 0, -0.5f, c.dark);
+        if (c.mode == 2) { // langue de joie
+            c.mouth(0, by + 0.02f, 0.58f, 0.30f);
+            p.boxT(0, by - 0.02f, 0.78f, 0.11f, 0.04f, 0.42f, 0, 0.25f, 0,
+                   new float[]{1f, 0.5f, 0.62f});
+        } else {
+            p.box(0, by + 0.10f, 0.54f, 0.55f, 0.05f, 0.05f, c.dark); // sourire
+            p.boxT(-0.30f, by + 0.14f, 0.50f, 0.16f, 0.05f, 0.05f, 0, 0, 0.5f, c.dark);
+            p.boxT(0.30f, by + 0.14f, 0.50f, 0.16f, 0.05f, 0.05f, 0, 0, -0.5f, c.dark);
+            if (c.d1()) for (float sx : new float[]{-1f, 1f}) // narines
+                c.discZ(sx * 0.10f, by + 0.22f, 0.55f, 0.025f, 0.025f, INK, 5);
+        }
         // feuille-chapeau si nature, sinon gemme
         if (c.el == 2) {
-            p.sphere(0.12f, hy + 0.22f, 0.18f, 0.30f, 0.08f, 0.38f, LEAF);
+            c.sph(0.12f, hy + 0.22f, 0.18f, 0.30f, 0.08f, 0.38f, LEAF);
             p.cyl(0.12f, hy + 0.30f, 0.05f, 0.035f, 0.03f, 0.22f, 4, LEAF_D, false);
+            if (c.d1()) c.strip(0.12f, hy + 0.28f, 0.12f, hy + 0.28f, 0.50f, 0.03f, LEAF_D);
         } else {
             p.octa(0, hy + 0.24f, 0.22f, 0.11f, 0.17f, c.accent, 5);
         }
@@ -2901,41 +3656,78 @@ public final class Models47 {
     private static void petLantern(PetCtx c) {
         Pen p = c.p;
         float by = 0.94f + c.lift + c.bob;
-        // petites jambes + chaussures
+        // petites jambes + chaussures à semelle
         for (float sx : new float[]{-0.17f, 0.17f}) {
-            float sw = (float) Math.sin(c.phase + (sx < 0 ? 0 : Math.PI));
+            float sw = c.mode == 1 ? 0f
+                     : (float) Math.sin(c.phase + (sx < 0 ? 0 : Math.PI));
             float footY = c.flying ? c.lift + 0.14f
-                                   : Math.max(0f, (float) Math.cos(c.phase + (sx < 0 ? 0 : Math.PI))) * 0.11f;
-            p.boxT(sx, (by - 0.48f + footY) / 2, sw * 0.09f, 0.13f,
+                        : c.mode == 1 ? 0f : c.mode == 2 ? c.hop
+                        : Math.max(0f, (float) Math.cos(c.phase + (sx < 0 ? 0 : Math.PI))) * 0.11f;
+            p.boxT(sx, (by - 0.48f + footY) / 2 + 0.03f, sw * 0.09f, 0.13f,
                    Math.max(0.15f, by - 0.48f - footY), 0.13f, 0, -sw * 0.3f, 0, c.dark);
-            p.box(sx, footY + 0.05f, sw * 0.09f + 0.06f, 0.20f, 0.10f, 0.30f, RED, true);
+            p.box(sx, footY + 0.05f, sw * 0.09f + 0.06f, 0.20f, 0.10f, 0.30f, RED, c.flying);
+            if (c.d1()) p.box(sx, footY + 0.015f, sw * 0.09f + 0.06f,
+                              0.22f, 0.03f, 0.32f, WHITE, true);
         }
-        // corps lanterne côtelée, flamme glow au centre
-        p.sphere(0, by, 0, 0.52f, 0.56f, 0.52f, mix(c.prim, GLOW, 0.30f));
+        // corps lanterne côtelée, flamme en couches au centre
+        c.sph(0, by, 0, 0.52f, 0.56f, 0.52f, mix(c.prim, GLOW, 0.30f));
         for (int i = 0; i < (p.q == 0 ? 4 : 6); i++) {
             double a = i * Math.PI / (p.q == 0 ? 2 : 3) + 0.4;
             float rx = (float) Math.cos(a) * 0.53f, rz = (float) Math.sin(a) * 0.53f;
             p.boxT(rx, by, rz, 0.07f, 1.02f, 0.07f, 0, 0, (float) Math.cos(a) * 0.12f, c.dark);
         }
-        p.sphere(0, by - 0.05f, 0.30f, 0.26f, 0.34f, 0.24f, GLOW);
-        p.cone(0, by + 0.08f, 0.34f, 0.13f, 0.34f, 6, new float[]{1f, 0.60f, 0.15f});
+        if (c.d1()) { // motifs étoiles/losanges selon seed sur les flancs
+            for (float sx : new float[]{-1f, 1f}) {
+                if (c.markKind == 3) {
+                    float px = sx * 0.53f;
+                    p.quad(p.p(px, by + 0.18f, 0), p.p(px, by, 0.14f),
+                           p.p(px, by - 0.18f, 0), p.p(px, by, -0.14f), c.markCol, 0);
+                } else {
+                    c.patchX(sx * 0.53f, by + 0.10f, 0, 0.13f, 0.13f, c.markCol);
+                    c.patchX(sx * 0.53f, by - 0.22f, 0.18f, 0.09f, 0.09f, GOLD);
+                }
+            }
+        }
+        c.cap(0, by - 0.05f, 0.30f, 0.26f, 0.34f, 0.24f, GLOW);
+        float flameSway = (float) Math.sin(c.phase * 2.6f) * 0.04f;
+        p.cone(flameSway, by + 0.08f, 0.34f, 0.13f, 0.34f, 6, new float[]{1f, 0.60f, 0.15f});
+        if (c.d1()) p.cone(flameSway * 1.6f, by + 0.04f, 0.38f, 0.07f, 0.22f, 5,
+                           new float[]{1f, 0.88f, 0.45f});
         // chapeau + anneau + gland
-        p.cyl(0, by + 0.60f, 0, 0.34f, 0.28f, 0.16f, p.seg(9), c.dark, true);
-        p.cone(0, by + 0.82f, 0, 0.30f, 0.30f, p.seg(8), RED);
-        p.torusZ(0, by + 1.08f, 0, 0.16f, 0.035f, GOLD, 0);
-        p.cyl(0, by - 0.62f, 0, 0.26f, 0.30f, 0.14f, p.seg(9), c.dark, false);
+        p.cyl(0, by + 0.60f, 0, 0.34f, 0.28f, 0.16f,
+              p.q == 0 ? 7 : (p.q == 2 ? 11 : 8), c.dark, true);
+        p.cone(0, by + 0.82f, 0, 0.30f, 0.30f, p.q == 0 ? 6 : 8, RED);
+        if (c.d1()) c.discZ(0, by + 0.82f, 0.26f, 0.07f, 0.07f, GOLD, 6);
+        // anneau supérieur en bandes (moins cher qu'un tore)
+        {
+            int seg = p.q == 0 ? 6 : 7;
+            for (int i = 0; i < seg; i++) {
+                double a0 = i * 2 * Math.PI / seg, a1 = (i + 1) * 2 * Math.PI / seg;
+                p.quad2(p.p((float) Math.cos(a0) * 0.13f, by + 1.08f + (float) Math.sin(a0) * 0.13f, 0),
+                        p.p((float) Math.cos(a1) * 0.13f, by + 1.08f + (float) Math.sin(a1) * 0.13f, 0),
+                        p.p((float) Math.cos(a1) * 0.19f, by + 1.08f + (float) Math.sin(a1) * 0.19f, 0),
+                        p.p((float) Math.cos(a0) * 0.19f, by + 1.08f + (float) Math.sin(a0) * 0.19f, 0),
+                        GOLD, 0);
+            }
+        }
+        p.cyl(0, by - 0.62f, 0, 0.26f, 0.30f, 0.14f,
+              p.q == 0 ? 7 : (p.q == 2 ? 11 : 8), c.dark, false);
         float sway = (float) Math.sin(c.phase * 1.8f) * 0.08f;
         p.cyl(sway * 0.5f, by - 0.76f, 0, 0.035f, 0.035f, 0.16f, 4, GOLD, false);
         p.cyl(sway, by - 0.82f, 0, 0.02f, 0.11f, 0.22f, 6, RED, false);
         // visage sur la lanterne
         float hy = by + 0.22f;
         c.eyes(0, hy, 0.48f, 0.20f, 0.085f);
-        p.sphere(0, hy - 0.20f, 0.50f, 0.07f, 0.05f, 0.04f, INK);
-        // bras fins qui balancent
+        c.mouth(0, hy - 0.22f, 0.52f, 0.16f);
+        // bras fins qui balancent, mains à doigts
         for (float sx : new float[]{-1f, 1f}) {
-            float sw = (float) Math.sin(c.phase + (sx < 0 ? Math.PI : 0)) * 0.16f;
+            float sw = c.mode == 1 ? 0f
+                     : (float) Math.sin(c.phase + (sx < 0 ? Math.PI : 0)) * 0.16f;
             p.boxT(sx * 0.58f, by + 0.02f, sw, 0.10f, 0.55f, 0.10f, 0, -sw, sx * 0.45f, c.dark);
-            p.sphere(sx * 0.72f, by - 0.24f, sw * 1.5f, 0.10f, 0.10f, 0.10f, c.belly);
+            c.cap(sx * 0.72f, by - 0.24f, sw * 1.5f, 0.10f, 0.10f, 0.10f, c.belly);
+            if (c.d1()) for (int i = -1; i <= 1; i += 2)
+                c.cap(sx * 0.72f + i * 0.06f, by - 0.33f, sw * 1.5f + 0.05f,
+                      0.04f, 0.05f, 0.04f, c.belly);
         }
         c.stageGear(0, hy + 0.35f, 0.1f, 0.34f, by + 0.58f, 0f);
     }

@@ -41,12 +41,28 @@ public final class Arena27 {
     // 45 cartes joueur = pets possédés exacts de Pierre (nom/niveau/stade/art).
     public String[] ownedNames45 = new String[0];
     public int[] ownedArt45 = new int[0], ownedLevel45 = new int[0], ownedStage45 = new int[0];
+    // 48 équipe arène choisie : ids + éléments exacts de ses pets.
+    public int[] ownedIds48 = new int[0], ownedElement48 = new int[0];
     public Bitmap[] ownedSprites45;
+    /** 48 nombre de cartes-pet réellement à lui (0..6), jamais de doublon forcé. */
+    public int ownedCount48() {
+        return ownedNames45 == null ? 0 : Math.min(6, ownedNames45.length);
+    }
     private boolean owned45(int cardIdx) {
-        return ownedNames45 != null && ownedNames45.length > 0 && cardIdx < 6;
+        return cardIdx >= 0 && cardIdx < ownedCount48();
+    }
+    private boolean freeSlot48(int cardIdx) {
+        return cardIdx >= 0 && cardIdx < 6 && !owned45(cardIdx);
     }
     private String ownedName45(int cardIdx) {
-        return owned45(cardIdx) ? ownedNames45[cardIdx % ownedNames45.length] : DECK[cardIdx].name;
+        return owned45(cardIdx) ? ownedNames45[cardIdx]
+                : freeSlot48(cardIdx) ? "Emplacement libre" : DECK[cardIdx].name;
+    }
+    private static final String[] ELEMENT48 = {"Feu", "Eau", "Nature", "Électrique",
+            "Glace", "Terre", "Air", "Ombre", "Lumière", "Cristal"};
+    private String ownedElementName48(int cardIdx) {
+        int e = cardIdx < ownedElement48.length ? ownedElement48[cardIdx] : -1;
+        return e >= 0 && e < ELEMENT48.length ? ELEMENT48[e] : "";
     }
     private Bitmap sprite(Bitmap[] arr, int idx) {
         return arr == null || arr.length == 0 ? null : arr[Math.floorMod(idx, arr.length)];
@@ -260,7 +276,11 @@ public final class Arena27 {
         winner32 = -2;
         battleId32 = "arena32-" + now + "-" + (++battleSeq32);
         rewardGold = 0; rewardBonus = 0; chestTier = 0;
-        message = "Choisis une carte, puis touche ta moitié d'arène !";
+        message = ownedCount48() >= 6
+                ? "Tes 6 pets sont prêts : choisis une carte, touche ta moitié d'arène !"
+                : ownedCount48() == 0
+                ? "Aucun pet possédé : emplacements libres, ouvre un œuf puis Équipe › Arène."
+                : "Tes " + ownedCount48() + "/6 pets sont prêts, le reste = emplacements libres (Équipe › Arène).";
         paused47 = false; help47 = false; logOpen47 = false;
         elapsed47 = 0f; lastDeployCard47 = -1; lastDeployAt47 = -99f;
         comboCount47 = 0; deployments47 = 0; comboName47 = ""; bestMoment47 = "";
@@ -1354,7 +1374,14 @@ public final class Arena27 {
         circleOutline(c, cx, groundY47, r * 0.85f, teamColor, Math.max(2.5f, cell * 0.14f));
         Bitmap petSprite = un.team == 0 && owned45(un.card)
                 ? sprite(ownedSprites45, un.card)
+                : un.team == 0 && freeSlot48(un.card) ? null
                 : sprite(petSprites, un.card * 4 + (un.team == 0 ? 1 : 17));
+        if (petSprite == null && un.team == 0 && freeSlot48(un.card)) {
+            text(c, "🥚", cx, cy + r * 0.9f, r * 2.2f, 0xFFFFD54F,
+                    Paint.Align.CENTER, true);
+            hpBar(c, cx, cy - r * 1.75f, r * 2.1f, un.hp / un.maxHp, teamColor, u);
+            return;
+        }
         if (petSprite != null) {
             drawSprite(c, petSprite, cx, cy, r * 3.1f, un.team != 0);
             if (un.stun > 0f) text(c, "★ ★", cx, cy - r * 1.8f, u * 0.04f, 0xFF29B6F6, Paint.Align.CENTER, true);
@@ -1470,7 +1497,7 @@ public final class Arena27 {
         p.setShader(null);
         int deckIdx = 0; for (int i = 0; i < DECK.length; i++) if (DECK[i] == card) deckIdx = i;
         Bitmap cardSprite = owned45(deckIdx) ? sprite(ownedSprites45, deckIdx)
-                : sprite(cardSprites, deckIdx * 2);
+                : freeSlot48(deckIdx) ? null : sprite(cardSprites, deckIdx * 2);
         if (cardSprite != null) {
             c.save(); c.clipRect(art);
             drawSprite(c, cardSprite, art.centerX(), art.centerY(), Math.min(art.width(), art.height()) * 1.08f, false); // 47 ratio fixe, jamais étirée ni coupée
@@ -1480,6 +1507,9 @@ public final class Arena27 {
         float cr = Math.min(art.width(), art.height()) * 0.34f;
         if (card.spell) {
             text(c, card.freeze ? "❄" : "✸", cx, cy + cr * 0.75f, cr * 1.9f,
+                    0xFFFFFFFF, Paint.Align.CENTER, true);
+        } else if (freeSlot48(deckIdx)) {
+            text(c, "🥚", cx, cy + cr * 0.75f, cr * 1.9f,
                     0xFFFFFFFF, Paint.Align.CENTER, true);
         } else {
             int n = Math.min(card.count, 4);
@@ -1504,7 +1534,8 @@ public final class Arena27 {
                 dr * 1.25f, 0xFFFFFFFF, Paint.Align.CENTER, true);
         // name + kind
         float nameSize = u * (mini ? 0.026f : 0.034f);
-        String cardName47 = owned45(deckIdx) ? ownedName45(deckIdx) : card.name;
+        String cardName47 = owned45(deckIdx) || freeSlot48(deckIdx)
+                ? ownedName45(deckIdx) : card.name;
         p.setTextSize(nameSize); p.setTypeface(Typeface.DEFAULT_BOLD);
         while (nameSize > u * 0.018f && p.measureText(cardName47) > r.width() * 0.92f) {
             nameSize *= 0.92f; p.setTextSize(nameSize);
@@ -1515,6 +1546,9 @@ public final class Arena27 {
         text(c, owned45(deckIdx)
                         ? "Ton pet Niv." + (deckIdx < ownedLevel45.length ? ownedLevel45[deckIdx] : 1)
                         + " stade " + ((deckIdx < ownedStage45.length ? ownedStage45[deckIdx] : 0) + 1)
+                        + (ownedElementName48(deckIdx).isEmpty() ? ""
+                                : " • " + ownedElementName48(deckIdx))
+                        : freeSlot48(deckIdx) ? "Ajoute un de tes pets (Équipe)"
                         : card.kind + (card.count > 1 ? " ×" + card.count : ""), r.centerX(),
                 r.top + r.height() * 0.93f, u * (mini ? 0.024f : 0.030f),
                 0xFF6A1B9A, Paint.Align.CENTER, true);

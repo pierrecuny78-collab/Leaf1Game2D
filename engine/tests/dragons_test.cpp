@@ -1,7 +1,10 @@
 #include "catch_amalgamated.hpp"
 #include "leaf/dragons.hpp"
 #include "nlohmann/json.hpp"
+#include <algorithm>
 #include <set>
+#include <utility>
+#include <vector>
 
 using nlohmann::json;
 using namespace leaf::dragons;
@@ -2917,4 +2920,319 @@ TEST_CASE("47 sauvegarde migration sans v47 round-trip corrompu", "[v47]") {
     REQUIRE(mm["history"].size() == 30);
     REQUIRE(mm["counts"]["record"] == 1000000);
     REQUIRE(mm["loot_pct"] == 200); }
+}
+
+TEST_CASE("48 recolte pleine prete double tout recolter boutique meteo", "[v48]") {
+  reset_game();
+  const int64_t now = 48LL * 86400 + 3600; // jour 48 % 5 = 3 : brume
+  REQUIRE(cmd("new_game", now)["ok"] == true);
+  { auto sv = json::parse(export_save());
+    sv["gold"] = 10000; sv["last_seen"] = now;
+    sv["habitat_bank"] = json::array({3000, 0, 1500, 0, 0, 0, 0, 0, 0, 0});
+    REQUIRE(import_save(sv.dump())); }
+  auto st = cmd("state", now)["state"];
+  REQUIRE(st.contains("v48"));
+  auto v = st["v48"];
+  // Habitats construits : feu (0) et nature (2), niveau 1, cap 3000 chacun.
+  REQUIRE(v["harvest"]["items"].size() == 2);
+  REQUIRE(v["harvest"]["full_count"] == 1);   // feu plein : bouton qui clignote
+  REQUIRE(v["harvest"]["ready_count"] == 2);  // nature à cap/2 = prête (seuil 47)
+  REQUIRE(v["harvest"]["total_bank"] == 4500);
+  REQUIRE(v["harvest"]["total_cap"] == 6000);
+  auto feu = v["harvest"]["items"][0], nature = v["harvest"]["items"][1];
+  REQUIRE(feu["kind"] == "habitat"); REQUIRE(feu["element"] == 0);
+  REQUIRE(feu["bank"] == 3000); REQUIRE(feu["cap"] == 3000);
+  REQUIRE(feu["full"] == true); REQUIRE(feu["fill_pct"] == 100);
+  REQUIRE(feu["minutes_to_full"] == -1); // déjà plein
+  REQUIRE(nature["full"] == false); REQUIRE(nature["ready"] == true);
+  REQUIRE(nature["fill_pct"] == 50);
+  REQUIRE(nature["income_per_min"].get<int>() > 0);
+  REQUIRE(nature["minutes_to_full"].get<int>() > 0);
+  // Boutique unique : 7 onglets exacts, comptes des catalogues existants.
+  REQUIRE(v["shop48"]["tabs"] == json::array({"Œufs","Nourriture","Objets",
+      "Bâtiments","Décor","Cosmétiques","Échange"}));
+  REQUIRE(v["shop48"]["counts"]["Œufs"] == 40); // egg_shop_catalog
+  REQUIRE(v["shop48"]["tab_counts"].size() == 7);
+  REQUIRE(v["shop48"]["counts"]["Bâtiments"].get<int>() == 28);
+  REQUIRE(v["shop48"]["counts"]["Échange"].get<int>() == 12);
+  // Météo déterministe du jour.
+  REQUIRE(v["weather48"]["kind"] == "brume");
+  REQUIRE(v["weather48"]["bonus_pct"] == 10);
+  REQUIRE(v["weather48"]["elements"] == json::array({4, 8}));
+  REQUIRE(v["weather48"]["bonus"].get<std::string>().find("+10%") != std::string::npos);
+  // Récolte pleine puis double appel : second gain 0, or inchangé.
+  auto h1 = cmd("v48_harvest_one", now, {{"element", 0}});
+  REQUIRE(h1["ok"] == true);
+  REQUIRE(h1["v48_result"]["gain"] == 3000);
+  REQUIRE(h1["v48_result"]["full_before"] == true);
+  REQUIRE(h1["v48_result"]["full_after"] == false);
+  REQUIRE(h1["v48_result"]["bank_after"] == 0);
+  REQUIRE(h1["state"]["gold"] == 13000);
+  auto h2 = cmd("v48_harvest_one", now, {{"element", 0}});
+  REQUIRE(h2["ok"] == true);
+  REQUIRE(h2["v48_result"]["gain"] == 0);
+  REQUIRE(h2["state"]["gold"] == 13000);
+  // Récolte partielle (prête mais pas pleine) autorisée si bank > 0.
+  auto h3 = cmd("v48_harvest_one", now, {{"element", 2}});
+  REQUIRE(h3["v48_result"]["gain"] == 1500);
+  REQUIRE(h3["v48_result"]["full_before"] == false);
+  REQUIRE(h3["state"]["gold"] == 14500);
+  // Aucun plein : réponse claire, rien perdu.
+  auto hall0 = cmd("v48_harvest_all_full", now);
+  REQUIRE(hall0["ok"] == true);
+  REQUIRE(hall0["v48_result"]["gain"] == 0);
+  REQUIRE(hall0["v48_result"]["count"] == 0);
+  REQUIRE(hall0["state"]["gold"] == 14500);
+  // Presque plein (cap-1) pas plein ; tout récolter ne prend que les pleins.
+  { auto sv = json::parse(export_save());
+    sv["last_seen"] = now;
+    sv["habitat_bank"] = json::array({3000, 0, 2999, 0, 0, 0, 0, 0, 0, 0});
+    REQUIRE(import_save(sv.dump())); }
+  v = cmd("state", now)["state"]["v48"];
+  REQUIRE(v["harvest"]["full_count"] == 1);
+  REQUIRE(v["harvest"]["items"][1]["full"] == false);
+  REQUIRE(v["harvest"]["items"][1]["fill_pct"] == 99);
+  auto hall = cmd("v48_harvest_all_full", now);
+  REQUIRE(hall["v48_result"]["gain"] == 3000);
+  REQUIRE(hall["v48_result"]["count"] == 1);
+  REQUIRE(hall["v48_result"]["elements"] == json::array({0}));
+  REQUIRE(hall["state"]["habitats"][2]["bank"] == 2999); // pas touché
+  REQUIRE(cmd("v48_harvest_all_full", now)["v48_result"]["gain"] == 0);
+  // Élément invalide / habitat non construit : refus propre, gain 0.
+  REQUIRE(cmd("v48_harvest_one", now, {{"element", 99}})["ok"] == false);
+  REQUIRE(cmd("v48_harvest_one", now, {{"element", 1}})["ok"] == false);
+  REQUIRE(cmd("v48_harvest_one", now, {{"element", "0"}})["ok"] == false);
+  REQUIRE(cmd("v48_harvest_one", now)["ok"] == false);
+  REQUIRE(cmd("v48_inconnue", now)["ok"] == false);
+}
+
+TEST_CASE("48 production plafond hors ligne upgrade plein remplissage", "[v48]") {
+  reset_game();
+  const int64_t now = 48LL * 86400 + 3600;
+  REQUIRE(cmd("new_game", now)["ok"] == true);
+  { auto sv = json::parse(export_save());
+    sv["gold"] = 100000; sv["last_seen"] = now;
+    sv["habitat_bank"] = json::array({0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+    sv["dragons"][0]["level"] = 50; sv["dragons"][0]["stage"] = 8;
+    sv["dragons"][0]["habitat"] = 0;
+    REQUIRE(import_save(sv.dump())); }
+  // Hors ligne très longtemps : plein exactement à cap, jamais au-delà.
+  auto st = cmd("tick", now + 30LL * 86400)["state"];
+  REQUIRE(st["habitats"][0]["bank"] == st["habitats"][0]["bank_cap"]);
+  REQUIRE(st["v48"]["harvest"]["items"][0]["full"] == true);
+  // Upgrade d'un habitat plein : nouvelle cap, bank conservée sans perte.
+  const int64_t t2 = now + 30LL * 86400;
+  auto up = cmd("upgrade_habitat", t2, {{"element", 0}});
+  REQUIRE(up["ok"] == true);
+  REQUIRE(up["state"]["habitats"][0]["level"] == 2);
+  REQUIRE(up["state"]["habitats"][0]["bank"] == 3000);
+  REQUIRE(up["state"]["habitats"][0]["bank_cap"] == 4800);
+  REQUIRE(up["state"]["v48"]["harvest"]["items"][0]["full"] == false);
+  // Récolte puis re-remplissage : minutes_to_full cohérent avec tick exact.
+  REQUIRE(cmd("v48_harvest_one", t2, {{"element", 0}})["v48_result"]["gain"] == 3000);
+  auto item = cmd("state", t2)["state"]["v48"]["harvest"]["items"][0];
+  int minutes = item["minutes_to_full"].get<int>();
+  REQUIRE(minutes > 0);
+  REQUIRE(item["income_per_min"].get<int>() > 0);
+  auto st2 = cmd("tick", t2 + int64_t(minutes) * 60)["state"];
+  REQUIRE(st2["habitats"][0]["bank"] == 4800); // plein pile au temps annoncé
+  REQUIRE(st2["v48"]["harvest"]["items"][0]["full"] == true);
+}
+
+TEST_CASE("48 meteo bonus reel sur production", "[v48]") {
+  reset_game();
+  const int64_t soleil = 50LL * 86400 + 3600; // jour 50 % 5 = 0 : soleil
+  const int64_t pluie = 51LL * 86400 + 3600;  // jour 51 % 5 = 1 : pluie (+10% Nature)
+  REQUIRE(cmd("new_game", soleil)["ok"] == true);
+  auto sv = json::parse(export_save());
+  sv["habitat_bank"] = json::array({0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+  for (size_t i = 0; i < sv["dragons"].size(); ++i)
+    sv["dragons"][i]["habitat"] = -1;
+  sv["dragons"][1]["habitat"] = 2; // Poussil, Nature
+  sv["dragons"][1]["level"] = 20; sv["dragons"][1]["stage"] = 2;
+  auto run = [&](int64_t start) {
+    auto s2 = sv; s2["last_seen"] = start;
+    REQUIRE(import_save(s2.dump()));
+    auto st = cmd("tick", start + 3600)["state"];
+    return std::pair<int64_t, std::string>{
+        st["habitats"][2]["bank"].get<int64_t>(),
+        st["v48"]["weather48"]["kind"].get<std::string>()};
+  };
+  auto a = run(soleil), b = run(pluie);
+  REQUIRE(a.second == "soleil");
+  REQUIRE(b.second == "pluie");
+  REQUIRE(a.first > 0);
+  REQUIRE(b.first > a.first); // +10% réel appliqué dans l'accumulation
+}
+
+TEST_CASE("48 equipes pets possedes plafond invalide", "[v48]") {
+  reset_game();
+  const int64_t now = 48LL * 86400 + 7200;
+  REQUIRE(cmd("new_game", now)["ok"] == true);
+  auto st = cmd("state", now)["state"];
+  std::vector<int> ids;
+  for (auto& d : st["dragons"]) ids.push_back(d["id"].get<int>());
+  // Défauts : uniquement des pets possédés, plafonds respectés.
+  auto teams = st["v48"]["teams48"];
+  for (auto* game : {"raid", "arena", "combat", "minigames", "expedition"}) {
+    REQUIRE(teams.contains(game));
+    for (auto& x : teams[game])
+      REQUIRE(std::find(ids.begin(), ids.end(), x.get<int>()) != ids.end());
+  }
+  REQUIRE(teams["raid"].size() <= 8);
+  REQUIRE(teams["expedition"].size() <= 4);
+  // Choix explicite dédoublonné, ordre conservé, deck raid branché.
+  auto set1 = cmd("v48_team_set", now,
+      {{"game", "raid"}, {"pet_ids", json::array({ids[2], ids[0], ids[2]})}});
+  REQUIRE(set1["ok"] == true);
+  REQUIRE(set1["v48_result"]["pet_ids"] == json::array({ids[2], ids[0]}));
+  st = cmd("state", now)["state"];
+  REQUIRE(st["v48"]["teams48"]["raid"] == json::array({ids[2], ids[0]}));
+  for (auto& d : st["dragons"]) {
+    if (d["id"] == ids[2]) REQUIRE(d["deck_slot"] == 0);
+    if (d["id"] == ids[0]) REQUIRE(d["deck_slot"] == 1);
+  }
+  // Id non possédé : refusé en le nommant, équipe inchangée.
+  auto bad = cmd("v48_team_set", now,
+      {{"game", "combat"}, {"pet_ids", json::array({ids[0], 999999})}});
+  REQUIRE(bad["ok"] == false);
+  REQUIRE(bad["msg"].get<std::string>().find("999999") != std::string::npos);
+  REQUIRE(cmd("v48_team_set", now, {{"game", "inconnu"},
+      {"pet_ids", json::array({ids[0]})}})["ok"] == false);
+  REQUIRE(cmd("v48_team_set", now, {{"game", "arena"}})["ok"] == false);
+  REQUIRE(cmd("v48_team_set", now, {{"game", "arena"},
+      {"pet_ids", json::array({"x"})}})["ok"] == false);
+  // Équipe vide explicite : pas de remplissage par défaut.
+  REQUIRE(cmd("v48_team_set", now,
+      {{"game", "arena"}, {"pet_ids", json::array()}})["ok"] == true);
+  REQUIRE(cmd("state", now)["state"]["v48"]["teams48"]["arena"].empty());
+  // Plafonds avec beaucoup de pets possédés (clones dans la sauvegarde).
+  { auto sv = json::parse(export_save());
+    auto proto = sv["dragons"][0];
+    for (int i = 0; i < 9; ++i) {
+      auto c = proto; c["id"] = 101 + i; c["name"] = "Clone";
+      c["deck_slot"] = -1; c["habitat"] = -1;
+      sv["dragons"].push_back(c);
+    }
+    sv["next_id"] = 200; sv["last_seen"] = now;
+    REQUIRE(import_save(sv.dump())); }
+  json many = json::array();
+  for (int i = 0; i < 10; ++i) many.push_back(101 + i < 110 ? 101 + i : ids[0]);
+  many = json::array({101,102,103,104,105,106,107,108,109,ids[0]});
+  auto raid = cmd("v48_team_set", now, {{"game", "raid"}, {"pet_ids", many}});
+  REQUIRE(raid["ok"] == true);
+  REQUIRE(raid["v48_result"]["pet_ids"].size() == 8);
+  REQUIRE(raid["msg"].get<std::string>().find("plafonnée") != std::string::npos);
+  auto mini = cmd("v48_team_set", now, {{"game", "minigames"}, {"pet_ids", many}});
+  REQUIRE(mini["v48_result"]["pet_ids"].size() == 6);
+  auto expo = cmd("v48_team_set", now, {{"game", "expedition"}, {"pet_ids", many}});
+  REQUIRE(expo["v48_result"]["pet_ids"].size() == 4);
+}
+
+TEST_CASE("48 expedition start collect double", "[v48]") {
+  reset_game();
+  const int64_t now = 48LL * 86400 + 10800;
+  REQUIRE(cmd("new_game", now)["ok"] == true);
+  auto st = cmd("state", now)["state"];
+  int id1 = st["dragons"][0]["id"], id2 = st["dragons"][1]["id"];
+  REQUIRE(st["v48"]["expedition"]["active"] == false);
+  REQUIRE(cmd("v48_expedition_collect", now)["ok"] == false);
+  REQUIRE(cmd("v48_expedition_start", now,
+      {{"pet_ids", json::array({id1})}, {"hours", 2}})["ok"] == false);
+  auto unknown = cmd("v48_expedition_start", now,
+      {{"pet_ids", json::array({id1, 424242})}, {"hours", 1}});
+  REQUIRE(unknown["ok"] == false);
+  REQUIRE(unknown["msg"].get<std::string>().find("424242") != std::string::npos);
+  REQUIRE(cmd("v48_expedition_start", now,
+      {{"pet_ids", json::array()}, {"hours", 1}})["ok"] == false);
+  auto start = cmd("v48_expedition_start", now,
+      {{"pet_ids", json::array({id1, id2, id1})}, {"hours", 1}});
+  REQUIRE(start["ok"] == true);
+  REQUIRE(start["v48_result"]["pet_ids"] == json::array({id1, id2}));
+  REQUIRE(start["v48_result"]["ends_at"] == now + 3600);
+  int64_t reward_gold = start["v48_result"]["reward_gold"].get<int64_t>();
+  int64_t reward_food = start["v48_result"]["reward_food"].get<int64_t>();
+  REQUIRE(reward_gold > 0); REQUIRE(reward_food > 0);
+  st = cmd("state", now)["state"];
+  REQUIRE(st["v48"]["expedition"]["active"] == true);
+  REQUIRE(st["v48"]["expedition"]["ready"] == false);
+  REQUIRE(st["v48"]["teams48"]["expedition"] == json::array({id1, id2}));
+  // Pas deux expéditions simultanées ; pets utilisables ailleurs.
+  REQUIRE(cmd("v48_expedition_start", now,
+      {{"pet_ids", json::array({id1})}, {"hours", 4}})["ok"] == false);
+  REQUIRE(cmd("v48_team_set", now,
+      {{"game", "combat"}, {"pet_ids", json::array({id1})}})["ok"] == true);
+  // Collecte trop tôt : refus avec temps restant, rien payé.
+  auto early = cmd("v48_expedition_collect", now + 60);
+  REQUIRE(early["ok"] == false);
+  REQUIRE(early["v48_result"]["remaining_sec"] == 3540);
+  // À l'heure : gains exacts une seule fois, double collecte refusée.
+  auto before = cmd("state", now + 3600)["state"];
+  REQUIRE(before["v48"]["expedition"]["ready"] == true);
+  auto coll = cmd("v48_expedition_collect", now + 3600);
+  REQUIRE(coll["ok"] == true);
+  REQUIRE(coll["v48_result"]["gain_gold"] == reward_gold);
+  REQUIRE(coll["state"]["gold"].get<int64_t>() ==
+          before["gold"].get<int64_t>() + reward_gold);
+  REQUIRE(coll["state"]["food"].get<int64_t>() ==
+          before["food"].get<int64_t>() + reward_food);
+  REQUIRE(coll["state"]["v48"]["expedition"]["active"] == false);
+  REQUIRE(coll["state"]["v48"]["counters"]["expedition_done"] == 1);
+  auto again = cmd("v48_expedition_collect", now + 3600);
+  REQUIRE(again["ok"] == false);
+  REQUIRE(cmd("state", now + 3600)["state"]["gold"] == coll["state"]["gold"]);
+  // Relance possible après collecte (8 h).
+  REQUIRE(cmd("v48_expedition_start", now + 3600,
+      {{"pet_ids", json::array({id2})}, {"hours", 8}})["ok"] == true);
+}
+
+TEST_CASE("48 sauvegarde migration v47 round-trip corrompu", "[v48]") {
+  reset_game();
+  const int64_t now = 48LL * 86400 + 14400;
+  REQUIRE(cmd("new_game", now)["ok"] == true);
+  auto st = cmd("state", now)["state"];
+  int id1 = st["dragons"][0]["id"], id2 = st["dragons"][1]["id"];
+  REQUIRE(cmd("v48_team_set", now,
+      {{"game", "arena"}, {"pet_ids", json::array({id2, id1})}})["ok"] == true);
+  REQUIRE(cmd("v48_expedition_start", now,
+      {{"pet_ids", json::array({id1})}, {"hours", 4}})["ok"] == true);
+  std::string save = export_save();
+  REQUIRE(save.find("\"v48\"") != std::string::npos);
+  int64_t gold = cmd("state", now)["state"]["gold"].get<int64_t>();
+  // Round-trip export/import : équipes et expédition conservées.
+  REQUIRE(import_save(save));
+  st = cmd("state", now)["state"];
+  REQUIRE(st["v48"]["teams48"]["arena"] == json::array({id2, id1}));
+  REQUIRE(st["v48"]["expedition"]["active"] == true);
+  REQUIRE(st["v48"]["expedition"]["ends_at"] == now + 4 * 3600);
+  // Sauvegarde 47 sans v48 : partie gardée, défauts v48.
+  { auto sv = json::parse(save); sv.erase("v48");
+    REQUIRE(import_save(sv.dump()));
+    st = cmd("state", now)["state"];
+    REQUIRE(st["dragons"].size() == 3);
+    REQUIRE(st["gold"].get<int64_t>() == gold);
+    REQUIRE(st["v48"]["expedition"]["active"] == false);
+    REQUIRE(st["v48"]["counters"]["harvest_count"] == 0);
+    REQUIRE(!st["v48"]["teams48"]["raid"].empty()); }
+  // v48 corrompu par champ : le champ sain survit, le reste en défauts.
+  { auto sv = json::parse(save);
+    sv["v48"] = {{"teams48", {{"arena", json::array({999999, "x", id1, id1})},
+                              {"raid", "corrompu"}, {"inconnu", json::array({id1})}}},
+                 {"expedition", {{"active", true},
+                                 {"pet_ids", json::array({999999})},
+                                 {"ends_at", now + 3600}, {"hours", 1},
+                                 {"reward_gold", 500}, {"reward_food", 100}}},
+                 {"harvest_count", "beaucoup"}, {"journal", 42}};
+    REQUIRE(import_save(sv.dump()));
+    st = cmd("state", now)["state"];
+    REQUIRE(st["dragons"].size() == 3);
+    REQUIRE(st["gold"].get<int64_t>() == gold);
+    REQUIRE(st["v48"]["teams48"]["arena"] == json::array({id1}));
+    REQUIRE(st["v48"]["expedition"]["active"] == false);
+    REQUIRE(st["v48"]["counters"]["harvest_count"] == 0); }
+  { auto sv = json::parse(save); sv["v48"] = "corrompu";
+    REQUIRE(import_save(sv.dump()));
+    st = cmd("state", now)["state"];
+    REQUIRE(st["dragons"].size() == 3);
+    REQUIRE(st["v48"]["expedition"]["active"] == false); }
 }
