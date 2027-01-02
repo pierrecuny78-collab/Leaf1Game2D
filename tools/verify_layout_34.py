@@ -1,0 +1,36 @@
+import pathlib,sys
+root=pathlib.Path(__file__).resolve().parent.parent/'project'
+def read(p): return (root/p).read_text(errors='ignore')
+checks=[]
+def ck(name,cond): checks.append((name,bool(cond)))
+main=read('app/src/main/java/com/leafvibe/leaf1game2d/MainActivity.java')
+anime=read('app/src/main/java/com/leafvibe/leaf1game2d/Anime34.java')
+eng=read('engine/src/dragons.cpp')
+play=read('app/src/main/java/com/leafvibe/leaf1game2d/Play32.java')
+leg=read('app/src/main/java/com/leafvibe/leaf1game2d/Legend33.java')
+ck('écran Atelier34', 'SCR_ATELIER34 = 40' in main and 'openAtelier34' in main)
+ck('entrée Menu Atelier', 'Atelier Anime 34' in main)
+ck('rendu+touch Atelier', main.count('SCR_ATELIER34')>=4)
+ck('32 activités moteur', 'kFeatures34' in eng)
+ck('op feature34', 'feature34_command' in eng and 'modes34_json' in eng)
+ck('quota 3/jour', 'today>=3' in eng)
+ck('sauvegarde v34', '"v34"' in eng)
+ck('fonds IA priorité', 'anime34.background' in main)
+ck('48 pets IA', 'Math.floorMod(index, 48)' in main)
+ck('bâtiments IA', 'anime34.bitmap("buildings"' in main)
+ck('raid/cartes/effets IA', '"pets_hd".equals(group)' in main and '"effects".equals(group)' in main)
+ck('œuf IA', 'œuf IA anime' in main)
+ck('dresseur pet IA', 'dresseur simulé représenté par son pet IA' in main)
+ck('arbre IA', 'arbre-maison / habitat forêt IA' in main)
+ck('Play32 fond peint', 'bgAnime' in play and 'bgBattle' in play)
+ck('Legend fond+arbre IA', 'bgAnime' in leg and 'arbre-maison IA' in leg)
+ck('Anime34 6 onglets', all(x in anime for x in ['Royaume','Pets','Combat','Social','Collection','Monde']))
+assets=root/'app/src/main/assets/anime34'
+for g,n in [('pets',16),('buildings',16),('icons',16),('bg',4)]:
+    ck(f'assets {g} {n}', len(list((assets/g).glob('*.webp')))==n)
+ck('version 340/34.0.0', 'versionCode 340' in read('app/build.gradle') and '--version-code 340' in read('tools/build_apk_manual.sh'))
+ck('Anime34 dans build', 'Anime34.java' in read('tools/build_apk_manual.sh'))
+bad=[n for n,ok in checks if not ok]
+for n,ok in checks: print(('OK ' if ok else 'KO ')+n)
+print(f"{len(checks)-len(bad)}/{len(checks)}")
+sys.exit(1 if bad else 0)

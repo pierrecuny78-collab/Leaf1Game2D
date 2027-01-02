@@ -1,0 +1,1436 @@
+{
+ "pack": "raid25",
+ "version": "30.0-audit-taille",
+ "generated_by": "audit 30.0 (RAPPORT-30-AUDIT-TAILLE.md), base generate_assets_25.py",
+ "total_bytes": 21215048,
+ "total_mib": 20.23,
+ "file_count": 92,
+ "categories": {
+  "audio": {
+   "count": 4,
+   "bytes": 4819432,
+   "mib": 4.6
+  },
+  "biomes": {
+   "count": 4,
+   "bytes": 1793046,
+   "mib": 1.71
+  },
+  "buildings": {
+   "count": 12,
+   "bytes": 1557248,
+   "mib": 1.49
+  },
+  "cards": {
+   "count": 16,
+   "bytes": 2484326,
+   "mib": 2.37
+  },
+  "effects": {
+   "count": 16,
+   "bytes": 1572862,
+   "mib": 1.5
+  },
+  "pets_hd": {
+   "count": 32,
+   "bytes": 8597432,
+   "mib": 8.2
+  },
+  "sfx": {
+   "count": 8,
+   "bytes": 390702,
+   "mib": 0.37
+  }
+ },
+ "loading": "Chargement progressif : ne decoder que l'ecran courant. Audit 30.0 : pets_hd 768px, cards/buildings 640px, effects 512px, biomes 2048px ; musiques et sfx en Ogg Vorbis q6 (Raid25.findAudio cherche .wav puis .ogg). IMPORTANT build : ajouter noCompress 'ogg' dans build.gradle, sinon openFd echoue sur asset compresse (MediaPlayer/SoundPool silencieux).",
+ "files": [
+  {
+   "path": "audio/music_boss.ogg",
+   "category": "audio",
+   "bytes": 1356273,
+   "duration_s": 54.857,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": true,
+   "usage": "Musique de fond en boucle (Vorbis q6, audit 30.0) (MediaPlayer/SoundPool en streaming) - Boss de raid, boucle tendue",
+   "source": "synthese originale generate_assets_25.py"
+  },
+  {
+   "path": "audio/music_menu.ogg",
+   "category": "audio",
+   "bytes": 614033,
+   "duration_s": 53.333,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": true,
+   "usage": "Musique de fond en boucle (Vorbis q6, audit 30.0) (MediaPlayer/SoundPool en streaming) - Menu principal, boucle calme",
+   "source": "synthese originale generate_assets_25.py"
+  },
+  {
+   "path": "audio/music_raid.ogg",
+   "category": "audio",
+   "bytes": 1494959,
+   "duration_s": 60.0,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": true,
+   "usage": "Musique de fond en boucle (Vorbis q6, audit 30.0) (MediaPlayer/SoundPool en streaming) - Raid / combat, boucle rythmee",
+   "source": "synthese originale generate_assets_25.py"
+  },
+  {
+   "path": "audio/music_royaume.ogg",
+   "category": "audio",
+   "bytes": 1354167,
+   "duration_s": 57.143,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": true,
+   "usage": "Musique de fond en boucle (Vorbis q6, audit 30.0) (MediaPlayer/SoundPool en streaming) - Royaume / carte, boucle lumineuse",
+   "source": "synthese originale generate_assets_25.py"
+  },
+  {
+   "path": "biomes/biome_abyss.webp",
+   "bytes": 457680,
+   "width": 2048,
+   "height": 1152,
+   "mode": "RGB",
+   "category": "biomes",
+   "usage": "Fond plein ecran du raid (un biome par raid), a charger a l'entree du raid",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-360807a3-2f72-492a-985b-3b0f0babe85e.webp (grille 2x2)"
+  },
+  {
+   "path": "biomes/biome_celestial.webp",
+   "bytes": 540778,
+   "width": 2048,
+   "height": 1152,
+   "mode": "RGB",
+   "category": "biomes",
+   "usage": "Fond plein ecran du raid (un biome par raid), a charger a l'entree du raid",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-360807a3-2f72-492a-985b-3b0f0babe85e.webp (grille 2x2)"
+  },
+  {
+   "path": "biomes/biome_magma.webp",
+   "bytes": 394876,
+   "width": 2048,
+   "height": 1152,
+   "mode": "RGB",
+   "category": "biomes",
+   "usage": "Fond plein ecran du raid (un biome par raid), a charger a l'entree du raid",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-360807a3-2f72-492a-985b-3b0f0babe85e.webp (grille 2x2)"
+  },
+  {
+   "path": "biomes/biome_void.webp",
+   "bytes": 399712,
+   "width": 2048,
+   "height": 1152,
+   "mode": "RGB",
+   "category": "biomes",
+   "usage": "Fond plein ecran du raid (un biome par raid), a charger a l'entree du raid",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-360807a3-2f72-492a-985b-3b0f0babe85e.webp (grille 2x2)"
+  },
+  {
+   "path": "buildings/building_01_void_castle.webp",
+   "bytes": 140570,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 41.7,
+    "opaque_pct": 55.2
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "buildings/building_02_void_gate.webp",
+   "bytes": 154922,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 40.9,
+    "opaque_pct": 51.4
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "buildings/building_03_arcane_tower.webp",
+   "bytes": 109830,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 56.6,
+    "opaque_pct": 39.8
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "buildings/building_04_magma_cannon.webp",
+   "bytes": 113274,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 44.5,
+    "opaque_pct": 52.5
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "buildings/building_05_ice_castle.webp",
+   "bytes": 94234,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 58.1,
+    "opaque_pct": 39.5
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "buildings/building_06_treasure_vault.webp",
+   "bytes": 118232,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 46.8,
+    "opaque_pct": 51.1
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "buildings/building_07_crystal_mine.webp",
+   "bytes": 123794,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 37.8,
+    "opaque_pct": 58.2
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "buildings/building_08_arena_altar.webp",
+   "bytes": 143040,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 41.6,
+    "opaque_pct": 54.6
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "buildings/building_09_portal_shrine.webp",
+   "bytes": 154264,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 36.5,
+    "opaque_pct": 57.6
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "buildings/building_10_dragon_nest.webp",
+   "bytes": 142964,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 38.9,
+    "opaque_pct": 55.7
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "buildings/building_11_alchemy_lab.webp",
+   "bytes": 119214,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 44.9,
+    "opaque_pct": 51.8
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "buildings/building_12_forge_workshop.webp",
+   "bytes": 142910,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 43.9,
+    "opaque_pct": 49.5
+   },
+   "category": "buildings",
+   "usage": "Batiment du royaume / cible de raid pose sur la carte, detoure",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-f9e70d39-4d8b-4494-a8ef-0df39eeb8332.webp (grille 4x3)"
+  },
+  {
+   "path": "cards/card_01_demon_knight.webp",
+   "bytes": 157434,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 27.7,
+    "opaque_pct": 68.0
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_02_phoenix_warrior.webp",
+   "bytes": 185082,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 23.5,
+    "opaque_pct": 71.1
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_03_crystal_golems.webp",
+   "bytes": 146718,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 37.5,
+    "opaque_pct": 59.3
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_04_lightning_wolves.webp",
+   "bytes": 165130,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 32.6,
+    "opaque_pct": 63.0
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_05_void_dragon.webp",
+   "bytes": 174540,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 33.7,
+    "opaque_pct": 58.9
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_06_gear_knight.webp",
+   "bytes": 194300,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 33.7,
+    "opaque_pct": 57.6
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_07_magma_cannon_beast.webp",
+   "bytes": 157264,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 24.3,
+    "opaque_pct": 72.2
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_08_winged_castle.webp",
+   "bytes": 182720,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 37.7,
+    "opaque_pct": 56.7
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_09_meteor.webp",
+   "bytes": 130340,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 21.6,
+    "opaque_pct": 75.5
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_10_crystal_cluster.webp",
+   "bytes": 166818,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 30.5,
+    "opaque_pct": 65.8
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_11_leaf_spirit.webp",
+   "bytes": 144880,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 24.2,
+    "opaque_pct": 72.8
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_12_lightning_storm.webp",
+   "bytes": 122446,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 14.9,
+    "opaque_pct": 83.3
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_13_ice_aegis.webp",
+   "bytes": 138820,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 22.0,
+    "opaque_pct": 75.8
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_14_carnivorous_plant.webp",
+   "bytes": 155370,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 27.7,
+    "opaque_pct": 67.6
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_15_black_hole.webp",
+   "bytes": 127186,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 21.3,
+    "opaque_pct": 75.4
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "cards/card_16_golden_phoenix.webp",
+   "bytes": 135278,
+   "width": 640,
+   "height": 640,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 18.2,
+    "opaque_pct": 79.7
+   },
+   "category": "cards",
+   "usage": "Art de carte raid affichee en grand (main, pioche, detail), detouree sur fond de biome",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-ebb52070-ea1a-4c88-bd72-79a6f473a2c5.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_01_fire_burst.webp",
+   "bytes": 85480,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 23.3,
+    "opaque_pct": 69.4
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_02_lightning_strike.webp",
+   "bytes": 85318,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 29.9,
+    "opaque_pct": 59.9
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_03_ice_crystals.webp",
+   "bytes": 110020,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 45.4,
+    "opaque_pct": 46.8
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_04_nature_heal.webp",
+   "bytes": 90046,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 37.9,
+    "opaque_pct": 50.6
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_05_shield_dome.webp",
+   "bytes": 64676,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 34.0,
+    "opaque_pct": 58.3
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_06_poison_vortex.webp",
+   "bytes": 123592,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 40.9,
+    "opaque_pct": 51.1
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_07_void_vortex.webp",
+   "bytes": 109028,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 35.4,
+    "opaque_pct": 51.7
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_08_galaxy_vortex.webp",
+   "bytes": 120230,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 33.4,
+    "opaque_pct": 52.8
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_09_treasure_burst.webp",
+   "bytes": 125158,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 27.1,
+    "opaque_pct": 61.3
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_10_crystal_burst.webp",
+   "bytes": 99230,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 25.9,
+    "opaque_pct": 62.3
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_11_egg_hatch.webp",
+   "bytes": 97378,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 29.7,
+    "opaque_pct": 59.6
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_12_crown_glory.webp",
+   "bytes": 110816,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 19.0,
+    "opaque_pct": 67.6
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_13_shadow_smoke.webp",
+   "bytes": 78332,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 44.3,
+    "opaque_pct": 49.2
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_14_fire_projectile.webp",
+   "bytes": 87660,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 37.2,
+    "opaque_pct": 50.5
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_15_energy_beam.webp",
+   "bytes": 84932,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 29.1,
+    "opaque_pct": 63.3
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "effects/effect_16_magic_circle.webp",
+   "bytes": 100966,
+   "width": 512,
+   "height": 512,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 33.8,
+    "opaque_pct": 50.1
+   },
+   "category": "effects",
+   "usage": "Sprite d'effet de combat en blending additif (alpha = luminance)",
+   "source": "artworks25/media-generation-original-japanese-mobile-gacha-0-e15e5168-4f1b-4f9a-8b27-dc59681c06b1.webp (grille 4x4)"
+  },
+  {
+   "path": "pets_hd/pet00.webp",
+   "bytes": 264812,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 36.6,
+    "opaque_pct": 59.9
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-6b3c1320-f07c-4268-833f-c4a054e2b566.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet01.webp",
+   "bytes": 269986,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 34.3,
+    "opaque_pct": 62.1
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-6b3c1320-f07c-4268-833f-c4a054e2b566.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet02.webp",
+   "bytes": 265492,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 33.6,
+    "opaque_pct": 63.7
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-6b3c1320-f07c-4268-833f-c4a054e2b566.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet03.webp",
+   "bytes": 298778,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 34.3,
+    "opaque_pct": 62.2
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-6b3c1320-f07c-4268-833f-c4a054e2b566.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet04.webp",
+   "bytes": 379380,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 57.7,
+    "opaque_pct": 30.8
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-a1383eb4-fea7-4c66-a1ef-ed0135efb00a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet05.webp",
+   "bytes": 239286,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 52.1,
+    "opaque_pct": 43.6
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-a1383eb4-fea7-4c66-a1ef-ed0135efb00a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet06.webp",
+   "bytes": 266060,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 40.2,
+    "opaque_pct": 55.5
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-a1383eb4-fea7-4c66-a1ef-ed0135efb00a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet07.webp",
+   "bytes": 236790,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 31.2,
+    "opaque_pct": 66.1
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-a1383eb4-fea7-4c66-a1ef-ed0135efb00a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet08.webp",
+   "bytes": 302928,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 33.9,
+    "opaque_pct": 62.9
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-bbfac60b-610c-49b6-940e-a880d201351a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet09.webp",
+   "bytes": 243252,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 41.1,
+    "opaque_pct": 56.0
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-bbfac60b-610c-49b6-940e-a880d201351a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet10.webp",
+   "bytes": 234160,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 34.7,
+    "opaque_pct": 62.6
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-bbfac60b-610c-49b6-940e-a880d201351a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet11.webp",
+   "bytes": 256128,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 31.2,
+    "opaque_pct": 66.9
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-bbfac60b-610c-49b6-940e-a880d201351a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet12.webp",
+   "bytes": 382438,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 48.9,
+    "opaque_pct": 40.0
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-cf8e6f12-7833-4be8-8dfe-61a3c5839b3f.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet13.webp",
+   "bytes": 277078,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 29.8,
+    "opaque_pct": 66.1
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-cf8e6f12-7833-4be8-8dfe-61a3c5839b3f.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet14.webp",
+   "bytes": 263334,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 32.2,
+    "opaque_pct": 64.4
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-cf8e6f12-7833-4be8-8dfe-61a3c5839b3f.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet15.webp",
+   "bytes": 376214,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 39.9,
+    "opaque_pct": 49.7
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24/media-generation-original-japanese-mobile-gacha-0-cf8e6f12-7833-4be8-8dfe-61a3c5839b3f.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet16.webp",
+   "bytes": 263774,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 51.3,
+    "opaque_pct": 42.7
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-02a44500-2cc1-4ff5-bb6a-00601d9a058a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet17.webp",
+   "bytes": 222656,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 35.6,
+    "opaque_pct": 62.1
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-02a44500-2cc1-4ff5-bb6a-00601d9a058a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet18.webp",
+   "bytes": 213166,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 38.5,
+    "opaque_pct": 59.6
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-02a44500-2cc1-4ff5-bb6a-00601d9a058a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet19.webp",
+   "bytes": 253856,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 28.8,
+    "opaque_pct": 69.2
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-02a44500-2cc1-4ff5-bb6a-00601d9a058a.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet20.webp",
+   "bytes": 169004,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 57.6,
+    "opaque_pct": 40.3
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-3d0efb6d-02bc-4e16-ad3c-f3be361f589d.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet21.webp",
+   "bytes": 301292,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 41.1,
+    "opaque_pct": 52.0
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-3d0efb6d-02bc-4e16-ad3c-f3be361f589d.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet22.webp",
+   "bytes": 232930,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 46.6,
+    "opaque_pct": 50.9
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-3d0efb6d-02bc-4e16-ad3c-f3be361f589d.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet23.webp",
+   "bytes": 242950,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 56.6,
+    "opaque_pct": 38.9
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-3d0efb6d-02bc-4e16-ad3c-f3be361f589d.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet24.webp",
+   "bytes": 253306,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 65.8,
+    "opaque_pct": 27.2
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-d8ee6bdb-c8d3-461a-b33e-57e1433fe3b9.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet25.webp",
+   "bytes": 279996,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 44.9,
+    "opaque_pct": 49.2
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-d8ee6bdb-c8d3-461a-b33e-57e1433fe3b9.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet26.webp",
+   "bytes": 211680,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 47.0,
+    "opaque_pct": 49.8
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-d8ee6bdb-c8d3-461a-b33e-57e1433fe3b9.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet27.webp",
+   "bytes": 362068,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 50.7,
+    "opaque_pct": 38.6
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-d8ee6bdb-c8d3-461a-b33e-57e1433fe3b9.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet28.webp",
+   "bytes": 271104,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 50.4,
+    "opaque_pct": 45.5
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-e2abed5a-931d-407b-a8aa-7fd8a4291f57.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet29.webp",
+   "bytes": 231432,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 35.4,
+    "opaque_pct": 60.9
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-e2abed5a-931d-407b-a8aa-7fd8a4291f57.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet30.webp",
+   "bytes": 316002,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 52.7,
+    "opaque_pct": 39.9
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-e2abed5a-931d-407b-a8aa-7fd8a4291f57.webp (grille 2x2)"
+  },
+  {
+   "path": "pets_hd/pet31.webp",
+   "bytes": 216100,
+   "width": 768,
+   "height": 768,
+   "mode": "RGBA",
+   "alpha": {
+    "min": 0,
+    "max": 255,
+    "transparent_pct": 36.6,
+    "opaque_pct": 61.3
+   },
+   "category": "pets_hd",
+   "usage": "Portrait HD du pet (detail, evolution, trade), meme numero que pets24",
+   "source": "artworks24b/media-generation-original-japanese-mobile-gacha-0-e2abed5a-931d-407b-a8aa-7fd8a4291f57.webp (grille 2x2)"
+  },
+  {
+   "path": "sfx/sfx_defeat.ogg",
+   "category": "sfx",
+   "bytes": 65669,
+   "duration_s": 3.0,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": false,
+   "usage": "Bruitage ponctuel de combat/interface (SoundPool) - Defaite / raid echoue",
+   "source": "synthese originale generate_assets_25.py"
+  },
+  {
+   "path": "sfx/sfx_deploy.ogg",
+   "category": "sfx",
+   "bytes": 30329,
+   "duration_s": 1.2,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": false,
+   "usage": "Bruitage ponctuel de combat/interface (SoundPool) - Deploiement d'une unite/carte sur le terrain",
+   "source": "synthese originale generate_assets_25.py"
+  },
+  {
+   "path": "sfx/sfx_explosion.ogg",
+   "category": "sfx",
+   "bytes": 54222,
+   "duration_s": 2.2,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": false,
+   "usage": "Bruitage ponctuel de combat/interface (SoundPool) - Explosion / impact de zone",
+   "source": "synthese originale generate_assets_25.py"
+  },
+  {
+   "path": "sfx/sfx_loot.ogg",
+   "category": "sfx",
+   "bytes": 39935,
+   "duration_s": 1.6,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": false,
+   "usage": "Bruitage ponctuel de combat/interface (SoundPool) - Butin / coffre / recompense",
+   "source": "synthese originale generate_assets_25.py"
+  },
+  {
+   "path": "sfx/sfx_projectile.ogg",
+   "category": "sfx",
+   "bytes": 20726,
+   "duration_s": 0.7,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": false,
+   "usage": "Bruitage ponctuel de combat/interface (SoundPool) - Tir / projectile magique en vol",
+   "source": "synthese originale generate_assets_25.py"
+  },
+  {
+   "path": "sfx/sfx_tower.ogg",
+   "category": "sfx",
+   "bytes": 26516,
+   "duration_s": 1.0,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": false,
+   "usage": "Bruitage ponctuel de combat/interface (SoundPool) - Tir de tour defensive",
+   "source": "synthese originale generate_assets_25.py"
+  },
+  {
+   "path": "sfx/sfx_ultimate.ogg",
+   "category": "sfx",
+   "bytes": 66549,
+   "duration_s": 2.8,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": false,
+   "usage": "Bruitage ponctuel de combat/interface (SoundPool) - Capacite ultime (montee puis impact)",
+   "source": "synthese originale generate_assets_25.py"
+  },
+  {
+   "path": "sfx/sfx_victory.ogg",
+   "category": "sfx",
+   "bytes": 86756,
+   "duration_s": 3.5,
+   "sample_rate": 44100,
+   "channels": 2,
+   "loop": false,
+   "usage": "Bruitage ponctuel de combat/interface (SoundPool) - Victoire de raid / niveau termine",
+   "source": "synthese originale generate_assets_25.py"
+  }
+ ]
+}

@@ -1,0 +1,28 @@
+import pathlib,sys
+root=pathlib.Path(__file__).resolve().parent.parent
+def read(p): return (root/p).read_text(encoding='utf-8',errors='ignore')
+checks=[]
+def chk(n,c): checks.append((n,bool(c)))
+main=read('app/src/main/java/com/leafvibe/leaf1game2d/MainActivity.java')
+fil=read('app/src/main/java/com/leafvibe/leaf1game2d/FilamentWorldView.java')
+gradle=read('app/build.gradle'); script=read('tools/build_apk_manual.sh')
+chk('version 21', 'versionCode 210' in gradle and "versionName '21.0.0'" in gradle and '--version-code 210' in script)
+chk('mesh deformation', 'drawBitmapMesh' in main and 'drawAnimatedBitmapMesh' in main)
+chk('zones ailes tete queue criniere', all(x in main for x in ['float wing=','float head=','float tail=','float mane=','breathe']))
+chk('fx elementaires orbites engrenages planetes', all(x in main for x in ['drawPetFx','drawGear','planètes','chaîne orbitale','Balayage holographique']))
+chk('banniere animee', 'drawAnimatedBitmapMesh(c,bmp,dst' in main)
+chk('cinematiques', all(x in main for x in ['drawPetCinematics','INVOCATION LÉGENDAIRE','ÉVOLUTION !','CAPTURE !','projectile + impact']))
+chk('cadence qualite pause', 'activityResumed' in main and 'q == 0 ? 125' in main and 'pause animations Canvas hors écran' in main)
+chk('glb animator noeuds', all(x in fil for x in ['getAnimator()','updateBoneMatrices','nodeBaseTransforms','wing','tail','jaw']))
+chk('80 GLB', len(list((root/'app/src/main/assets/models/lineages').glob('*.glb')))==80)
+chk('sauvegarde 17', 'ng.schema=17' in read('engine/src/dragons.cpp'))
+chk('package', "applicationId 'com.leafvibe.leaf1game2d'" in gradle)
+chk('menu showcase conserve', all(x in main for x in ['Summon Showcase','Soleil & Lune','Épée & Bouclier','Invocation x10']))
+chk('anime tous ecrans', all(x in main for x in ['drawAnimeBackdrop','cel-shading','Montagnes cel-shading','Eau / brume']))
+chk('fiche pet plein ecran', all(x in main for x in ['SCR_PET_DETAIL','drawPetDetail','openPetDetailSpecies','detailStep','Arbre d\'évolutions — 10 stades','Retour liste']))
+chk('menu sans doublons bas', 'AUCUN bouton doublon en bas du Menu' in main and 'hU-13.5f, bw' not in main)
+chk('royaume pets grands clic', 'Tes pets sur la place' in main and 'openPetDetailDragon(did2' in main)
+fails=[n for n,ok in checks if not ok]
+for n,ok in checks: print(('OK  ' if ok else 'FAIL')+' '+n)
+print(f"verify_layout_21: {len(checks)-len(fails)}/{len(checks)}")
+sys.exit(1 if fails else 0)

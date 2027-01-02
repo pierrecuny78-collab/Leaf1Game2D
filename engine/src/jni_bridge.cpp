@@ -53,3 +53,13 @@ extern "C" JNIEXPORT jint JNICALL Java_com_leafvibe_leafstudio2d_LeafEngineBridg
 extern "C" JNIEXPORT jint JNICALL Java_com_leafvibe_leafstudio2d_LeafEngineBridge_nativeXp(JNIEnv*, jclass) { return game.save().xp; }
 extern "C" JNIEXPORT jint JNICALL Java_com_leafvibe_leafstudio2d_LeafEngineBridge_nativeLevel(JNIEnv*, jclass) { return game.save().player_level; }
 extern "C" JNIEXPORT jint JNICALL Java_com_leafvibe_leafstudio2d_LeafEngineBridge_nativeEggs(JNIEnv*, jclass) { return game.save().eggs_collected; }
+
+// LeafDragons bridge: full game rules in C++ (leaf::dragons), JSON commands.
+#include "leaf/dragons.hpp"
+extern "C" JNIEXPORT jstring JNICALL Java_com_leafvibe_leaf1game2d_MainActivity_nativeDragonsCommand(JNIEnv* env, jobject, jstring command) {
+  const char* chars = command ? env->GetStringUTFChars(command, nullptr) : nullptr;
+  std::string input = chars ? chars : "{}";
+  if (chars) env->ReleaseStringUTFChars(command, chars);
+  std::string output = leaf::dragons::handle_command(input);
+  return env->NewStringUTF(output.c_str());
+}

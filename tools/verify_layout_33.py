@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Porte layout 33.0 : La Légende Vivante visible et jouable, invariants 32 conservés."""
+import os
+ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def read(p):
+ q=os.path.join(ROOT,p); return open(q,encoding='utf-8').read() if os.path.exists(q) else ''
+main=read('app/src/main/java/com/leafvibe/leaf1game2d/MainActivity.java')
+legend=read('app/src/main/java/com/leafvibe/leaf1game2d/Legend33.java')
+play=read('app/src/main/java/com/leafvibe/leaf1game2d/Play32.java')
+eng=read('engine/src/dragons.cpp'); gradle=read('app/build.gradle'); build=read('tools/build_apk_manual.sh')
+checks=[]
+def check(n,ok): checks.append((n,bool(ok)))
+check('navigation basse exacte','NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"}' in main)
+check('package','com.leafvibe.leaf1game2d' in gradle)
+check('schema17','schema = 17' in eng)
+check('version330','versionCode 330' in gradle and '33.0.0' in gradle and '--version-code 330 --version-name 33.0.0' in build)
+check('legend dans build','Legend33.java' in build)
+check('ecran legend33','SCR_LEGEND33 = 39' in main and 'legend33.draw(c' in main and 'legend33.touch(' in main)
+check('entree menu','"Légende 2027"' in main and 'openLegend33()' in main)
+check('entree royaume','LÉGENDE VIVANTE 2027' in main)
+check('etat legend33','s["legend33"]=legend33_json(now)' in eng)
+check('v33 sauvegarde','j["v33"]' in eng and 'j.value("v33"' in eng)
+for op in ['legend_claim_fruit','legend_star_claim','legend_quest_claim','legend_choice','legend_rift_claim','legend_guardian_care','legend_boss_attack']:
+ check('op '+op,op in eng and op in legend)
+check('record vraies actions','legend_record33(op,cmd,now)' in eng and 'handle_command_inner33' in eng)
+check('12 mois','kLegendMonths33' in eng and 'months' in legend)
+check('8 branches','kLegendBranches33' in eng and 'branches' in legend)
+check('gardien','Sylvaris' in eng and 'drawGuardian' in legend)
+check('quetes personnalisees','Nourrir la branche fragile' in eng and 'drawQuests' in legend)
+check('faille combine modes','legend_rift_steps33' in eng and 'drawRift' in legend)
+check('boss annuel timing','Cœur d\'Ombre 2027' in eng and 'ATTAQUER AU TIMING' in legend)
+check('constellation','constellation' in eng and 'Constellation mémoire' in legend)
+check('journal titres','journal33' in eng and 'titles33' in eng and 'drawJournal' in legend)
+check('choix permanents','Choix permanent déjà gravé' in eng and 'Confirmer ?' in legend)
+check('play32 conserve','SCR_PLAY32 = 38' in main and 'play32_result' in eng and 'td32' in play)
+check('rapport doc',os.path.exists(os.path.join(ROOT,'RAPPORT-33.md')))
+assets=sum(os.path.getsize(os.path.join(d,f)) for d,_,fs in os.walk(os.path.join(ROOT,'app/src/main/assets')) for f in fs)
+check('assets <50Mo',assets<50_000_000)
+check('pas wav',not any(f.endswith('.wav') for d,_,fs in os.walk(os.path.join(ROOT,'app/src/main/assets')) for f in fs))
+for n,ok in checks: print(('OK ' if ok else 'KO ')+n)
+print(f"{sum(ok for _,ok in checks)}/{len(checks)} assets={assets}")
+raise SystemExit(0 if all(ok for _,ok in checks) else 1)

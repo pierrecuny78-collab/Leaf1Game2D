@@ -8,6 +8,7 @@ if(ANDROID)
     src/engine.cpp
     src/scene.cpp
     src/game.cpp
+    src/dragons.cpp
     src/jni_bridge.cpp
   )
 else()
@@ -15,9 +16,12 @@ else()
     src/engine.cpp
     src/scene.cpp
     src/game.cpp
+    src/dragons.cpp
   )
 endif()
-target_include_directories(leafengine PRIVATE include)
+target_include_directories(leafengine PRIVATE include third_party third_party/spdlog)
+# Vendored free dependencies (see engine/THIRD_PARTY.md):
+# nlohmann/json 3.11.3 (MIT), spdlog 1.15.0 + fmt (MIT), Catch2 3.7.1 tests (BSL-1.0)
 target_compile_options(leafengine PRIVATE -Wall -Wextra -Wpedantic)
 
 option(LEAF_BUILD_TESTS "Build host-side LeafEngine2D tests" OFF)
@@ -34,4 +38,9 @@ if(LEAF_BUILD_TESTS)
   target_include_directories(leaf_game_tests PRIVATE include)
   target_compile_options(leaf_game_tests PRIVATE -Wall -Wextra -Wpedantic)
   add_test(NAME leaf_game_tests COMMAND leaf_game_tests)
+
+  add_executable(leaf_dragons_tests tests/dragons_test.cpp third_party/catch2/catch_amalgamated.cpp)
+  target_link_libraries(leaf_dragons_tests PRIVATE leafengine)
+  target_include_directories(leaf_dragons_tests PRIVATE include third_party third_party/catch2)
+  add_test(NAME leaf_dragons_tests COMMAND leaf_dragons_tests)
 endif()
