@@ -719,6 +719,23 @@ struct Game {
   std::string pet_mode49="ia"; // "ia" | "procedural"
   std::map<std::string,int> counts49;
   std::vector<std::string> journal49;      // borné 40
+  // Leaf of Legend 50.0 (schéma 17, bloc additif "v50") : facettes IA
+  // partout (bâtiments/décor/poses), Atelier de création, réglages
+  // graphisme/gameplay étendus, défi personnalisé, défense, boss rush,
+  // photo, livre de visites simulé. Aucun ancien champ retiré.
+  std::map<std::string,std::string> settings50; // clé connue -> valeur validée
+  std::string preset50="personnalise"; // beau|fluide|calme|personnalise
+  int variant50_dragon=-1, variant50_palette=0, variant50_accessory=0, variant50_aura=0;
+  std::string variant50_name, variant50_title;
+  int banner50_c1=2, banner50_c2=6, banner50_emblem=0; std::string banner50_motto;
+  int theme50=0; // thème de royaume créé/choisi (0..7)
+  std::string challenge50_mode="combat"; int challenge50_difficulty=2;
+  std::map<std::string,int> challenge50_mods; std::vector<int> challenge50_team;
+  int challenge50_plays=0, challenge50_wins=0; int64_t challenge50_best=0;
+  std::map<std::string,std::vector<int>> team_presets50; // "jeu|nom" -> ids possédés
+  std::map<std::string,int> counts50;
+  std::vector<std::string> guestbook50; // visites simulées hors ligne, borné 20
+  std::vector<std::string> journal50; // borné 40
 };
 
 Game g;
@@ -4359,6 +4376,114 @@ json v49_json(int64_t now){
 }
 
 // ---------------------------------------------------------------- save
+
+// ---- Leaf of Legend 50.0 : facettes partout, création, réglages ----
+void journal50_push(const std::string& msg){
+  g.journal50.push_back(clean47_label(msg,200));
+  if(g.journal50.size()>40) g.journal50.erase(g.journal50.begin(),g.journal50.end()-40);
+}
+// Catalogue des réglages 50 : clé -> valeurs autorisées (validation stricte).
+const std::map<std::string,std::vector<std::string>>& settings50_catalog(){
+  static const std::map<std::string,std::vector<std::string>> c={
+    {"building_mode",{"ia","procedural"}},
+    {"decor_density",{"0","1","2"}},
+    {"effects",{"0","1","2"}},
+    {"shadows",{"0","1"}},
+    {"quality",{"auto","beau","fluide"}},
+    {"ui_theme",{"nuit","jour","foret","violet","ocean"}},
+    {"button_size",{"0","1","2"}},
+    {"ambience",{"auto","jour","nuit","meteo"}},
+    {"cam_speed",{"0","1","2"}},
+    {"cam_zoom",{"0","1","2"}},
+    {"difficulty_default",{"1","2","3"}},
+    {"combat_speed",{"1","2"}},
+    {"auto_skill",{"0","1"}},
+    {"harvest_blink",{"0","1","2"}},
+    {"reminders",{"0","1"}},
+    {"music",{"0","1"}},
+    {"sfx",{"0","1"}},
+    {"confirm_spend",{"0","1"}}};
+  return c;
+}
+std::string setting50(const std::string& key){
+  auto it=g.settings50.find(key);
+  if(it!=g.settings50.end()) return it->second;
+  static const std::map<std::string,std::string> def={
+    {"building_mode","ia"},{"decor_density","2"},{"effects","2"},
+    {"shadows","1"},{"quality","auto"},{"ui_theme","nuit"},
+    {"button_size","1"},{"ambience","auto"},{"cam_speed","1"},
+    {"cam_zoom","1"},{"difficulty_default","2"},{"combat_speed","1"},
+    {"auto_skill","0"},{"harvest_blink","1"},{"reminders","1"},
+    {"music","1"},{"sfx","1"},{"confirm_spend","0"}};
+  auto d=def.find(key); return d==def.end()?"":d->second;
+}
+bool setting50_valid(const std::string& key,const std::string& value){
+  auto it=settings50_catalog().find(key); if(it==settings50_catalog().end()) return false;
+  for(auto& v:it->second) if(v==value) return true;
+  return false;
+}
+void apply_preset50(const std::string& preset){
+  if(preset=="beau"){
+    g.settings50["decor_density"]="2"; g.settings50["effects"]="2";
+    g.settings50["shadows"]="1"; g.settings50["quality"]="beau";
+    g.settings50["building_mode"]="ia";
+  }else if(preset=="fluide"){
+    g.settings50["decor_density"]="1"; g.settings50["effects"]="1";
+    g.settings50["shadows"]="0"; g.settings50["quality"]="fluide";
+  }else if(preset=="calme"){
+    g.settings50["decor_density"]="0"; g.settings50["effects"]="0";
+    g.settings50["shadows"]="0"; g.settings50["harvest_blink"]="0";
+    g.settings50["quality"]="fluide";
+  }
+  g.preset50=preset;
+}
+const Dragon* dragon50_by_id(int id){
+  for(auto& d:g.dragons) if(d.id==id) return &d;
+  return nullptr;
+}
+int64_t team50_power(const std::vector<int>& ids){
+  int64_t p=0; for(int id:ids){ const Dragon* d=dragon50_by_id(id);
+    if(d) p+=dragon_power(*d); } return p;
+}
+json v50_json(int64_t now){
+  (void)now;
+  json settings=json::object();
+  for(auto& kv:settings50_catalog()) settings[kv.first]=setting50(kv.first);
+  json catalog=json::object();
+  for(auto& kv:settings50_catalog()) catalog[kv.first]=kv.second;
+  json presets=json::array();
+  for(auto& kv:g.team_presets50)
+    presets.push_back({{"key",kv.first},{"team",kv.second},
+      {"power",team50_power(kv.second)}});
+  const Dragon* var=dragon50_by_id(g.variant50_dragon);
+  return {{"settings",settings},{"settings_catalog",catalog},
+    {"preset",g.preset50},
+    {"facets",{{"pet_views",8},{"pet_poses",4},{"pet_atlas",96},
+      {"pose_views_total",384},{"buildings",38},{"building_views",4},
+      {"building_views_total",152},{"decor",16},{"eggs",10},
+      {"egg_views_total",40},{"icons",16},{"arena",3}}},
+    {"variant",{{"dragon_id",g.variant50_dragon},
+      {"exists",var!=nullptr},{"palette",g.variant50_palette},
+      {"accessory",g.variant50_accessory},{"aura",g.variant50_aura},
+      {"name",g.variant50_name},{"title",g.variant50_title}}},
+    {"banner",{{"c1",g.banner50_c1},{"c2",g.banner50_c2},
+      {"emblem",g.banner50_emblem},{"motto",g.banner50_motto}}},
+    {"theme",g.theme50},
+    {"challenge",{{"mode",g.challenge50_mode},
+      {"difficulty",g.challenge50_difficulty},{"mods",g.challenge50_mods},
+      {"team",g.challenge50_team},{"team_power",team50_power(g.challenge50_team)},
+      {"plays",g.challenge50_plays},{"wins",g.challenge50_wins},
+      {"best",g.challenge50_best}}},
+    {"team_presets",presets},{"counts",g.counts50},
+    {"guestbook",g.guestbook50},{"journal",g.journal50},
+    {"note","50 : facettes IA partout (pets poses, bâtiments 4 vues, décor, œufs, icônes, arène), Atelier de création et réglages graphisme/gameplay. Vues IA détourées dans la scène 3D choisies selon l'angle, pas un vrai modèle 3D articulé ; procédural 47/48 en repli réglable. Visites et adversaires simulés hors ligne."}};
+}
+json respond50(bool ok,const std::string& msg,json extra=json::object()){
+  json r={{"ok",ok},{"message",msg},{"v50",v50_json(0)}};
+  for(auto& [k,v]:extra.items()) r[k]=v;
+  return r;
+}
+
 json save_json() {
   json j;
   j["schema"] = g.schema;
@@ -4607,6 +4732,19 @@ json save_json() {
     {"counts",g.counts48},{"journal",g.journal48}};
   j["v49"]={{"pet_mode",g.pet_mode49},
     {"counts",g.counts49},{"journal",g.journal49}};
+  j["v50"]={{"settings",g.settings50},{"preset",g.preset50},
+    {"variant",{{"dragon_id",g.variant50_dragon},{"palette",g.variant50_palette},
+      {"accessory",g.variant50_accessory},{"aura",g.variant50_aura},
+      {"name",g.variant50_name},{"title",g.variant50_title}}},
+    {"banner",{{"c1",g.banner50_c1},{"c2",g.banner50_c2},
+      {"emblem",g.banner50_emblem},{"motto",g.banner50_motto}}},
+    {"theme",g.theme50},
+    {"challenge",{{"mode",g.challenge50_mode},{"difficulty",g.challenge50_difficulty},
+      {"mods",g.challenge50_mods},{"team",g.challenge50_team},
+      {"plays",g.challenge50_plays},{"wins",g.challenge50_wins},
+      {"best",g.challenge50_best}}},
+    {"team_presets",g.team_presets50},{"counts",g.counts50},
+    {"guestbook",g.guestbook50},{"journal",g.journal50}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -4762,6 +4900,82 @@ bool load_json(const json& j) {
       ng.raid25_last_target=v.value("last_target",std::string(""));
       ng.raid25_last_result=v.value("last_result",std::string(""));
     }catch(...){/* champs 25 corrompus: défauts, sauvegarde conservée */}
+    try{ // 50 : bloc additif, chaque champ tolérant, corrompu = défaut sans perte
+      if(j.contains("v50")&&j["v50"].is_object()){
+        auto e=j["v50"];
+        try{ if(e.contains("settings")&&e["settings"].is_object())
+          for(auto& [k,v]:e["settings"].items())
+            if(v.is_string()&&setting50_valid(k,v.get<std::string>()))
+              ng.settings50[k]=v.get<std::string>();
+        }catch(...){}
+        try{ std::string pr=e.value("preset",std::string("personnalise"));
+          ng.preset50=(pr=="beau"||pr=="fluide"||pr=="calme")?pr:"personnalise";
+        }catch(...){}
+        try{ auto v=e.value("variant",json::object());
+          ng.variant50_dragon=v.value("dragon_id",-1);
+          ng.variant50_palette=std::clamp(v.value("palette",0),0,9);
+          ng.variant50_accessory=std::clamp(v.value("accessory",0),0,9);
+          ng.variant50_aura=std::clamp(v.value("aura",0),0,9);
+          ng.variant50_name=clean47_label(v.value("name",std::string("")),40);
+          ng.variant50_title=clean47_label(v.value("title",std::string("")),60);
+        }catch(...){}
+        try{ auto b=e.value("banner",json::object());
+          ng.banner50_c1=std::clamp(b.value("c1",2),0,9);
+          ng.banner50_c2=std::clamp(b.value("c2",6),0,9);
+          ng.banner50_emblem=std::clamp(b.value("emblem",0),0,9);
+          ng.banner50_motto=clean47_label(b.value("motto",std::string("")),80);
+        }catch(...){}
+        try{ ng.theme50=std::clamp(e.value("theme",0),0,7); }catch(...){}
+        try{ auto c=e.value("challenge",json::object());
+          std::string md=c.value("mode",std::string("combat"));
+          ng.challenge50_mode=(md=="raid"||md=="arene"||md=="defense"||md=="boss")?md:"combat";
+          ng.challenge50_difficulty=std::clamp(c.value("difficulty",2),1,3);
+          if(c.contains("mods")&&c["mods"].is_object())
+            for(auto& [k,v]:c["mods"].items())
+              if(modifier47_known(k)&&v.is_number()) ng.challenge50_mods[k]=v.get<int>()?1:0;
+          if(c.contains("team")&&c["team"].is_array())
+            for(auto& t:c["team"]) if(t.is_number_integer()&&(int)ng.challenge50_team.size()<6)
+              ng.challenge50_team.push_back(t.get<int>());
+          ng.challenge50_plays=std::max(0,c.value("plays",0));
+          ng.challenge50_wins=std::max(0,c.value("wins",0));
+          ng.challenge50_best=std::max<int64_t>(0,c.value("best",int64_t(0)));
+        }catch(...){}
+        try{ if(e.contains("team_presets")&&e["team_presets"].is_object())
+          for(auto& [k,v]:e["team_presets"].items()){
+            if(!v.is_array()||k.size()>80) continue;
+            std::vector<int> ids;
+            for(auto& t:v) if(t.is_number_integer()&&(int)ids.size()<8)
+              ids.push_back(t.get<int>());
+            if(!ids.empty()) ng.team_presets50[k]=ids;
+          }
+        }catch(...){}
+        try{ if(e.contains("counts")&&e["counts"].is_object())
+          for(auto& [k,v]:e["counts"].items())
+            if(v.is_number()&&route46_id_ok(k)) ng.counts50[k]=v.get<int>();
+        }catch(...){}
+        try{ if(e.contains("guestbook")&&e["guestbook"].is_array())
+          for(auto& t:e["guestbook"]) if(t.is_string()&&ng.guestbook50.size()<20)
+            ng.guestbook50.push_back(clean47_label(t.get<std::string>(),200));
+        }catch(...){}
+        try{ if(e.contains("journal")&&e["journal"].is_array())
+          for(auto& t:e["journal"]) if(t.is_string()&&ng.journal50.size()<40)
+            ng.journal50.push_back(clean47_label(t.get<std::string>(),200));
+        }catch(...){}
+        // Variante/équipes pointant un pet disparu : nettoyées sans perte du reste.
+        auto owned50=[&](int id){ for(auto& d:ng.dragons) if(d.id==id) return true;
+          return false; };
+        if(ng.variant50_dragon>=0&&!owned50(ng.variant50_dragon))
+          ng.variant50_dragon=-1;
+        ng.challenge50_team.erase(std::remove_if(ng.challenge50_team.begin(),
+          ng.challenge50_team.end(),[&](int id){return !owned50(id);}),
+          ng.challenge50_team.end());
+        for(auto it=ng.team_presets50.begin();it!=ng.team_presets50.end();){
+          it->second.erase(std::remove_if(it->second.begin(),it->second.end(),
+            [&](int id){return !owned50(id);}),it->second.end());
+          if(it->second.empty()) it=ng.team_presets50.erase(it); else ++it;
+        }
+      }
+    }catch(...){ /* v50 absent/corrompu : défauts 50, sauvegarde gardée */ }
     ng.schema=17; ng.schema_v2=17; ng.orbs=j.value("orbs",int64_t(5)); ng.universal_fragments=j.value("universal_fragments",0);
     auto ef=j.value("element_fragments",json::array()); for(size_t i=0;i<std::min<size_t>(ef.size(),10);++i) ng.element_fragments[i]=ef[i].get<int>();
     ng.species_fragments=j.value("species_fragments",std::map<std::string,int>{});
@@ -6755,7 +6969,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now); s["modes45"]=modes45_json(now); s["modes46"]=modes46_json(now); s["modes47"]=modes47_json(now); s["v48"]=v48_json(now); s["v49"]=v49_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now); s["modes45"]=modes45_json(now); s["modes46"]=modes46_json(now); s["modes47"]=modes47_json(now); s["v48"]=v48_json(now); s["v49"]=v49_json(now); s["v50"]=v50_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -9845,6 +10059,245 @@ std::string handle_command_inner33(const std::string& command_json) {
         return respond49(true,m,{{"pet_mode",g.pet_mode49},{"views",8}});
       }
       return respond49(false,"Opération 49 inconnue",json::object());
+    }
+    if(op.rfind("v50_",0)==0){ // 50 facettes partout, création, réglages
+      auto respond50op=[&](bool ok,const std::string& msg,const json& result){
+        json r=respond(ok,msg,now); r["v50_result"]=result; return r.dump(); };
+      auto valid_team=[&](const json& arr,int cap,std::vector<int>& out)->bool{
+        if(!arr.is_array()) return false;
+        out.clear();
+        for(auto& e:arr){ if(!e.is_number_integer()) return false;
+          int id=e.get<int>(); if(!dragon50_by_id(id)) return false;
+          if(std::find(out.begin(),out.end(),id)==out.end()) out.push_back(id); }
+        return (int)out.size()<=cap;
+      };
+      if(op=="v50_setting"){
+        std::string key=cmd.value("key",std::string(""));
+        std::string value=cmd.value("value",std::string(""));
+        if(!setting50_valid(key,value))
+          return respond50op(false,"Réglage 50 inconnu ou valeur refusée : "+key,
+            {{"key",key},{"value",setting50(key)}});
+        g.settings50[key]=value; g.preset50="personnalise";
+        g.counts50["setting"]++;
+        if(key=="difficulty_default") g.difficulty47=std::stoi(value);
+        std::string m="🎛️ Réglage enregistré : "+key+" = "+value;
+        journal50_push(m);
+        return respond50op(true,m,{{"key",key},{"value",value},
+          {"settings",v50_json(now)["settings"]}});
+      }
+      if(op=="v50_preset"){
+        std::string preset=cmd.value("preset",std::string(""));
+        if(preset!="beau"&&preset!="fluide"&&preset!="calme"&&preset!="personnalise")
+          return respond50op(false,"Préréglage inconnu : beau, fluide, calme ou personnalise",
+            {{"preset",g.preset50}});
+        apply_preset50(preset); g.counts50["preset"]++;
+        std::string m="🎨 Préréglage graphisme : "+preset;
+        journal50_push(m);
+        return respond50op(true,m,{{"preset",g.preset50},
+          {"settings",v50_json(now)["settings"]}});
+      }
+      if(op=="v50_create_pet"){
+        int id=cmd.value("dragon_id",-1);
+        if(!dragon50_by_id(id))
+          return respond50op(false,"Choisis un de tes pets possédés pour la variante",
+            {{"dragon_id",g.variant50_dragon}});
+        g.variant50_dragon=id;
+        g.variant50_palette=std::clamp(cmd.value("palette",0),0,9);
+        g.variant50_accessory=std::clamp(cmd.value("accessory",0),0,9);
+        g.variant50_aura=std::clamp(cmd.value("aura",0),0,9);
+        g.variant50_name=clean47_label(cmd.value("name",std::string("")),40);
+        g.variant50_title=clean47_label(cmd.value("title",std::string("")),60);
+        g.counts50["create_pet"]++;
+        std::string m="✨ Variante créée : "+
+          (g.variant50_name.empty()?std::string("ton pet"):g.variant50_name)+
+          (g.variant50_title.empty()?"":" — "+g.variant50_title);
+        journal50_push(m);
+        return respond50op(true,m,{{"variant",v50_json(now)["variant"]}});
+      }
+      if(op=="v50_create_banner"){
+        g.banner50_c1=std::clamp(cmd.value("c1",g.banner50_c1),0,9);
+        g.banner50_c2=std::clamp(cmd.value("c2",g.banner50_c2),0,9);
+        g.banner50_emblem=std::clamp(cmd.value("emblem",g.banner50_emblem),0,9);
+        g.banner50_motto=clean47_label(cmd.value("motto",g.banner50_motto),80);
+        g.counts50["create_banner"]++;
+        std::string m="🚩 Bannière de royaume mise à jour"+
+          (g.banner50_motto.empty()?"":(" : « "+g.banner50_motto+" »"));
+        journal50_push(m);
+        return respond50op(true,m,{{"banner",v50_json(now)["banner"]}});
+      }
+      if(op=="v50_theme"){
+        int theme=cmd.value("theme",-1);
+        if(theme<0||theme>7)
+          return respond50op(false,"Thème de royaume : 0 à 7",{{"theme",g.theme50}});
+        g.theme50=theme; g.counts50["theme"]++;
+        std::string m="🌈 Thème de royaume n°"+std::to_string(theme+1)+" appliqué";
+        journal50_push(m);
+        return respond50op(true,m,{{"theme",g.theme50}});
+      }
+      if(op=="v50_challenge_set"){
+        std::string mode=cmd.value("mode",std::string("combat"));
+        if(mode!="combat"&&mode!="raid"&&mode!="arene"&&mode!="defense"&&mode!="boss")
+          return respond50op(false,"Mode de défi inconnu",{{"mode",g.challenge50_mode}});
+        int diff=cmd.value("difficulty",2);
+        if(diff<1||diff>3)
+          return respond50op(false,"Difficulté de défi : 1, 2 ou 3",{{"difficulty",g.challenge50_difficulty}});
+        std::vector<int> team;
+        if(cmd.contains("team")&&!valid_team(cmd["team"],6,team))
+          return respond50op(false,"Équipe de défi : tes pets possédés seulement (6 max)",
+            {{"team",g.challenge50_team}});
+        g.challenge50_mode=mode; g.challenge50_difficulty=diff;
+        if(cmd.contains("team")) g.challenge50_team=team;
+        if(cmd.contains("mods")&&cmd["mods"].is_object()){
+          g.challenge50_mods.clear();
+          for(auto& [k,v]:cmd["mods"].items())
+            if(modifier47_known(k)) g.challenge50_mods[k]=v.is_number()? (v.get<int>()?1:0):0;
+        }
+        g.counts50["challenge_set"]++;
+        std::string m="🏆 Défi personnalisé prêt : "+mode+
+          ", difficulté "+std::to_string(diff)+", "+
+          std::to_string(g.challenge50_team.size())+" pet(s) de ton inventaire";
+        journal50_push(m);
+        return respond50op(true,m,{{"challenge",v50_json(now)["challenge"]}});
+      }
+      if(op=="v50_challenge_play"){
+        if(g.challenge50_team.empty())
+          return respond50op(false,"Crée d'abord ton défi avec une équipe de tes pets",
+            {{"challenge",v50_json(now)["challenge"]}});
+        int64_t power=team50_power(g.challenge50_team);
+        int64_t target=900LL*g.challenge50_difficulty
+          + (int64_t)g.challenge50_team.size()*220;
+        for(auto& [k,v]:g.challenge50_mods) if(v) target=target*112/100;
+        // Issue déterministe par puissance + graine jour/essais (pas de hasard caché).
+        int64_t seed=(now/86400)*131+g.challenge50_plays*17;
+        int64_t score=power+ (seed%300);
+        bool win=score>=target;
+        g.challenge50_plays++;
+        int64_t reward=0;
+        if(win){ g.challenge50_wins++;
+          reward=250LL*g.challenge50_difficulty+score/20;
+          g.gold+=reward; }
+        if(score>g.challenge50_best) g.challenge50_best=score;
+        g.counts50["challenge_play"]++; if(win) g.counts50["challenge_win"]++;
+        quest_bump("challenge50"); event_bump("challenge50",now);
+        std::string m=win
+          ? fmt::format("🏆 Défi gagné ! Score {} / cible {} — +{} or",score,target,reward)
+          : fmt::format("💪 Défi perdu de peu : score {} / cible {} — renforce ton équipe et réessaie",score,target);
+        journal50_push(m);
+        return respond50op(true,m,{{"win",win},{"score",score},{"target",target},
+          {"reward_gold",reward},{"challenge",v50_json(now)["challenge"]}});
+      }
+      if(op=="v50_team_preset"){
+        std::string game=cmd.value("game",std::string(""));
+        std::string name=clean47_label(cmd.value("name",std::string("")),40);
+        if(!route46_id_ok(game)||name.empty()||name.find('|')!=std::string::npos)
+          return respond50op(false,"Préréglage d'équipe : jeu et nom requis",json::object());
+        std::vector<int> team;
+        if(!valid_team(cmd.value("team",json::array()),8,team)||team.empty())
+          return respond50op(false,"Équipe : tes pets possédés seulement (8 max)",json::object());
+        std::string key=game+"|"+name;
+        g.team_presets50[key]=team; g.counts50["team_preset"]++;
+        std::string m="👥 Équipe « "+name+" » enregistrée pour "+game+
+          " ("+std::to_string(team.size())+" pets)";
+        journal50_push(m);
+        return respond50op(true,m,{{"key",key},{"team",team},
+          {"power",team50_power(team)}});
+      }
+      if(op=="v50_team_preset_apply"){
+        std::string key=cmd.value("key",std::string(""));
+        auto it=g.team_presets50.find(key);
+        if(it==g.team_presets50.end())
+          return respond50op(false,"Préréglage d'équipe introuvable",{{"key",key}});
+        std::vector<int> alive;
+        for(int id:it->second) if(dragon50_by_id(id)) alive.push_back(id);
+        if(alive.empty())
+          return respond50op(false,"Ces pets ne sont plus dans ton inventaire",{{"key",key}});
+        g.counts50["team_preset_apply"]++;
+        std::string m="👥 Équipe appliquée : "+key+" ("+
+          std::to_string(alive.size())+" pets de ton inventaire)";
+        journal50_push(m);
+        return respond50op(true,m,{{"key",key},{"team",alive},
+          {"power",team50_power(alive)}});
+      }
+      if(op=="v50_team_preset_delete"){
+        std::string key=cmd.value("key",std::string(""));
+        if(!g.team_presets50.erase(key))
+          return respond50op(false,"Préréglage d'équipe introuvable",{{"key",key}});
+        g.counts50["team_preset_delete"]++;
+        return respond50op(true,"🗑️ Préréglage d'équipe supprimé : "+key,{{"key",key}});
+      }
+      if(op=="v50_photo"){
+        g.counts50["photo"]++;
+        std::string m="📸 Photo du royaume prise avec tes pets (enregistrée dans l'APK)";
+        journal50_push(m);
+        return respond50op(true,m,{{"photos",g.counts50["photo"]}});
+      }
+      if(op=="v50_defense"||op=="v50_boss_rush"){
+        bool boss=(op=="v50_boss_rush");
+        std::vector<int> team;
+        if(cmd.contains("team")&&!valid_team(cmd["team"],6,team))
+          return respond50op(false,"Tes pets possédés seulement (6 max)",json::object());
+        if(team.empty()){ // équipe combat 48 (tes pets possédés)
+          for(int id:team48_resolved("combat"))
+            if((int)team.size()<6) team.push_back(id);
+        }
+        if(team.empty())
+          return respond50op(false,"Aucun pet dans ton inventaire pour défendre",json::object());
+        int64_t power=team50_power(team);
+        int waves=boss?5:8;
+        int64_t per_wave=350+ (int64_t)std::max(1,g.player_level)*25;
+        int cleared=0; int64_t hp=power;
+        for(int w=1;w<=waves;w++){ hp-=per_wave*w/2; if(hp<=0) break; cleared=w; }
+        bool win=cleared>=waves;
+        int64_t reward=cleared*(boss?180:90);
+        g.gold+=reward;
+        std::string ck=boss?"boss_rush":"defense";
+        g.counts50[ck]++; if(win) g.counts50[ck+"_win"]++;
+        if(cleared>g.counts50[ck+"_best"]) g.counts50[ck+"_best"]=cleared;
+        quest_bump(ck.c_str()); event_bump(ck,now);
+        std::string m=fmt::format("{} {} : {}/{} {} franchies avec tes pets — +{} or",
+          boss?"👹":"🛡️",boss?"Boss rush":"Défense de vagues",cleared,waves,
+          boss?"boss":"vagues",reward);
+        journal50_push(m);
+        return respond50op(true,m,{{"win",win},{"cleared",cleared},
+          {"waves",waves},{"reward_gold",reward},{"team",team},
+          {"power",power}});
+      }
+      if(op=="v50_guestbook"){
+        static const char* visitors[]={"Lina la dresseuse","Marco du village",
+          "Sora l'exploratrice","Néo le forgeron","Aya la botaniste",
+          "Rex le champion","Mia la musicienne","Tom le pêcheur"};
+        static const char* notes[]={"Royaume magnifique, tes pets sont superbes !",
+          "J'adore ta bannière, on sent ta touche personnelle.",
+          "Tes habitats sont très bien rangés, bravo !",
+          "Ce pet en pose joie m'a fait sourire.",
+          "Je reviendrai défier ton équipe un jour !",
+          "Le décor est harmonieux, très inspirant."};
+        int day=(int)(now/86400);
+        std::string entry=std::string(visitors[std::abs(day)%8])+" : "+
+          notes[std::abs(day/3)%6]+" (visite simulée hors ligne)";
+        if(g.guestbook50.empty()||g.guestbook50.back()!=entry){
+          g.guestbook50.push_back(entry);
+          if(g.guestbook50.size()>20)
+            g.guestbook50.erase(g.guestbook50.begin(),g.guestbook50.end()-20);
+        }
+        g.counts50["guestbook"]++;
+        return respond50op(true,"📖 Livre de visites : "+entry,
+          {{"guestbook",g.guestbook50}});
+      }
+      if(op=="v50_delete_creation"){
+        std::string what=cmd.value("what",std::string(""));
+        if(what=="variant"){ g.variant50_dragon=-1; g.variant50_name.clear();
+          g.variant50_title.clear(); }
+        else if(what=="banner"){ g.banner50_motto.clear(); g.banner50_emblem=0; }
+        else if(what=="challenge"){ g.challenge50_team.clear(); }
+        else return respond50op(false,"Création inconnue : variant, banner ou challenge",
+          {{"what",what}});
+        g.counts50["delete_creation"]++;
+        std::string m="🗑️ Création supprimée : "+what+" (tes pets et ton royaume sont intacts)";
+        journal50_push(m);
+        return respond50op(true,m,{{"what",what}});
+      }
+      return respond50op(false,"Opération 50 inconnue",json::object());
     }
     if(op.rfind("dim43_",0)==0){ // 43 dimensions : menu 2D, MMO 4D, sauvage 5D, jeux, style
       auto bump43=[&](const std::string& k){ g.counts43[k]++; };

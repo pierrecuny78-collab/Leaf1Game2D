@@ -60,6 +60,7 @@ public final class Play32 {
         return o == null ? "" : o.name + " Niv." + o.level;
     }
     public Bitmap bgAnime, bgBattle; // 34 fonds peints IA anime
+    public Bitmap[] decor50; // 50 décor IA détouré (bas d'écran mini-jeux)
     private Callback cb;
     public void setCallback(Callback c) { cb = c; }
 
@@ -367,8 +368,23 @@ public final class Play32 {
         // 47 fond cohérent : horizon + bande de sol commune à tous les jeux
         rr(c, 0, 50, 100, 14, 0x33140A2E);
         line(c, 0, 50, 100, 50, 0x4467E8F9, 0.18f);
-        for (int i = 0; i < 7; i++)
-            circle(c, 6 + i * 15f, 55 + (i % 3) * 3f, 2.6f, 0x18FFFFFF);
+        // 50 décor IA détouré le long du sol (repli cercles si absent).
+        if (decor50 != null && decor50.length > 0) {
+            int[] order50 = {0, 7, 2, 12, 1, 9, 3};
+            for (int i = 0; i < 7; i++) {
+                Bitmap db = decor50[order50[i] % decor50.length];
+                if (db == null) continue;
+                float dh = 11f, dw = dh * 256f / 320f;
+                float cx = 6 + i * 15f;
+                p.setShader(null); p.setAlpha(235); p.setColorFilter(null);
+                c.drawBitmap(db, null, new RectF(X(cx - dw / 2f), Y(63f - dh),
+                        X(cx + dw / 2f), Y(63f)), p);
+                p.setAlpha(255);
+            }
+        } else {
+            for (int i = 0; i < 7; i++)
+                circle(c, 6 + i * 15f, 55 + (i % 3) * 3f, 2.6f, 0x18FFFFFF);
+        }
         overlayBtnStart47 = Integer.MAX_VALUE;
         if ("hub".equals(screen)) drawHub(c, now);
         else {

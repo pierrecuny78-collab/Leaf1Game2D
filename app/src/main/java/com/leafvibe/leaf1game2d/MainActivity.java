@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
             SCR_WAR36 = 42, SCR_EVO_TREE38 = 43, SCR_DEVELOP38 = 44, SCR_HYBRID42 = 45,
             SCR_DIM43 = 46, SCR_PICK44 = 47, SCR_OPP44 = 48,
             SCR_BUILD45 = 49, SCR_WILD45 = 50, SCR_SEARCH46 = 51, SCR_DEFIS47 = 52,
-            SCR_EXPED48 = 53; // 48 expéditions
+            SCR_EXPED48 = 53, SCR_ATELIER50 = 54; // 50 atelier de création
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -219,6 +219,12 @@ public class MainActivity extends Activity {
     // 48 : boutique unique (onglet courant), expédition, retour visuel récolte.
     private int shopTab48 = 3; // 0 Œufs 1 Nourriture 2 Objets 3 Bâtiments 4 Décor 5 Cosmétiques 6 Échange
     private int expeditionHours48 = 4;
+    // 50 atelier de création : onglet + brouillon local (sauvegardé au toucher).
+    private int atelier50Tab = 0; // 0 Créer 1 Défi & jeux 2 Réglages
+    private int create50Dragon = -1, create50Palette = 0, create50Accessory = 0, create50Aura = 0;
+    private int banner50C1 = 2, banner50C2 = 6, banner50Emblem = 0;
+    private String challenge50Mode = "combat"; private int challenge50Diff = 2;
+    private int pose50Detail = -1; // fiche pet : -1 rotation, 0..3 pose IA
     private String harvestFx48Text = ""; private float harvestFx48X = 50f, harvestFx48Y = 30f;
     private long harvestFx48Start = 0L;
     static final String[] SHOP48_TABS = {"🥚 Œufs", "🍖 Nourriture", "🎒 Objets",
@@ -248,12 +254,28 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ToneGenerator tones;
 
-    private boolean soundOn() { return prefs.getBoolean("sound", true); }
+    private boolean soundOn() {
+        return prefs.getBoolean("sound", true)
+                && !"0".equals(prefs.getString("set50_sfx", "1"));
+    }
+    private void playMusic50(String name) {
+        if (raidAudio != null && musicOn50()) raidAudio.playMusic(name);
+    }
+    private boolean musicOn50() {
+        return prefs.getBoolean("sound", true)
+                && !"0".equals(prefs.getString("set50_music", "1"));
+    }
     private boolean vibrationOn() { return prefs.getBoolean("vibration", true); }
     private boolean calmMode() { return prefs.getBoolean("calm", false); }
     private float textScale() { return prefs.getFloat("text_scale", 1f); }
     private int loadingMode() { return prefs.getInt("loading_mode", 1); } // 0 rapide, 1 normal, 2 réduit
-    private int glQuality() { return calmMode() ? 0 : prefs.getInt("gl_quality", 3); } // 0 Calme 1 Équilibré 2 Élevé 3 Auto LOD FPS
+    private int glQuality() {
+        if (calmMode()) return 0;
+        String q50 = prefs == null ? "auto" : prefs.getString("set50_quality", "auto");
+        if ("beau".equals(q50)) return 2;
+        if ("fluide".equals(q50)) return 1;
+        return prefs.getInt("gl_quality", 3);
+    } // 0 Calme 1 Équilibré 2 Élevé 3 Auto LOD FPS
     private boolean glEnabled() { return !safeStartup && prefs != null && prefs.getBoolean("gl_enabled", true); }
     /** 49 pets du royaume : IA toutes les vues (défaut, même artwork que
      *  Menu/fiche) ou 3D procédural 48. Persisté moteur v49 + prefs miroir. */
@@ -262,6 +284,62 @@ public class MainActivity extends Activity {
         if (v49 != null && v49.has("pet_mode"))
             return !"procedural".equals(v49.optString("pet_mode"));
         return prefs == null || prefs.getBoolean("pet_mode49_ia", true);
+    }
+    /** 50 réglage graphisme/gameplay (moteur v50, prefs miroir immédiat). */
+    private String setting50(String key, String def) {
+        JSONObject v50 = state == null ? null : state.optJSONObject("v50");
+        JSONObject set = v50 == null ? null : v50.optJSONObject("settings");
+        if (set != null && set.has(key)) return set.optString(key, def);
+        return prefs == null ? def : prefs.getString("set50_" + key, def);
+    }
+    private boolean buildingModeIA50() {
+        return !"procedural".equals(setting50("building_mode", "ia"));
+    }
+    private void setSetting50(String key, String value) {
+        if (prefs != null) prefs.edit().putString("set50_" + key, value).apply();
+        command("v50_setting", extra("key", key, "value", value), true);
+        if ("reminders".equals(key)) {
+            JSONObject world = state == null ? null : state.optJSONObject("world");
+            boolean cur = world == null || world.optBoolean("notifications", true);
+            if (cur != "1".equals(value)) command("set_notifications", null, false);
+        }
+        if ("cam_zoom".equals(key) && world3DView instanceof World3DView)
+            ((World3DView) world3DView).setCamZoom50(
+                    "0".equals(value) ? 0 : "2".equals(value) ? 2 : 1);
+        applyFacet50();
+    }
+    private void cycleSetting50(String key, String[] values) {
+        String cur = setting50(key, values[0]);
+        int i = 0;
+        for (int k = 0; k < values.length; k++) if (values[k].equals(cur)) i = k;
+        setSetting50(key, values[(i + 1) % values.length]);
+    }
+    /** 50 applique réglages facettes au royaume 3D (immédiat, sans perte). */
+    private void applyFacet50() {
+        if (!(world3DView instanceof World3DView)) return;
+        World3DView w = (World3DView) world3DView;
+        w.setBuildingMode50(buildingModeIA50());
+        int decor = 2;
+        try { decor = Integer.parseInt(setting50("decor_density", "2")); }
+        catch (Throwable ignored) {}
+        String amb = setting50("ambience", "auto");
+        boolean nightMode = "nuit".equals(amb)
+                || ("auto".equals(amb) && isNight50());
+        int variantVisual = -1, variantPalette = 0;
+        JSONObject v50 = state == null ? null : state.optJSONObject("v50");
+        JSONObject var = v50 == null ? null : v50.optJSONObject("variant");
+        if (var != null && var.optInt("dragon_id", -1) >= 0) {
+            JSONObject d = dragonById(var.optInt("dragon_id"));
+            if (d != null) variantVisual = petArt48(d);
+            variantPalette = var.optInt("palette");
+        }
+        w.setFacet50(decor, "1".equals(setting50("shadows", "1")), nightMode,
+                variantVisual, variantPalette);
+        syncWorld3D(true);
+    }
+    private boolean isNight50() {
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return h >= 21 || h < 7;
     }
     private void cancelTransition() {
         if (transitionClear != null) { handler.removeCallbacks(transitionClear); transitionClear = null; }
@@ -287,6 +365,26 @@ public class MainActivity extends Activity {
         String[] t={"Village social","Ville vivante","Arène pets 3v3","Boss en vagues","Campagne idle héros","Monde MMO","Raid royaume ennemi","Ligues & guerre de clan"};
         return t[Math.max(0,Math.min(t.length-1,mode26))];
     }
+    private android.graphics.Bitmap decodeAsset50(String path, int maxDim) {
+        try {
+            android.graphics.BitmapFactory.Options bounds =
+                    new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream in = getAssets().open(path)) {
+                android.graphics.BitmapFactory.decodeStream(in, null, bounds);
+            }
+            if (bounds.outWidth <= 0) return null;
+            int sample = 1;
+            while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxDim)
+                sample *= 2;
+            android.graphics.BitmapFactory.Options opts =
+                    new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            try (java.io.InputStream in = getAssets().open(path)) {
+                return android.graphics.BitmapFactory.decodeStream(in, null, opts);
+            }
+        } catch (Throwable ignored) { return null; }
+    }
     private void ensureArenaSprites28() {
         if (raidAssets == null || arena27.petSprites != null) return;
         try {
@@ -304,8 +402,15 @@ public class MainActivity extends Activity {
             arena27.cardSprites = new android.graphics.Bitmap[16];
             for (int i = 0; i < 16; i++) arena27.cardSprites[i] = anime34.bitmap("icons", i);
             arena27.iconSprites = arena27.cardSprites;
+            // 50 tours/pont d'arène IA détourés.
+            arena27.arenaKing50 = decodeAsset50("facet50/decor/arena_king.webp", 512);
+            arena27.arenaTower50 = decodeAsset50("facet50/decor/arena_tower.webp", 512);
+            arena27.arenaBridge50 = decodeAsset50("facet50/decor/arena_bridge.webp", 512);
             arena27.bgAnime = anime34.background("battle");
             play32.iconSprites = arena27.cardSprites;
+            play32.decor50 = new android.graphics.Bitmap[Facet50.DECOR_NAMES.length];
+            for (int i = 0; i < Facet50.DECOR_NAMES.length; i++)
+                play32.decor50[i] = decodeAsset50(Facet50.decorPath(i), 256);
             play32.bgAnime = anime34.background("kingdom");
             play32.bgBattle = anime34.background("battle");
             legend33.iconSprites = arena27.cardSprites;
@@ -347,7 +452,8 @@ public class MainActivity extends Activity {
         {"expeditions48","0","🧭","Expéditions"},
         {"recherche","4","🔍","Recherche universelle"},
         {"favoris","4","⭐","Mes favoris"},
-        {"recents","4","🕘","Récents"}};
+        {"recents","4","🕘","Récents"},
+        {"atelier50","2","🎨","Atelier de création"}};
     private void openRoute37(String id) {
         // 46 : chaque ouverture nourrit les récents (moteur v46, dédoublonné).
         if (!"recherche".equals(id) && !"favoris".equals(id) && !"recents".equals(id))
@@ -400,6 +506,7 @@ public class MainActivity extends Activity {
             case "style_pet": openDimensions43(4); break;
             case "elevage_equipes": openDimensions43(3); break;
             case "expeditions48": goScreen(SCR_EXPED48, "Expéditions", "Envoie tes pets, récolte à leur retour…", "🧭"); break;
+            case "atelier50": goScreen(SCR_ATELIER50, "Atelier de création", "Crée ta variante, ta bannière, ton thème, ton défi…", "🎨"); break;
             case "defis47": goScreen(SCR_DEFIS47, "Défis, difficultés & records", "Défis du jour, modificateurs, synergies et records…", "🏆"); break;
             case "recherche": search46Show = 0; goScreen(SCR_SEARCH46, "Recherche universelle", "Modes, pets et bâtiments en un seul endroit…", "🔍"); break;
             case "favoris": search46Show = 1; goScreen(SCR_SEARCH46, "Mes favoris", "Tes entrées épinglées, toujours sous le doigt…", "⭐"); break;
@@ -411,7 +518,7 @@ public class MainActivity extends Activity {
     private void openMode26(int mode) {
         mode26 = Math.max(0, Math.min(7, mode));
         if (mode26 == 6) { raidScope="world"; goScreen(SCR_RAID25,"Raid royaume ennemi","Scout, deck, déploiement 3D et butin…","🏰"); }
-        else if (mode26 == 2) { ensureArenaSprites28(); setupArena45(); arena27.setClanBattle(false); arena27.reset(System.currentTimeMillis()); if (raidAudio != null) { raidAudio.setEnabled(soundOn()); raidAudio.playMusic("raid45"); } goScreen(SCR_ARENA27,"Arène Élixir Leaf","Tes pets, élixir, tours et couronnes…","🃏"); }
+        else if (mode26 == 2) { ensureArenaSprites28(); setupArena45(); arena27.setClanBattle(false); arena27.reset(System.currentTimeMillis()); if (raidAudio != null) { raidAudio.setEnabled(soundOn()); playMusic50("raid45"); } goScreen(SCR_ARENA27,"Arène Élixir Leaf","Tes pets, élixir, tours et couronnes…","🃏"); }
         else if (mode26 == 7) { ensureArenaSprites28(); arena27.openClan(); goScreen(SCR_CLAN27,"Guerre de clan","Carte, étoiles, scout et replay…","🏆"); }
         else goScreen(SCR_MODE26, mode26Title(), "Mode de jeu Leaf…", "✦");
     }
@@ -765,9 +872,13 @@ public class MainActivity extends Activity {
     }
     /** Pulsation du badge récolte : ~1 Hz, mode calme = lente et douce. */
     private float pulse48() {
-        double t = System.currentTimeMillis() / (calmMode() ? 1400.0 : 160.0);
-        return calmMode() ? 0.78f + 0.22f * (float) Math.sin(t)
-                : 0.55f + 0.45f * (float) Math.sin(t);
+        String blink = setting50("harvest_blink", "1");
+        if ("0".equals(blink) || calmMode()) {
+            double t = System.currentTimeMillis() / 1400.0;
+            return 0.85f + 0.15f * (float) Math.sin(t); // 50 calme
+        }
+        double t = System.currentTimeMillis() / ("2".equals(blink) ? 90.0 : 160.0);
+        return 0.55f + 0.45f * (float) Math.sin(t);
     }
     /** Producteurs (habitats) normalisés : v48.harvest.items si présent,
      *  sinon arr("habitats") bank/bank_cap + revenus modes45. */
@@ -1036,9 +1147,9 @@ public class MainActivity extends Activity {
         // 45 nouvelle musique originale selon l'écran.
         if (raidAudio != null) {
             raidAudio.setEnabled(soundOn());
-            if (target == SCR_ARENA27 || target == SCR_RAID_BATTLE25) raidAudio.playMusic("raid45");
+            if (target == SCR_ARENA27 || target == SCR_RAID_BATTLE25) playMusic50("raid45");
             else if (target == SCR_MENU || target == SCR_WORLD3D || target == SCR_BUILD45
-                    || target == SCR_WILD45 || target == SCR_EGGS) raidAudio.playMusic("menu45");
+                    || target == SCR_WILD45 || target == SCR_EGGS) playMusic50("menu45");
         }
     }
 
@@ -1219,7 +1330,7 @@ public class MainActivity extends Activity {
                                     + " étoile(s) • " + Math.round(battle.elapsed) + " s"), false);
                     if (raidAudio != null) {
                         raidAudio.play(battle.stars() > 0 ? "victory" : "defeat");
-                        raidAudio.playMusic("menu45");
+                        playMusic50("menu45");
                     }
                     if (view != null) view.invalidate();
                 });
@@ -1236,7 +1347,7 @@ public class MainActivity extends Activity {
             raidAssets.preload("biomes", raidBattle.biome, 1400, () -> { if (view != null) view.postInvalidate(); });
             // 39 aucun préchargement de cartes génériques : pets possédés seulement.
         }
-        if (raidAudio != null) { raidAudio.setEnabled(soundOn()); raidAudio.playMusic("raid45"); }
+        if (raidAudio != null) { raidAudio.setEnabled(soundOn()); playMusic50("raid45"); }
         goScreen(SCR_RAID_BATTLE25, "Raid du royaume ennemi",
                 "Déploie tes cartes dans la zone cyan et détruis la citadelle…", "⚔️");
     }
@@ -1244,7 +1355,7 @@ public class MainActivity extends Activity {
         saveRaidCamera38();
         if (raid3DView != null) raid3DView.setActive(false);
         if (raidFilamentView != null) raidFilamentView.setActive(false);
-        if (raidAudio != null) raidAudio.playMusic("menu45");
+        if (raidAudio != null) playMusic50("menu45");
         goScreen(SCR_RAID25, "Raid royaume ennemi", "Cibles, deck, butin et replays…", "🏰");
     }
 
@@ -1465,6 +1576,17 @@ public class MainActivity extends Activity {
     }
 
     private void command(String op, JSONObject extra, boolean feedback) {
+        // 50 confirmation avant dépenses (réglage) : achats seulement.
+        if ("1".equals(setting50("confirm_spend", "0"))
+                && (op.contains("buy") || op.contains("purchase"))
+                && (extra == null || !extra.optBoolean("confirm50"))) {
+            JSONObject ex = extra == null ? new JSONObject() : extra;
+            try { ex.put("confirm50", true); } catch (Throwable ignored) {}
+            confirmDialog("Confirmer la dépense ?",
+                    "Tu as activé la confirmation avant dépenses (Atelier > Réglages).",
+                    () -> command(op, ex, feedback));
+            return;
+        }
         JSONObject r = commandRaw(op, extra);
         if (r.optBoolean("ok", false) && "enter_place".equals(op))
             goScreen(SCR_INTERIOR, "Ouverture du bâtiment", "Intérieur, habitants et hasard t'attendent…", "🏠");
@@ -1689,10 +1811,31 @@ public class MainActivity extends Activity {
             }
         } catch (Throwable ignored) {}
         int theme = island == null ? 2 : island.optInt("theme", 2);
+        JSONObject v50theme = state.optJSONObject("v50");
+        if (v50theme != null && v50theme.optInt("theme", 0) > 0)
+            theme = Facet50.themeWorld(v50theme.optInt("theme")); // 50 thème créé
         JSONObject kingdom13 = state.optJSONObject("kingdom13");
         int districts = kingdom13 == null ? 1 : kingdom13.optInt("districts_unlocked", 1);
-        if (world3DView instanceof World3DView)
-            ((World3DView) world3DView).setPetMode49(petModeIA49());
+        if (world3DView instanceof World3DView) {
+            World3DView w50 = (World3DView) world3DView;
+            w50.setPetMode49(petModeIA49());
+            w50.setBuildingMode50(buildingModeIA50());
+            int decor50 = 2;
+            try { decor50 = Integer.parseInt(setting50("decor_density", "2")); }
+            catch (Throwable ignored) {}
+            String amb50 = setting50("ambience", "auto");
+            int varVisual50 = -1, varPalette50 = 0;
+            JSONObject v50s = state.optJSONObject("v50");
+            JSONObject var50 = v50s == null ? null : v50s.optJSONObject("variant");
+            if (var50 != null && var50.optInt("dragon_id", -1) >= 0) {
+                JSONObject vd = dragonById(var50.optInt("dragon_id"));
+                if (vd != null) varVisual50 = petArt48(vd);
+                varPalette50 = var50.optInt("palette");
+            }
+            w50.setFacet50(decor50, "1".equals(setting50("shadows", "1")),
+                    "nuit".equals(amb50) || ("auto".equals(amb50) && isNight50()),
+                    varVisual50, varPalette50);
+        }
         world3DView.setScene(entities, pets, selectedWorldUid >= 0 ? selectedWorldUid : selectedPlacementUid, theme, glQuality(), calmMode(), districts, islandRing);
         if (world3dIsland != islandId) {
             world3dIsland = islandId;
@@ -1738,6 +1881,7 @@ public class MainActivity extends Activity {
             case SCR_SEARCH46: return "Recherche & favoris";
             case SCR_DEFIS47: return "Défis & records";
             case SCR_EXPED48: return "Expéditions";
+            case SCR_ATELIER50: return "Atelier de création";
             default: return "Leaf of Legend";
         }
     }
@@ -2275,10 +2419,18 @@ public class MainActivity extends Activity {
             }
         }
         private void button(Canvas c, float x, float y, float w, float h, String label, int color, Runnable action) {
+            // 50 thème d'interface : teinte des boutons selon le choix.
+            String theme50ui = setting50("ui_theme", "nuit");
+            if ("jour".equals(theme50ui)) color = shiftHue(color, 18f, 0.85f, 1.25f);
+            else if ("foret".equals(theme50ui)) color = shiftHue(color, 55f, 1.0f, 1.0f);
+            else if ("violet".equals(theme50ui)) color = shiftHue(color, -35f, 1.1f, 1.05f);
+            else if ("ocean".equals(theme50ui)) color = shiftHue(color, 35f, 1.05f, 1.1f);
             card(c, x, y, w, h, color);
             paint.setColor(0x66000000);
             c.drawRect(x*u(),(y+h-0.8f)*u(),(x+w)*u(),(y+h)*u(),paint);
-            float size = Math.min(3.7f, h * 0.42f);
+            String bs50 = setting50("button_size", "1");
+            float size = Math.min(3.7f, h * 0.42f)
+                    * ("0".equals(bs50) ? 0.85f : "2".equals(bs50) ? 1.18f : 1f);
             // 36 texte ajusté à la largeur réelle du bouton, plancher + ellipse.
             textCenterFit(c, label, x + w / 2f, y + h / 2f + size * 0.36f + 0.12f,
                     size, 0x88000000, true, w - 1.5f);
@@ -2452,7 +2604,7 @@ public class MainActivity extends Activity {
         }
         // Décor animé IA : effets détourés qui flottent/pulsent, aucun dessin géométrique.
         private void drawAnimatedDecor39(Canvas c, float left, float top, float w, float h) {
-            if (calmMode()) return;
+            if (calmMode() || "0".equals(setting50("effects", "2"))) return; // 50 effets
             double t = System.currentTimeMillis() / 1000.0;
             int[] fx = {4, 12, 13, 15, 3, 10};
             for (int i = 0; i < fx.length; i++) {
@@ -3724,9 +3876,15 @@ public class MainActivity extends Activity {
             int visual49 = d != null ? petArt48(d)
                     : Math.floorMod(sp.optInt("visual_seed", sp.optInt("seed", 1)) * 31
                             + bodyPlanOf(sp) * 7 + sp.optInt("element") * 13, 64);
-            boolean turnOk49 = !mystery && drawTurn49(c, visual49, stage, view49,
-                    2 + artW / 2f, y + artH - 4.5f, petSize37 * 1.55f,
-                    d != null && d.optBoolean("shiny"));
+            // 50 pose IA choisie (attaque/joie/sommeil/repas) ou rotation 8 vues.
+            boolean turnOk49 = !mystery && (pose50Detail >= 0
+                    ? drawPose50(c, visual49, stage, pose50Detail,
+                            2 + artW / 2f, y + artH - 4.5f, petSize37 * 1.55f,
+                            d != null && d.optBoolean("shiny")
+                                    ? Facet50.shinyTint() : null)
+                    : drawTurn49(c, visual49, stage, view49,
+                            2 + artW / 2f, y + artH - 4.5f, petSize37 * 1.55f,
+                            d != null && d.optBoolean("shiny")));
             if (!turnOk49)
                 drawDragonEx(c, 2 + artW / 2f, y + artH / 2f + 1, petSize37, sp, stage, false, d);
             // 41 aucun héros/armure géométrique par-dessus le pet.
@@ -3738,9 +3896,11 @@ public class MainActivity extends Activity {
             textCenterFit(c, mystery
                             ? "Forme mystère ? • nourris-le pour l'atteindre"
                             : "Forme " + (stage + 1) + "/9 • " + stageNames[Math.min(9, stage + 1)]
-                              + " • vue " + Turn49.VIEW_NAMES[Math.floorMod(
-                                    Math.round(petYaw37 / (float) (Math.PI / 4)), 8)]
-                              + " (touche le pet : 8 vues de tous les côtés)"
+                              + (pose50Detail >= 0
+                                    ? " • pose " + Facet50.POSE_NAMES[pose50Detail]
+                                    : " • vue " + Turn49.VIEW_NAMES[Math.floorMod(
+                                            Math.round(petYaw37 / (float) (Math.PI / 4)), 8)]
+                                      + " (touche le pet : 8 vues de tous les côtés)")
                               + " • " + stageSkill10(sp, stage),
                     2 + artW / 2f, y + artH - 2.2f, 3.4f, 0xFFFFE58A, true, artW - 4);
             // Panneau identité à droite
@@ -3762,6 +3922,17 @@ public class MainActivity extends Activity {
                     : (sp.optBoolean("discovered") ? "Découvert, pas encore possédé" : "Pas encore découvert"),
                     px + pw / 2, y + 32.5f, 3.2f, 0xFF67E8F9, true, pw - 3);
             y += artH + 2.5f;
+            // 50 poses IA du pet : attaque, joie, sommeil, repas/caresse.
+            String[] poseLabels50 = {"⚔️ Attaque", "😊 Joie", "😴 Sommeil", "🍖 Repas"};
+            for (int i = 0; i < 4; i++) {
+                final int pose = i;
+                button(c, 3 + i * 24, y, 22.5f, 9, poseLabels50[i],
+                        pose50Detail == i ? 0xFFAD1457 : 0xFF312E81, () -> {
+                            pose50Detail = pose50Detail == pose ? -1 : pose;
+                            invalidate();
+                        });
+            }
+            y += 11.5f;
             // Stats + compétences
             card(c, 2, y, 96, 17, 0xE61B4D3E);
             text(c, "PV " + sp.optInt("hp") + "   ATQ " + sp.optInt("atk") + "   DÉF " + sp.optInt("def")
@@ -5291,9 +5462,27 @@ public class MainActivity extends Activity {
             if (pet43 != null) {
                 menuPet40X = petX - petSize; menuPet40Y = pathY - petSize;
                 menuPet40W = petSize * 2; menuPet40H = petSize * 1.9f;
-                drawDragonEx(c, petX, pathY + bob43, petSize * menuPet40Zoom,
-                        speciesOf(pet43.optString("species")), pet43.optInt("stage"),
-                        menu43Flip, pet43);
+                // 50 pet du Menu en facettes IA : pose joie/repas après
+                // interaction, sinon profil selon le sens de marche.
+                long reactAge50 = System.currentTimeMillis() - menuReact40Start;
+                int menuPose50 = reactAge50 < 2600
+                        ? ("nourrir".equals(menuReact40) ? Facet50.POSE_EAT
+                                : Facet50.POSE_JOY)
+                        : -1;
+                boolean menuDrawn50 = menuPose50 >= 0
+                        ? drawPose50(c, petArt48(pet43), pet43.optInt("stage"),
+                                menuPose50, petX, pathY + petSize * 0.78f + bob43,
+                                petSize * 1.7f * menuPet40Zoom,
+                                pet43.optBoolean("shiny") ? Facet50.shinyTint() : null)
+                        : drawTurn49(c, petArt48(pet43), pet43.optInt("stage"),
+                                menu43Flip ? 6 : 2, petX,
+                                pathY + petSize * 0.78f + bob43,
+                                petSize * 1.7f * menuPet40Zoom,
+                                pet43.optBoolean("shiny"));
+                if (!menuDrawn50)
+                    drawDragonEx(c, petX, pathY + bob43, petSize * menuPet40Zoom,
+                            speciesOf(pet43.optString("species")), pet43.optInt("stage"),
+                            menu43Flip, pet43);
                 card(c, petX - 17, pathY + petSize * 0.82f, 34, 6.4f, 0xCC0A0618);
                 textCenterFit(c, "♥ " + pet43.optString("name") + " • Niv." + pet43.optInt("level")
                                 + " • lien " + pet43.optInt("bond") + "/100",
@@ -5871,8 +6060,22 @@ public class MainActivity extends Activity {
                 float t45 = calmMode() ? 0 : (System.currentTimeMillis() % 1600) / 1600f;
                 float wob45 = (float) Math.sin(t45 * Math.PI * 2 + element) * size * 0.05f;
                 blob(c, cx, cy + size * 0.62f, size * 0.44f, size * 0.12f, 0x44000000);
-                drawAnime45Contain(c, String.format("egg%02d", Math.floorMod(element, 10)),
-                        cx + wob45 / Math.max(1f, u()) * 0.2f, cy, size * 1.5f, size * 1.65f);
+                // 50 œuf IA facettes : 4 vues qui tournent doucement.
+                Bitmap egg50 = facet50Bitmap(Facet50.eggPath(element));
+                if (egg50 != null) {
+                    int cell50 = egg50.getWidth() / 4;
+                    int view50 = calmMode() ? 0
+                            : (int) ((System.currentTimeMillis() / 1100 + element) % 4);
+                    float eh = size * 1.65f, ew = eh * 256f / 320f;
+                    paint.setShader(null); paint.setAlpha(255); paint.setColorFilter(null);
+                    c.drawBitmap(egg50, new android.graphics.Rect(view50 * cell50, 0,
+                                    (view50 + 1) * cell50, egg50.getHeight()),
+                            new RectF((cx - ew / 2) * u(), (cy - eh / 2) * u(),
+                                    (cx + ew / 2) * u(), (cy + eh / 2) * u()), paint);
+                } else {
+                    drawAnime45Contain(c, String.format("egg%02d", Math.floorMod(element, 10)),
+                            cx + wob45 / Math.max(1f, u()) * 0.2f, cy, size * 1.5f, size * 1.65f);
+                }
                 if (rarity >= 3) drawAnime34(c, "icons", 15, cx + size * 0.48f, cy - size * 0.52f, size * 0.55f);
                 if (rarity >= 4) textCenter(c, "👑", cx, cy - size * 0.95f, size * 0.42f, 0xFFFFD54F, true);
                 if (true) return; // ancien rendu géométrique gardé en repli code
@@ -6198,6 +6401,8 @@ public class MainActivity extends Activity {
             }
             if (screen == SCR_ARENA27 || screen == SCR_CLAN27 || screen == SCR_SHEET27) {
                 suppressGLFrame = true;
+                arena27.setSpeed50("2".equals(setting50("combat_speed", "1")) ? 2 : 1);
+                arena27.autoSkill50 = "1".equals(setting50("auto_skill", "0"));
                 arena27.tick(System.currentTimeMillis());
                 if (!arenaRecorded47 && arena27.finished47()) {
                     arenaRecorded47 = true;
@@ -6294,6 +6499,7 @@ public class MainActivity extends Activity {
                 case SCR_SEARCH46: y = drawSearch46(c, y); break;
                 case SCR_DEFIS47: y = drawDefis47(c, y); break;
                 case SCR_EXPED48: y = drawExpeditions48(c, y); break;
+                case SCR_ATELIER50: y = drawAtelier50(c, y); break;
                 case SCR_MODE26: y = drawMode26(c, y); break;
                 default: y = drawMore(c, y); break;
             }
@@ -8486,6 +8692,559 @@ public class MainActivity extends Activity {
             }
         }
         // ===== 48 EXPÉDITIONS : ses pets partent 1/4/8 h =====
+        // ===== 50 ATELIER DE CRÉATION + FACETTES PARTOUT =====
+        private Bitmap facet50Bitmap(String path) {
+            Bitmap b = artCache.get(path);
+            if (b == null) {
+                b = decodeSampledAsset(path, 1024);
+                if (b != null) artCache.put(path, b);
+            }
+            return b;
+        }
+        /** 50 pose IA d'un pet (attaque/joie/sommeil/repas), pieds sur groundY. */
+        private boolean drawPose50(Canvas c, int visual, int stage, int pose,
+                                   float cx, float groundY, float height,
+                                   float[] tint) {
+            Bitmap b = facet50Bitmap(Facet50.posePath(visual, stage));
+            if (b == null) return false;
+            int cellW = b.getWidth() / 4;
+            int v = Math.max(0, Math.min(3, pose));
+            float w = height * (Facet50.CELL_W / (float) Facet50.CELL_H);
+            float top = groundY - height * (Facet50.FEET_Y / (float) Facet50.CELL_H);
+            paint.setShader(null); paint.setAlpha(255);
+            if (tint != null && (tint[0] != 1f || tint[1] != 1f || tint[2] != 1f)) {
+                float[] m = {tint[0], 0, 0, 0, 0, 0, tint[1], 0, 0, 0,
+                        0, 0, tint[2], 0, 0, 0, 0, 0, 1, 0};
+                paint.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
+            }
+            c.drawBitmap(b, new android.graphics.Rect(v * cellW, 0, (v + 1) * cellW, b.getHeight()),
+                    new RectF((cx - w / 2) * u(), top * u(),
+                            (cx + w / 2) * u(), (top + height) * u()), paint);
+            paint.setColorFilter(null);
+            return true;
+        }
+        /** 50 bâtiment IA facettes (vue 0..3), base sur groundY. */
+        private boolean drawBuilding50(Canvas c, String id, int view,
+                                       float cx, float groundY, float height,
+                                       float tint50) {
+            int idx = Facet50.buildingIndex(id);
+            if (idx < 0) return false;
+            Bitmap b = facet50Bitmap(Facet50.buildingPath(idx));
+            if (b == null) return false;
+            int cellW = b.getWidth() / 4;
+            int v = Math.max(0, Math.min(3, view));
+            float w = height * (Facet50.CELL_W / (float) Facet50.CELL_H);
+            float top = groundY - height * (Facet50.FEET_Y / (float) Facet50.CELL_H);
+            paint.setShader(null); paint.setAlpha(255);
+            if (tint50 < 0.99f) {
+                float[] m = {tint50, 0, 0, 0, 0, 0, tint50, 0, 0, 0,
+                        0, 0, tint50, 0, 0, 0, 0, 0, 1, 0};
+                paint.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
+            } else paint.setColorFilter(null);
+            c.drawBitmap(b, new android.graphics.Rect(v * cellW, 0, (v + 1) * cellW, b.getHeight()),
+                    new RectF((cx - w / 2) * u(), top * u(),
+                            (cx + w / 2) * u(), (top + height) * u()), paint);
+            paint.setColorFilter(null);
+            return true;
+        }
+        private boolean drawBuilding50(Canvas c, String id, int view,
+                                       float cx, float groundY, float height) {
+            return drawBuilding50(c, id, view, cx, groundY, height, 1f);
+        }
+        /** 50 icône IA boutique/interface (atlas 16). */
+        private boolean drawIcon50(Canvas c, int icon, float cx, float cy, float size) {
+            Bitmap b = facet50Bitmap("facet50/decor/icons50.webp");
+            if (b == null) return false;
+            int cell = b.getWidth() / 4;
+            int i = Math.floorMod(icon, 16);
+            paint.setShader(null); paint.setAlpha(255); paint.setColorFilter(null);
+            c.drawBitmap(b, new android.graphics.Rect((i % 4) * cell, (i / 4) * cell,
+                            (i % 4 + 1) * cell, (i / 4 + 1) * cell),
+                    new RectF((cx - size / 2) * u(), (cy - size / 2) * u(),
+                            (cx + size / 2) * u(), (cy + size / 2) * u()), paint);
+            return true;
+        }
+        private JSONObject v50() {
+            return state == null ? null : state.optJSONObject("v50");
+        }
+        private java.util.List<JSONObject> ownedPets50() {
+            java.util.List<JSONObject> out = new ArrayList<>();
+            JSONArray dragons = arr("dragons");
+            for (int i = 0; i < dragons.length(); i++) {
+                JSONObject d = dragons.optJSONObject(i);
+                if (d != null) out.add(d);
+            }
+            return out;
+        }
+        private void saveVariant50() {
+            JSONObject var = v50() == null ? null : v50().optJSONObject("variant");
+            String name = var == null ? "" : var.optString("name");
+            String title = var == null ? "" : var.optString("title");
+            JSONObject ex = extra("dragon_id", create50Dragon,
+                    "palette", create50Palette, "accessory", create50Accessory,
+                    "aura", create50Aura, "name", name, "title", title);
+            command("v50_create_pet", ex, true);
+            applyFacet50();
+        }
+        private void photo50() {
+            try {
+                int W = 1080, H = 1080;
+                Bitmap bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+                Canvas pc = new Canvas(bmp);
+                Paint pp = new Paint(Paint.ANTI_ALIAS_FLAG);
+                JSONObject ban = v50() == null ? null : v50().optJSONObject("banner");
+                int[] cols = {0xFFEF5350, 0xFF42A5F5, 0xFF66BB6A, 0xFF8D6E63,
+                        0xFFFFCA28, 0xFFB3E5FC, 0xFFFFEE58, 0xFF5E35B1,
+                        0xFF90A4AE, 0xFF26A69A};
+                int c1 = ban == null ? 2 : ban.optInt("c1", 2);
+                int c2 = ban == null ? 6 : ban.optInt("c2", 6);
+                pp.setShader(new LinearGradient(0, 0, 0, H,
+                        cols[Math.floorMod(c1, 10)], cols[Math.floorMod(c2, 10)],
+                        Shader.TileMode.CLAMP));
+                pc.drawRect(0, 0, W, H, pp);
+                pp.setShader(null); pp.setColor(0xFF2E7D32);
+                pc.drawRect(0, H * 0.78f, W, H, pp);
+                // Bâtiments IA du royaume en fond, pets poses joie devant.
+                String[] bg = {"hotel_ville", "ferme", "habitat_leaf", "tour"};
+                for (int i = 0; i < bg.length; i++) {
+                    Bitmap bb = facet50Bitmap(Facet50.buildingPath(
+                            Facet50.buildingIndex(bg[i])));
+                    if (bb == null) continue;
+                    int cell = bb.getWidth() / 4;
+                    float bw = W * 0.30f, bh = bw * 320f / 256f;
+                    float bx = W * (0.02f + i * 0.24f), by = H * 0.80f - bh;
+                    pc.drawBitmap(bb, new android.graphics.Rect(0, 0, cell, bb.getHeight()),
+                            new RectF(bx, by, bx + bw, by + bh), pp);
+                }
+                java.util.List<JSONObject> pets = ownedPets50();
+                int n = Math.min(4, pets.size());
+                for (int i = 0; i < n; i++) {
+                    JSONObject d = pets.get(i);
+                    Bitmap pb = facet50Bitmap(Facet50.posePath(
+                            petArt48(d), d.optInt("stage")));
+                    if (pb == null) continue;
+                    int cell = pb.getWidth() / 4;
+                    float pw = W * 0.24f, ph = pw * 320f / 256f;
+                    float px = W * (0.04f + i * 0.24f), py = H * 0.97f - ph;
+                    pc.drawBitmap(pb, new android.graphics.Rect(cell, 0, cell * 2, pb.getHeight()),
+                            new RectF(px, py, px + pw, py + ph), pp);
+                }
+                pp.setColor(Color.WHITE); pp.setTextSize(54f);
+                pp.setFakeBoldText(true); pp.setTextAlign(Paint.Align.CENTER);
+                pp.setShadowLayer(6f, 0, 3f, 0xAA000000);
+                pc.drawText("Leaf of Legend — mon royaume", W / 2f, 80f, pp);
+                String motto = ban == null ? "" : ban.optString("motto");
+                if (!motto.isEmpty()) {
+                    pp.setTextSize(40f);
+                    pc.drawText("« " + motto + " »", W / 2f, 140f, pp);
+                }
+                java.io.File dir = getExternalFilesDir(
+                        android.os.Environment.DIRECTORY_PICTURES);
+                if (dir == null) dir = getFilesDir();
+                java.io.File f = new java.io.File(dir,
+                        "leaf-royaume-" + System.currentTimeMillis() + ".png");
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out);
+                }
+                bmp.recycle();
+                command("v50_photo", null, true);
+                toast("📸 Photo enregistrée : " + f.getName());
+            } catch (Throwable t) {
+                toast("📸 Photo impossible : " + t.getMessage());
+            }
+            invalidate();
+        }
+        private float drawAtelier50(Canvas c, float y) {
+            anchor46("Atelier de création", y);
+            text(c, "🎨 Atelier de création — crée, règle, personnalise", 3, y + 5,
+                    5.0f, Color.WHITE, true);
+            text(c, "Facettes IA partout : pets poses, bâtiments 4 vues, décor, œufs, icônes. Tout est sauvegardé.",
+                    3, y + 11, 3.4f, 0xFFD8B4FE, false);
+            y += 16;
+            String[] tabs = {"✨ Créer", "🏆 Défi & jeux", "🎛️ Réglages"};
+            for (int i = 0; i < 3; i++) {
+                final int tab = i;
+                button(c, 3 + i * 32, y, 30, 10, tabs[i],
+                        atelier50Tab == i ? 0xFFAD1457 : 0xFF312E81,
+                        () -> { atelier50Tab = tab; scroll = 0; invalidate(); });
+            }
+            y += 14;
+            if (atelier50Tab == 0) return drawCreate50(c, y);
+            if (atelier50Tab == 1) return drawChallenge50(c, y);
+            return drawSettings50(c, y);
+        }
+        private float drawCreate50(Canvas c, float y) {
+            java.util.List<JSONObject> pets = ownedPets50();
+            JSONObject var = v50() == null ? null : v50().optJSONObject("variant");
+            if (create50Dragon < 0 && var != null && var.optInt("dragon_id", -1) >= 0) {
+                create50Dragon = var.optInt("dragon_id");
+                create50Palette = var.optInt("palette");
+                create50Accessory = var.optInt("accessory");
+                create50Aura = var.optInt("aura");
+            }
+            JSONObject base = dragonById(create50Dragon);
+            if (base == null && !pets.isEmpty()) {
+                base = pets.get(0); create50Dragon = base.optInt("id");
+            }
+            text(c, "✨ Ta variante de pet (base = un de tes pets)", 3, y + 5, 4.4f,
+                    Color.WHITE, true);
+            y += 9;
+            card(c, 3, y, 94, 34, 0xFF1E1B4B);
+            if (base != null) {
+                boolean ok = drawPose50(c, petArt48(base), base.optInt("stage"),
+                        Facet50.POSE_JOY, 22, y + 32, 30,
+                        Facet50.paletteTint(create50Palette));
+                if (!ok) drawPetThumb48(c, base, 10, y + 3, 24, 28);
+                String vname = var == null ? "" : var.optString("name");
+                String vtitle = var == null ? "" : var.optString("title");
+                text(c, vname.isEmpty() ? base.optString("name") : vname,
+                        40, y + 9, 4.6f, Color.WHITE, true);
+                text(c, vtitle.isEmpty() ? "Donne-lui un titre attrayant !"
+                                : "« " + vtitle + " »",
+                        40, y + 15.5f, 3.6f, 0xFFFFE58A, false);
+                text(c, "Palette : " + Facet50.PALETTE_NAMES[create50Palette]
+                                + " • " + Facet50.ACCESSORY_NAMES[create50Accessory]
+                                + " • Aura " + Facet50.AURA_NAMES[create50Aura],
+                        40, y + 22, 3.4f, 0xFFD8B4FE, false);
+                text(c, "Visible Menu, fiche, royaume et raid (teinte + pose joie).",
+                        40, y + 28, 3.2f, 0xFF81C784, false);
+            } else {
+                text(c, "🥚 Aucun pet possédé : ouvre un œuf à la Boutique.", 6, y + 12,
+                        3.8f, 0xFFFFE58A, true);
+            }
+            y += 37;
+            button(c, 3, y, 30, 10, "🐉 Changer de pet", 0xFF0891B2, () -> {
+                if (pets.isEmpty()) return;
+                int i = 0;
+                for (int k = 0; k < pets.size(); k++)
+                    if (pets.get(k).optInt("id") == create50Dragon) i = k;
+                create50Dragon = pets.get((i + 1) % pets.size()).optInt("id");
+                invalidate();
+            });
+            button(c, 35, y, 30, 10, "🎨 Palette", 0xFF6D28D9, () -> {
+                create50Palette = (create50Palette + 1) % Facet50.PALETTE_NAMES.length;
+                invalidate();
+            });
+            button(c, 67, y, 30, 10, "👑 Accessoire", 0xFF6D28D9, () -> {
+                create50Accessory = (create50Accessory + 1) % Facet50.ACCESSORY_NAMES.length;
+                invalidate();
+            });
+            y += 13;
+            button(c, 3, y, 30, 10, "✨ Aura", 0xFF6D28D9, () -> {
+                create50Aura = (create50Aura + 1) % Facet50.AURA_NAMES.length;
+                invalidate();
+            });
+            button(c, 35, y, 30, 10, "✏️ Nom", 0xFF0891B2, () ->
+                    textDialog("Nom de ta variante",
+                            var == null ? "" : var.optString("name"), v -> {
+                                command("v50_create_pet", extra(
+                                        "dragon_id", create50Dragon,
+                                        "palette", create50Palette,
+                                        "accessory", create50Accessory,
+                                        "aura", create50Aura, "name", v,
+                                        "title", var == null ? "" : var.optString("title")), true);
+                                applyFacet50(); invalidate();
+                            }));
+            button(c, 67, y, 30, 10, "🏷️ Titre", 0xFF0891B2, () ->
+                    textDialog("Titre attrayant (ex : Légende dorée)",
+                            var == null ? "" : var.optString("title"), v -> {
+                                command("v50_create_pet", extra(
+                                        "dragon_id", create50Dragon,
+                                        "palette", create50Palette,
+                                        "accessory", create50Accessory,
+                                        "aura", create50Aura,
+                                        "name", var == null ? "" : var.optString("name"),
+                                        "title", v), true);
+                                applyFacet50(); invalidate();
+                            }));
+            y += 13;
+            button(c, 3, y, 62, 11, "💾 Enregistrer ma variante", 0xFF2E7D32,
+                    this::saveVariant50);
+            button(c, 67, y, 30, 11, "🗑️ Supprimer", 0xFF37474F, () -> {
+                command("v50_delete_creation", extra("what", "variant"), true);
+                applyFacet50(); invalidate();
+            });
+            y += 16;
+            // Bannière de royaume
+            JSONObject ban = v50() == null ? null : v50().optJSONObject("banner");
+            if (ban != null) {
+                banner50C1 = ban.optInt("c1", banner50C1);
+                banner50C2 = ban.optInt("c2", banner50C2);
+                banner50Emblem = ban.optInt("emblem", banner50Emblem);
+            }
+            int[] cols = {0xFFEF5350, 0xFF42A5F5, 0xFF66BB6A, 0xFF8D6E63,
+                    0xFFFFCA28, 0xFFB3E5FC, 0xFFFFEE58, 0xFF5E35B1,
+                    0xFF90A4AE, 0xFF26A69A};
+            text(c, "🚩 Ta bannière de royaume", 3, y + 5, 4.4f, Color.WHITE, true);
+            y += 9;
+            paint.setShader(new LinearGradient(3 * u(), y * u(), 97 * u(), (y + 16) * u(),
+                    cols[Math.floorMod(banner50C1, 10)], cols[Math.floorMod(banner50C2, 10)],
+                    Shader.TileMode.CLAMP));
+            c.drawRect(3 * u(), y * u(), 97 * u(), (y + 16) * u(), paint);
+            paint.setShader(null);
+            textCenter(c, Facet50.EMBLEM_NAMES[Math.floorMod(banner50Emblem, 10)],
+                    50, y + 10, 6f, Color.WHITE, true);
+            String motto = ban == null ? "" : ban.optString("motto");
+            if (!motto.isEmpty())
+                textCenter(c, "« " + motto + " »", 50, y + 15, 3.6f, Color.WHITE, true);
+            y += 19;
+            button(c, 3, y, 22.5f, 10, "🎨 Couleur 1", 0xFF6D28D9, () -> {
+                banner50C1 = (banner50C1 + 1) % 10; invalidate(); });
+            button(c, 27.5f, y, 22.5f, 10, "🎨 Couleur 2", 0xFF6D28D9, () -> {
+                banner50C2 = (banner50C2 + 1) % 10; invalidate(); });
+            button(c, 52, y, 22.5f, 10, "⭐ Emblème", 0xFF6D28D9, () -> {
+                banner50Emblem = (banner50Emblem + 1) % 10; invalidate(); });
+            button(c, 76.5f, y, 20.5f, 10, "✏️ Devise", 0xFF0891B2, () ->
+                    textDialog("Devise de ton royaume", motto, v -> {
+                        command("v50_create_banner", extra("c1", banner50C1,
+                                "c2", banner50C2, "emblem", banner50Emblem,
+                                "motto", v), true);
+                        invalidate();
+                    }));
+            y += 13;
+            button(c, 3, y, 94, 11, "💾 Enregistrer ma bannière", 0xFF2E7D32, () ->
+                    command("v50_create_banner", extra("c1", banner50C1,
+                            "c2", banner50C2, "emblem", banner50Emblem,
+                            "motto", motto), true));
+            y += 16;
+            // Thème de royaume
+            int theme50 = v50() == null ? 0 : v50().optInt("theme");
+            text(c, "🌈 Thème de royaume : " + Facet50.THEME_NAMES[Math.floorMod(theme50, 8)],
+                    3, y + 5, 4.4f, Color.WHITE, true);
+            y += 9;
+            for (int i = 0; i < 8; i++) {
+                final int th = i;
+                button(c, 3 + (i % 4) * 24, y + (i / 4) * 12, 22.5f, 10,
+                        Facet50.THEME_NAMES[i],
+                        theme50 == i ? 0xFFAD1457 : 0xFF312E81, () -> {
+                            command("v50_theme", extra("theme", th), true);
+                            syncWorld3D(true); invalidate();
+                        });
+            }
+            y += 27;
+            text(c, "Le thème change sol, ciel et décor du royaume 3D. Tes placements restent.",
+                    3, y + 4, 3.3f, 0xFFD8B4FE, false);
+            return y + 10;
+        }
+        private float drawChallenge50(Canvas c, float y) {
+            JSONObject ch = v50() == null ? null : v50().optJSONObject("challenge");
+            java.util.List<Integer> team = team48Ids("combat");
+            text(c, "🏆 Ton défi personnalisé (tes pets, tes règles)", 3, y + 5, 4.4f,
+                    Color.WHITE, true);
+            y += 9;
+            card(c, 3, y, 94, 24, 0xFF1E1B4B);
+            text(c, "Mode : " + challenge50Mode + " • Difficulté " + challenge50Diff
+                            + " • Équipe combat : " + team.size() + " pet(s)",
+                    6, y + 8, 3.8f, Color.WHITE, true);
+            if (ch != null)
+                text(c, "Parties " + ch.optInt("plays") + " • Victoires "
+                                + ch.optInt("wins") + " • Record " + ch.optLong("best"),
+                        6, y + 15, 3.6f, 0xFFFFE58A, false);
+            text(c, "Récompense en or si tu gagnes. Aucun pet inventé.",
+                    6, y + 21, 3.3f, 0xFFD8B4FE, false);
+            y += 27;
+            String[] modes = {"combat", "raid", "arene", "defense", "boss"};
+            button(c, 3, y, 30, 10, "🎮 Mode : " + challenge50Mode, 0xFF6D28D9, () -> {
+                int i = 0;
+                for (int k = 0; k < modes.length; k++)
+                    if (modes[k].equals(challenge50Mode)) i = k;
+                challenge50Mode = modes[(i + 1) % modes.length];
+                invalidate();
+            });
+            button(c, 35, y, 30, 10, "⭐ Difficulté " + challenge50Diff, 0xFF6D28D9, () -> {
+                challenge50Diff = challenge50Diff % 3 + 1; invalidate(); });
+            button(c, 67, y, 30, 10, "🐉 Mon équipe", 0xFF0891B2,
+                    () -> openTeamPick48("combat", SCR_ATELIER50));
+            y += 13;
+            button(c, 3, y, 94, 12, "🏆 Créer et jouer mon défi", 0xFFEF6C00, () -> {
+                JSONArray arrTeam = new JSONArray();
+                for (int id : team48Ids("combat")) arrTeam.put(id);
+                JSONObject mods = new JSONObject();
+                try { mods.put("butin_double", 0); } catch (Throwable ignored) {}
+                commandRaw("v50_challenge_set", extra("mode", challenge50Mode,
+                        "difficulty", challenge50Diff, "team", arrTeam, "mods", mods));
+                command("v50_challenge_play", null, true);
+                invalidate();
+            });
+            y += 16;
+            text(c, "🛡️ Nouveaux jeux avec tes pets d'inventaire", 3, y + 5, 4.4f,
+                    Color.WHITE, true);
+            y += 9;
+            button(c, 3, y, 45, 11, "🛡️ Défense de vagues (8)", 0xFF2E7D32, () -> {
+                JSONArray arrTeam = new JSONArray();
+                for (int id : team48Ids("combat")) arrTeam.put(id);
+                command("v50_defense", extra("team", arrTeam), true);
+                invalidate();
+            });
+            button(c, 52, y, 45, 11, "👹 Boss rush (5 boss)", 0xFFAD1457, () -> {
+                JSONArray arrTeam = new JSONArray();
+                for (int id : team48Ids("combat")) arrTeam.put(id);
+                command("v50_boss_rush", extra("team", arrTeam), true);
+                invalidate();
+            });
+            y += 14;
+            button(c, 3, y, 45, 11, "📸 Photo du royaume", 0xFF0891B2, this::photo50);
+            button(c, 52, y, 45, 11, "📖 Livre de visites", 0xFF6D28D9, () -> {
+                command("v50_guestbook", null, true); invalidate(); });
+            y += 14;
+            JSONObject counts = v50() == null ? null : v50().optJSONObject("counts");
+            if (counts != null)
+                text(c, "Collections : photos " + counts.optInt("photo")
+                                + " • défenses " + counts.optInt("defense")
+                                + " (record " + counts.optInt("defense_best") + " vagues)"
+                                + " • boss rush " + counts.optInt("boss_rush")
+                                + " • visites " + counts.optInt("guestbook"),
+                        3, y + 5, 3.4f, 0xFF81C784, false);
+            y += 10;
+            JSONArray guest = v50() == null ? null : v50().optJSONArray("guestbook");
+            if (guest != null && guest.length() > 0) {
+                text(c, "📖 Dernière visite : " + trunc(guest.optString(guest.length() - 1), 64),
+                        3, y + 4, 3.3f, 0xFFD8B4FE, false);
+                y += 8;
+            }
+            text(c, "👥 Préréglages d'équipes nommés", 3, y + 5, 4.4f, Color.WHITE, true);
+            y += 9;
+            button(c, 3, y, 45, 11, "💾 Enregistrer mon équipe combat", 0xFF2E7D32, () ->
+                    textDialog("Nom de l'équipe", "Mes héros", name -> {
+                        JSONArray arrTeam = new JSONArray();
+                        for (int id : team48Ids("combat")) arrTeam.put(id);
+                        command("v50_team_preset", extra("game", "combat",
+                                "name", name, "team", arrTeam), true);
+                        invalidate();
+                    }));
+            button(c, 52, y, 45, 11, "👥 Voir / appliquer", 0xFF312E81, () -> {
+                JSONArray presets = v50() == null ? null
+                        : v50().optJSONArray("team_presets");
+                if (presets == null || presets.length() == 0) {
+                    toast("Aucun préréglage : enregistre d'abord ton équipe.");
+                    return;
+                }
+                JSONObject first = presets.optJSONObject(0);
+                if (first != null) {
+                    command("v50_team_preset_apply",
+                            extra("key", first.optString("key")), true);
+                    invalidate();
+                }
+            });
+            y += 14;
+            JSONArray presets = v50() == null ? null : v50().optJSONArray("team_presets");
+            if (presets != null) for (int i = 0; i < Math.min(4, presets.length()); i++) {
+                JSONObject pr = presets.optJSONObject(i);
+                if (pr == null) continue;
+                final String key = pr.optString("key");
+                text(c, "👥 " + key + " • puissance " + pr.optLong("power"),
+                        3, y + 5, 3.5f, Color.WHITE, false);
+                button(c, 70, y, 27, 9, "🗑️ Supprimer", 0xFF37474F, () -> {
+                    command("v50_team_preset_delete", extra("key", key), true);
+                    invalidate();
+                });
+                y += 11;
+            }
+            return y + 6;
+        }
+        private float settingRow50(Canvas c, float y, String label, String key,
+                                   String[] values, String[] labels) {
+            String cur = setting50(key, values[0]);
+            String curLabel = cur;
+            for (int i = 0; i < values.length; i++)
+                if (values[i].equals(cur)) curLabel = labels[i];
+            button(c, 3, y, 94, 10, label + " : " + curLabel, 0xFF312E81,
+                    () -> { cycleSetting50(key, values); invalidate(); });
+            return y + 12.5f;
+        }
+        private float drawSettings50(Canvas c, float y) {
+            text(c, "🎛️ Graphisme — préréglages en un toucher", 3, y + 5, 4.4f,
+                    Color.WHITE, true);
+            y += 9;
+            String preset = v50() == null ? "personnalise" : v50().optString("preset");
+            String[][] presets = {{"beau", "✨ Beau"}, {"fluide", "💨 Fluide"},
+                    {"calme", "🌙 Calme"}, {"personnalise", "🎨 Perso"}};
+            for (int i = 0; i < 4; i++) {
+                final String pr = presets[i][0];
+                button(c, 3 + i * 24, y, 22.5f, 10, presets[i][1],
+                        preset.equals(pr) ? 0xFFAD1457 : 0xFF312E81, () -> {
+                            commandRaw("v50_preset", extra("preset", pr));
+                            // Miroir prefs immédiat depuis l'état moteur.
+                            JSONObject set = v50() == null ? null
+                                    : v50().optJSONObject("settings");
+                            if (set != null && prefs != null) {
+                                android.content.SharedPreferences.Editor ed = prefs.edit();
+                                java.util.Iterator<String> it = set.keys();
+                                while (it.hasNext()) {
+                                    String k = it.next();
+                                    ed.putString("set50_" + k, set.optString(k));
+                                }
+                                ed.apply();
+                            }
+                            applyFacet50(); invalidate();
+                        });
+            }
+            y += 14;
+            button(c, 3, y, 94, 10, petModeIA49()
+                            ? "🐉 Pets : IA facettes + poses — toucher pour 3D procédural"
+                            : "🐉 Pets : 3D procédural 48 — toucher pour IA facettes",
+                    0xFF6D28D9, () -> {
+                        boolean next = !petModeIA49();
+                        prefs.edit().putBoolean("pet_mode49_ia", next).apply();
+                        command("v49_pet_mode", extra("mode", next ? "ia" : "procedural"), true);
+                        if (world3DView instanceof World3DView)
+                            ((World3DView) world3DView).setPetMode49(next);
+                        invalidate();
+                    });
+            y += 12.5f;
+            y = settingRow50(c, y, "🏰 Bâtiments", "building_mode",
+                    new String[]{"ia", "procedural"},
+                    new String[]{"IA toutes les facettes", "3D procédural 47"});
+            y = settingRow50(c, y, "🌳 Densité du décor", "decor_density",
+                    new String[]{"0", "1", "2"},
+                    new String[]{"Aucun", "Moitié", "Plein"});
+            y = settingRow50(c, y, "✨ Effets / particules", "effects",
+                    new String[]{"0", "1", "2"},
+                    new String[]{"Coupés", "Doux", "Plein"});
+            y = settingRow50(c, y, "🌑 Ombres", "shadows",
+                    new String[]{"0", "1"}, new String[]{"Non", "Oui"});
+            y = settingRow50(c, y, "🎨 Qualité", "quality",
+                    new String[]{"auto", "beau", "fluide"},
+                    new String[]{"Auto (FPS)", "Beau", "Fluide"});
+            y = settingRow50(c, y, "🖼️ Thème d'interface", "ui_theme",
+                    new String[]{"nuit", "jour", "foret", "violet", "ocean"},
+                    new String[]{"Nuit", "Jour", "Forêt", "Violet", "Océan"});
+            y = settingRow50(c, y, "🔘 Taille des boutons", "button_size",
+                    new String[]{"0", "1", "2"},
+                    new String[]{"Petits", "Normaux", "Grands"});
+            y = settingRow50(c, y, "🌗 Ambiance", "ambience",
+                    new String[]{"auto", "jour", "nuit", "meteo"},
+                    new String[]{"Auto (heure)", "Jour", "Nuit", "Météo"});
+            y = settingRow50(c, y, "🎥 Vitesse caméra", "cam_speed",
+                    new String[]{"0", "1", "2"},
+                    new String[]{"Lente", "Normale", "Rapide"});
+            y = settingRow50(c, y, "🔍 Zoom par défaut", "cam_zoom",
+                    new String[]{"0", "1", "2"},
+                    new String[]{"Près", "Normal", "Loin"});
+            text(c, "🎮 Gameplay", 3, y + 5, 4.4f, Color.WHITE, true);
+            y += 9;
+            y = settingRow50(c, y, "⭐ Difficulté par défaut", "difficulty_default",
+                    new String[]{"1", "2", "3"},
+                    new String[]{"Facile", "Normal", "Héroïque"});
+            y = settingRow50(c, y, "⏩ Vitesse de combat", "combat_speed",
+                    new String[]{"1", "2"}, new String[]{"x1", "x2"});
+            y = settingRow50(c, y, "🤖 Compétences auto", "auto_skill",
+                    new String[]{"0", "1"}, new String[]{"Manuelles", "Automatiques"});
+            y = settingRow50(c, y, "🪙 Clignotement récolte pleine", "harvest_blink",
+                    new String[]{"0", "1", "2"},
+                    new String[]{"Calme", "Normal", "Fort"});
+            y = settingRow50(c, y, "🔔 Rappels", "reminders",
+                    new String[]{"0", "1"}, new String[]{"Non", "Oui"});
+            y = settingRow50(c, y, "🎵 Musique", "music",
+                    new String[]{"0", "1"}, new String[]{"Coupée", "Oui"});
+            y = settingRow50(c, y, "🔊 Effets sonores", "sfx",
+                    new String[]{"0", "1"}, new String[]{"Coupés", "Oui"});
+            y = settingRow50(c, y, "🛡️ Confirmation avant dépenses", "confirm_spend",
+                    new String[]{"0", "1"}, new String[]{"Non", "Oui"});
+            text(c, "Chaque réglage est enregistré dans ta sauvegarde (v50).",
+                    3, y + 5, 3.3f, 0xFF81C784, false);
+            return y + 11;
+        }
         private float drawExpeditions48(Canvas c, float y) {
             anchor46("Expéditions", y);
             text(c, "🧭 Expéditions — envoie tes pets, récolte au retour", 3, y + 5,
@@ -8630,6 +9389,12 @@ public class MainActivity extends Activity {
                     3, y + 10.5f, 3.3f, 0xFFD8B4FE, false);
             y += 14;
             float tw = (94f - 6 * 1.2f) / 7f;
+            // 50 icônes IA des onglets (œuf, nourriture, potion, maison,
+            // feuille, étoile, clé) au-dessus de chaque onglet.
+            int[] tabIcons50 = {6, 2, 3, 14, 12, 10, 7};
+            for (int i = 0; i < SHOP48_TABS.length; i++)
+                drawIcon50(c, tabIcons50[i], 3 + i * (tw + 1.2f) + tw / 2, y + 3.2f, 6.4f);
+            y += 7;
             for (int i = 0; i < SHOP48_TABS.length; i++) {
                 final int tab = i;
                 button(c, 3 + i * (tw + 1.2f), y, tw, 9, shop48TabLabel(i),
@@ -10471,6 +11236,24 @@ public class MainActivity extends Activity {
                             * (0.82f + Math.max(0, Math.min(5, b.tier)) * 0.17f))); // 37 palier
                     if (b.kind == 7) size *= 0.62f;
                     if (b.alive) {
+                        // 50 bâtiment IA facettes en raid (vue selon caméra),
+                        // dégâts = assombrissement ; repli 47 si réglage.
+                        if (buildingModeIA50()) {
+                            String[] raidIds50 = {"hotel_ville", "tower_2",
+                                    "entrepot_or", "habitat_2", "autel_heros",
+                                    "laboratoire", "portail_guilde", "murs",
+                                    "ferme", "entrepot_nourriture",
+                                    "laboratoire"};
+                            String bid50 = b.kind >= 0 && b.kind < raidIds50.length
+                                    ? raidIds50[b.kind] : "boutique";
+                            float yaw50 = raidCameraState38()[0];
+                            int view50 = Facet50.buildingViewFor(
+                                    Math.atan2(Math.sin(yaw50), Math.cos(yaw50)), -1);
+                            float hpF50 = Math.max(0f, Math.min(1f,
+                                    b.hp / Math.max(1f, b.maxHp)));
+                            drawBuilding50(c, bid50, view50, sx, sy + size * 0.12f,
+                                    size * 1.25f, 0.45f + 0.55f * hpF50);
+                        }
                         // 47 bâtiment 3D Models47 au sol (Filament/OpenGL) :
                         // overlay = barre de vie, nom, butin seulement.
                         bar(c, sx - size * 0.32f, sy - size * 0.98f, size * 0.64f, 1.1f,
@@ -10508,7 +11291,17 @@ public class MainActivity extends Activity {
                                     u.targetUnit.z - u.z);
                         int view49 = Turn49.viewFor(Math.atan2(eyeX49, eyeZ49) - head49, -1);
                         int stage49 = u.petStage >= 0 ? u.petStage : (u.hero ? 7 : 4);
-                        if (!drawTurn49(c, u.cardArt, stage49, view49, sx,
+                        // 50 pose attaque IA au contact de la cible.
+                        boolean attack50 = u.friendly && u.targetBuilding != null
+                                && Math.hypot(u.targetBuilding.x - u.x,
+                                        u.targetBuilding.z - u.z) < 4.5f
+                                && (System.currentTimeMillis() / 700) % 2 == 0;
+                        if (attack50 && drawPose50(c, u.cardArt, stage49,
+                                Facet50.POSE_ATTACK, sx,
+                                sy + (u.flying ? size * 0.30f : 0f),
+                                size * 1.02f, null)) {
+                            // pose attaque dessinée
+                        } else if (!drawTurn49(c, u.cardArt, stage49, view49, sx,
                                 sy + (u.flying ? size * 0.30f : 0f), size * 1.02f, false))
                             drawArtCellAnim(c, u.cardArt, sx, sy - size * 0.42f,
                                     size * 0.52f, !u.friendly, u.element, stage49, 3, 0.9f);
@@ -13504,6 +14297,16 @@ public class MainActivity extends Activity {
                         invalidate();
                     });
             y += 13;
+            // 50 bâtiments/décor IA facettes ou 3D procédural 47.
+            button(c, 3, y, 94, 10, buildingModeIA50()
+                            ? "🏰 Bâtiments : IA toutes les facettes (4 vues) — toucher pour 3D procédural 47"
+                            : "🏰 Bâtiments : 3D procédural 47 — toucher pour IA toutes les facettes",
+                    0xFF6D28D9, () -> setSetting50("building_mode",
+                            buildingModeIA50() ? "procedural" : "ia"));
+            y += 13;
+            button(c, 3, y, 94, 10, "🎨 Atelier de création — variante, bannière, thème, défi, réglages",
+                    0xFFAD1457, () -> openRoute37("atelier50"));
+            y += 13;
             button(c, 3, y, 45, 10, "🔤 Texte : " + Math.round(textScale() * 100) + " %", 0xFF312E81,
                     () -> {
                         float next = textScale() >= 1.3f ? 0.9f : textScale() + 0.2f;
@@ -13528,7 +14331,8 @@ public class MainActivity extends Activity {
                                     .putBoolean("calm", next == 0).apply(); invalidate(); });
             button(c, 52, y, 45, 10, glEnabled() ? "Couper OpenGL (repli Canvas)" : "Activer OpenGL", 0xFF312E81,
                     () -> { prefs.edit().putBoolean("gl_enabled", !glEnabled()).apply(); invalidate(); });
-            button(c, 52, y, 45, 10, "🗑️ Recommencer le royaume", 0xFFB71C1C,
+            y += 13;
+            button(c, 3, y, 94, 10, "🗑️ Recommencer le royaume", 0xFFB71C1C,
                     () -> confirmDialog("Tout recommencer ?",
                             "Le royaume du profil " + profileSlot + " sera effacé. Les autres profils et LeafStudio2D ne sont pas touchés.",
                             () -> command("reset", extra("confirm", true), true)));
@@ -13545,7 +14349,7 @@ public class MainActivity extends Activity {
                 }
             }
             y += 4;
-            textCenter(c, "Leaf of Legend 49.0.0 — pets IA de toutes les facettes, gacha japonais strict, pets individuels détourés, Lobby, Citadelle dragon manipulable, Œufs (Index), Combat, aucun achat réel, aucune pub.",
+            textCenter(c, "Leaf of Legend 50.0.0 — facettes IA partout, Atelier de création, gacha japonais strict, pets individuels détourés, Lobby, Citadelle dragon manipulable, Œufs (Index), Combat, aucun achat réel, aucune pub.",
                     50, y + 4, 3.4f, 0xFF81C784, false);
             return y + 9;
         }
@@ -13688,7 +14492,11 @@ public class MainActivity extends Activity {
                         invalidate();
                     } else if (dragged && screen == SCR_WORLD3D) {
                         // 24.0 vraie 3D : 1 doigt orbite, pince zoom, 2 doigts pan.
-                        if (world3DView != null) world3DView.orbit(x-lastX, y-lastY);
+                        if (world3DView != null) {
+                            String cs = setting50("cam_speed", "1");
+                            float f50 = "0".equals(cs) ? 0.55f : "2".equals(cs) ? 1.7f : 1f;
+                            world3DView.orbit((x-lastX) * f50, (y-lastY) * f50);
+                        }
                         camX = Math.max(-24f, Math.min(24f, camX + (x - lastX) / u() * 0.55f));
                         camY = Math.max(-14f, Math.min(14f, camY + (y - lastY) / u() * 0.45f));
                         invalidate();

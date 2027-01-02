@@ -3289,3 +3289,122 @@ TEST_CASE("49 pets IA toutes les facettes mode migration", "[v49]") {
     REQUIRE(import_save(sv.dump()));
     REQUIRE(cmd("state", now)["state"]["v49"]["pet_mode"] == "ia"); }
 }
+
+TEST_CASE("50 facettes reglages creations defi migration", "[v50]") {
+  reset_game();
+  const int64_t now = 50LL * 86400 + 3600;
+  REQUIRE(cmd("new_game", now)["ok"] == true);
+  auto st = cmd("state", now)["state"];
+  REQUIRE(st.contains("v50"));
+  REQUIRE(st["v50"]["settings"]["building_mode"] == "ia");
+  REQUIRE(st["v50"]["facets"]["buildings"] == 38);
+  REQUIRE(st["v50"]["facets"]["building_views_total"] == 152);
+  REQUIRE(st["v50"]["facets"]["pose_views_total"] == 384);
+  int pet = st["dragons"][0]["id"].get<int>();
+  int pet2 = st["dragons"][1]["id"].get<int>();
+  // Réglages valides/invalides, payload exact interface -> moteur.
+  auto r = cmd("v50_setting", now, {{"key", "building_mode"}, {"value", "procedural"}});
+  REQUIRE(r["ok"] == true);
+  REQUIRE(r["v50_result"]["value"] == "procedural");
+  REQUIRE(cmd("state", now)["state"]["v50"]["settings"]["building_mode"] == "procedural");
+  REQUIRE(cmd("v50_setting", now, {{"key", "building_mode"}, {"value", "3d"}})["ok"] == false);
+  REQUIRE(cmd("v50_setting", now, {{"key", "inconnu"}, {"value", "1"}})["ok"] == false);
+  REQUIRE(cmd("state", now)["state"]["v50"]["settings"]["building_mode"] == "procedural");
+  // Préréglages Beau/Fluide/Calme appliqués réellement.
+  REQUIRE(cmd("v50_preset", now, {{"preset", "calme"}})["ok"] == true);
+  st = cmd("state", now)["state"];
+  REQUIRE(st["v50"]["preset"] == "calme");
+  REQUIRE(st["v50"]["settings"]["decor_density"] == "0");
+  REQUIRE(st["v50"]["settings"]["effects"] == "0");
+  REQUIRE(cmd("v50_preset", now, {{"preset", "beau"}})["ok"] == true);
+  st = cmd("state", now)["state"];
+  REQUIRE(st["v50"]["settings"]["building_mode"] == "ia");
+  REQUIRE(st["v50"]["settings"]["shadows"] == "1");
+  REQUIRE(cmd("v50_preset", now, {{"preset", "ultra"}})["ok"] == false);
+  // Difficulté par défaut branchée sur difficulty47.
+  REQUIRE(cmd("v50_setting", now, {{"key", "difficulty_default"}, {"value", "3"}})["ok"] == true);
+  REQUIRE(cmd("state", now)["state"]["modes47"]["difficulty"] == 3);
+  // Création variante : pet possédé seulement, bornes, nom nettoyé.
+  REQUIRE(cmd("v50_create_pet", now, {{"dragon_id", 999999}})["ok"] == false);
+  r = cmd("v50_create_pet", now, {{"dragon_id", pet}, {"palette", 99},
+      {"accessory", 1}, {"aura", 2}, {"name", "Éclat"}, {"title", "Légende dorée"}});
+  REQUIRE(r["ok"] == true);
+  st = cmd("state", now)["state"];
+  REQUIRE(st["v50"]["variant"]["dragon_id"] == pet);
+  REQUIRE(st["v50"]["variant"]["palette"] == 9); // borné
+  REQUIRE(st["v50"]["variant"]["name"] == "Éclat");
+  // Bannière + thème.
+  REQUIRE(cmd("v50_create_banner", now, {{"c1", 1}, {"c2", 6},
+      {"emblem", 0}, {"motto", "Leaf pour toujours"}})["ok"] == true);
+  REQUIRE(cmd("v50_theme", now, {{"theme", 7}})["ok"] == true);
+  REQUIRE(cmd("v50_theme", now, {{"theme", 8}})["ok"] == false);
+  st = cmd("state", now)["state"];
+  REQUIRE(st["v50"]["banner"]["motto"] == "Leaf pour toujours");
+  REQUIRE(st["v50"]["theme"] == 7);
+  // Défi personnalisé : équipe possédée seulement, jouable, record.
+  REQUIRE(cmd("v50_challenge_set", now, {{"mode", "combat"}, {"difficulty", 1},
+      {"team", json::array({999999})}})["ok"] == false);
+  REQUIRE(cmd("v50_challenge_set", now, {{"mode", "combat"}, {"difficulty", 1},
+      {"team", json::array({pet, pet2})},
+      {"mods", {{"butin_double", 1}, {"inconnu", 1}}}})["ok"] == true);
+  st = cmd("state", now)["state"];
+  REQUIRE(st["v50"]["challenge"]["team"].size() == 2);
+  REQUIRE(st["v50"]["challenge"]["mods"].contains("butin_double"));
+  REQUIRE(!st["v50"]["challenge"]["mods"].contains("inconnu"));
+  int64_t gold_before = st["gold"].get<int64_t>();
+  r = cmd("v50_challenge_play", now);
+  REQUIRE(r["ok"] == true);
+  REQUIRE(r["v50_result"]["challenge"]["plays"] == 1);
+  REQUIRE(r["v50_result"]["score"].get<int64_t>() > 0);
+  if (r["v50_result"]["win"] == true)
+    REQUIRE(cmd("state", now)["state"]["gold"].get<int64_t>() > gold_before);
+  // Préréglages d'équipes nommés.
+  REQUIRE(cmd("v50_team_preset", now, {{"game", "combat"}, {"name", "Mes héros"},
+      {"team", json::array({pet, pet2})}})["ok"] == true);
+  r = cmd("v50_team_preset_apply", now, {{"key", "combat|Mes héros"}});
+  REQUIRE(r["ok"] == true);
+  REQUIRE(r["v50_result"]["team"].size() == 2);
+  REQUIRE(cmd("v50_team_preset", now, {{"game", "combat"}, {"name", "X"},
+      {"team", json::array({999999})}})["ok"] == false);
+  REQUIRE(cmd("v50_team_preset_delete", now, {{"key", "combat|Mes héros"}})["ok"] == true);
+  REQUIRE(cmd("v50_team_preset_apply", now, {{"key", "combat|Mes héros"}})["ok"] == false);
+  // Photo, défense, boss rush, livre de visites.
+  REQUIRE(cmd("v50_photo", now)["v50_result"]["photos"] == 1);
+  r = cmd("v50_defense", now, {{"team", json::array({pet, pet2})}});
+  REQUIRE(r["ok"] == true);
+  REQUIRE(r["v50_result"]["waves"] == 8);
+  r = cmd("v50_boss_rush", now);
+  REQUIRE(r["ok"] == true);
+  REQUIRE(r["v50_result"]["waves"] == 5);
+  REQUIRE(cmd("v50_guestbook", now)["ok"] == true);
+  REQUIRE(cmd("state", now)["state"]["v50"]["guestbook"].size() >= 1);
+  // Sauvegarde : bloc v50, round-trip, migration 49 sans v50, corrompu.
+  std::string save = export_save();
+  REQUIRE(save.find("\"v50\"") != std::string::npos);
+  size_t dragons = cmd("state", now)["state"]["dragons"].size();
+  REQUIRE(import_save(save));
+  st = cmd("state", now)["state"];
+  REQUIRE(st["v50"]["variant"]["name"] == "Éclat");
+  REQUIRE(st["v50"]["theme"] == 7);
+  { auto sv = json::parse(save); sv.erase("v50"); // sauvegarde 49
+    REQUIRE(import_save(sv.dump()));
+    st = cmd("state", now)["state"];
+    REQUIRE(st["v50"]["settings"]["building_mode"] == "ia");
+    REQUIRE(st["v50"]["variant"]["dragon_id"] == -1);
+    REQUIRE(st["dragons"].size() == dragons); }
+  { auto sv = json::parse(save);
+    sv["v50"] = {{"settings", {{"building_mode", "nimporte"}, {"effects", 42}}},
+      {"variant", {{"dragon_id", 999999}, {"palette", "x"}}},
+      {"theme", 99}, {"challenge", {{"team", json::array({999999})}}}};
+    REQUIRE(import_save(sv.dump()));
+    st = cmd("state", now)["state"];
+    REQUIRE(st["v50"]["settings"]["building_mode"] == "ia"); // invalide -> défaut
+    REQUIRE(st["v50"]["variant"]["dragon_id"] == -1); // pet disparu nettoyé
+    REQUIRE(st["v50"]["theme"] == 7); // borné
+    REQUIRE(st["v50"]["challenge"]["team"].empty());
+    REQUIRE(st["dragons"].size() == dragons); }
+  { auto sv = json::parse(save); sv["v50"] = "corrompu";
+    REQUIRE(import_save(sv.dump()));
+    REQUIRE(cmd("state", now)["state"]["v50"]["settings"]["building_mode"] == "ia"); }
+  REQUIRE(cmd("v50_inconnu", now)["ok"] == false);
+}

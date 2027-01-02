@@ -76,6 +76,7 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
     private volatile int selectedUid = -1, theme = 2, quality = 3, weather = 0, districts = 1, islandRing = 0;
     private volatile boolean calm = false, night = false;
     private volatile boolean petModeIA49 = true; // 49 pets IA toutes les vues (défaut)
+    private volatile boolean buildingIA50 = true; // 50 bâtiments IA facettes (défaut)
     private volatile float avatarX = 0, avatarZ = 8, targetX = -999, targetZ = -999;
     private volatile float velX = 0, velZ = 0, joyX = 0, joyZ = 0;
     // Caméra : cibles (gestes) et valeurs courantes interpolées.
@@ -132,6 +133,30 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         try { requestRender(); } catch (Throwable ignored) {}
     }
     public boolean petModeIA49() { return petModeIA49; }
+    /** 50 : true = bâtiments/décor IA facettes, false = 3D procédural 47. */
+    public void setBuildingMode50(boolean ia) {
+        if (buildingIA50 == ia) return;
+        buildingIA50 = ia; World3DGeometry.buildingIA50 = ia;
+        staticVersion++; dynamicVersion++;
+        try { requestRender(); } catch (Throwable ignored) {}
+    }
+    public boolean buildingIA50() { return buildingIA50; }
+    /** 50 réglages graphisme : densité décor, ombres, nuit, variante. */
+    public void setFacet50(int decorDensity, boolean shadows, boolean nightMode,
+                           int variantVisual, int variantPalette) {
+        boolean changed = World3DGeometry.decorDensity50 != decorDensity
+                || World3DGeometry.shadows50 != shadows
+                || World3DGeometry.night50 != nightMode
+                || World3DGeometry.variantVisual50 != variantVisual
+                || World3DGeometry.variantPalette50 != variantPalette;
+        World3DGeometry.decorDensity50 = decorDensity;
+        World3DGeometry.shadows50 = shadows;
+        World3DGeometry.night50 = nightMode;
+        World3DGeometry.variantVisual50 = variantVisual;
+        World3DGeometry.variantPalette50 = variantPalette;
+        if (night != nightMode) night = nightMode;
+        if (changed) { staticVersion++; dynamicVersion++; }
+    }
     public void setAvatar(float x, float z) { avatarX = x; avatarZ = z; velX = 0; velZ = 0; }
     public float avatarX() { return avatarX; }
     public float avatarZ() { return avatarZ; }
@@ -157,8 +182,14 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         if (factor < 0.996f || factor > 1.004f)
             tDistance = clamp(tDistance / clamp(factor, 0.82f, 1.22f), 18f, 88f + islandRing * 9f);
     }
+    private volatile int camZoom50 = 1; // 50 zoom par défaut 0 près 1 normal 2 loin
+    public void setCamZoom50(int zoom) {
+        camZoom50 = Math.max(0, Math.min(2, zoom));
+        tDistance = camZoom50 == 0 ? 34f : camZoom50 == 2 ? 70f : 52f;
+    }
     public void recenter() {
-        tCenterX = avatarX; tCenterZ = avatarZ; tYaw = 0.65f; tPitch = 0.82f; tDistance = 52f;
+        tCenterX = avatarX; tCenterZ = avatarZ; tYaw = 0.65f; tPitch = 0.82f;
+        tDistance = camZoom50 == 0 ? 34f : camZoom50 == 2 ? 70f : 52f;
     }
     public void cycleWeather() { weather = (weather + 1) % 4; staticVersion++; }
     public int weather() { return weather; }
@@ -169,7 +200,8 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                 + drawCalls + " draws • Q" + effectiveQuality
                 + (quality == 3 ? " auto" : "")
                 + " • 3D47 statique x" + staticRebuilds + " animé x" + dyn47Rebuilds
-                + (petModeIA49 ? " • pets IA 8 vues" : " • pets 3D procéduraux");
+                + (petModeIA49 ? " • pets IA 8 vues" : " • pets 3D procéduraux")
+                + (buildingIA50 ? " • bâtiments IA facettes" : " • bâtiments 3D 47");
     }
     private static float clamp(float v, float a, float b) { return Math.max(a, Math.min(b, v)); }
 
@@ -236,6 +268,9 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         if (entities != null) for (World3DGeometry.Entity e : entities) {
             if ("pet16".equals(e.kind) || "pet47".equals(e.kind)
                     || "boss16".equals(e.kind)) continue;
+            // 50 mode IA : pas d'animation procédurale par-dessus le sprite.
+            if (buildingIA50 && (Facet50.buildingIndex(e.item) >= 0
+                    || World3DGeometry.decorIndex50(e.item) >= 0)) continue;
             if (q > 0 || "ferme".equals(e.item)) {
                 float y = World3DGeometry.terrainHeight(e.x, e.z, theme);
                 float sc = "habitat".equals(e.kind) ? 1.25f
@@ -300,10 +335,12 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         private FloatBuffer uploadBuf;
         // 29.0 billboards sprites détourés.
         private int spriteProgram, spPos, spUv, spMvp, spTex, spTint;
-        private final int[][] spriteTex = {new int[16], new int[192], new int[16], new int[16], new int[264]}; // 49 groupe 4 = atlas turnaround Turn49.key
+        private final int[][] spriteTex = {new int[16], new int[192], new int[16], new int[16], new int[264], new int[38], new int[16], new int[264]}; // 49 g4 turnaround, 50 g5 bâtiments, g6 décor, g7 poses
         private final List<World3DGeometry.Sprite> sprites = new ArrayList<>();
         private final java.util.Map<Integer, Integer> prevView49 =
                 new java.util.HashMap<>(); // 49 hystérésis de vue par pet
+        private final java.util.Map<Integer, Integer> prevView50 =
+                new java.util.HashMap<>(); // 50 hystérésis vue bâtiment
         private float[] spriteVerts = new float[128 * 30];
         private FloatBuffer spriteBuf;
         private float eyeXf, eyeYf, eyeZf;
@@ -570,17 +607,20 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         /** Texture d'un sprite détouré, décodée à la demande (1024 -> 256)
          *  sur le fil GL ; 0 = échec définitif pour cet art. */
         private int spriteTexture(int group, int art) {
-            if (group < 0 || group > 4) return 0;
+            if (group < 0 || group > 7) return 0;
             int[] ids = spriteTex[group];
             art = Math.floorMod(art, ids.length);
             if (ids[art] >= 0) return ids[art];
             String path;
-            if (group == 4) { // 49 atlas IA 8 vues : art = bande*100 + index
+            if (group == 4 || group == 7) { // 49/50 atlas IA : art = bande*100 + index
                 int band = Math.max(0, Math.min(2, art / 100));
                 int idx = art % 100;
-                path = "turn49/" + Turn49.BAND_NAMES[band] + "/pet"
+                path = (group == 7 ? "facet50/poses/" : "turn49/")
+                        + Turn49.BAND_NAMES[band] + "/pet"
                         + String.format("%02d", idx) + ".webp";
             }
+            else if (group == 5) path = Facet50.buildingPath(art);
+            else if (group == 6) path = Facet50.decorPath(art);
             else if (group == 0) path = String.format("anime39/building%02d.webp", art % 16);
             else if (group == 3) path = String.format("anime39/effect%02d.webp", art % 16);
             else if (group == 2) path = String.format("anime39/effect%02d.webp", art % 16);
@@ -648,7 +688,7 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                 float bobY = calm ? 0f : (float) Math.sin(time * 2.2f + sp.phase) * sp.bob;
                 // 49 pieds de l'atlas à 308/320 : base du quad sous le sol de
                 // 12/320 de hauteur pour que les pieds touchent exactement.
-                float baseY = sp.group == 4
+                float baseY = sp.group >= 4
                         ? sp.y - sp.h * (12f / 320f) + Math.abs(bobY)
                                 + (sp.flying ? 0.85f : 0f)
                         : sp.y + 0.05f + bobY;
@@ -664,6 +704,16 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                             eyeXf, eyeZf, sp.x, sp.z, sp.heading), prev);
                     prevView49.put(sp.key, view49);
                     u0 = view49 / 8f; u1 = (view49 + 1) / 8f;
+                } else if (sp.group == 5) {
+                    // 50 vue bâtiment 4 secteurs selon caméra, hystérésis.
+                    int prev = prevView50.getOrDefault(sp.key, -1);
+                    int view50 = Facet50.buildingViewFor(Turn49.relAngle(
+                            eyeXf, eyeZf, sp.x, sp.z, sp.heading), prev);
+                    prevView50.put(sp.key, view50);
+                    u0 = view50 / 4f; u1 = (view50 + 1) / 4f;
+                } else if (sp.group == 7) {
+                    int pose = Math.max(0, Math.min(3, sp.pose));
+                    u0 = pose / 4f; u1 = (pose + 1) / 4f;
                 }
                 // Deux triangles ; v=0 en haut (lignes Bitmap haut -> bas).
                 vi = putVert(vi, lx, baseY, lz, u0, 1f);
@@ -690,8 +740,15 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
             GLES20.glEnableVertexAttribArray(spUv);
             int draws = 0, runStart = 0;
             for (int i = 1; i <= n; i++) {
-                if (i < n && texOf[i] == texOf[runStart]) continue;
+                if (i < n && texOf[i] == texOf[runStart]
+                        && sameTint50(sprites.get(i), sprites.get(runStart))) continue;
                 if (texOf[runStart] != 0) {
+                    World3DGeometry.Sprite tintSp = sprites.get(runStart);
+                    if (night) GLES20.glUniform4f(spTint,
+                            0.55f * tintSp.tintR, 0.62f * tintSp.tintG,
+                            0.88f * tintSp.tintB, 1f);
+                    else GLES20.glUniform4f(spTint, tintSp.tintR, tintSp.tintG,
+                            tintSp.tintB, 1f);
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texOf[runStart]);
                     spriteBuf.position(runStart * 30);
                     GLES20.glVertexAttribPointer(spPos, 3, GLES20.GL_FLOAT, false, 20, spriteBuf);
@@ -707,6 +764,12 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
             GLES20.glDepthMask(true);
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0);
             return new int[]{n * 2, draws};
+        }
+        private boolean sameTint50(World3DGeometry.Sprite a,
+                                   World3DGeometry.Sprite b) {
+            return Math.abs(a.tintR - b.tintR) < 0.01f
+                    && Math.abs(a.tintG - b.tintG) < 0.01f
+                    && Math.abs(a.tintB - b.tintB) < 0.01f;
         }
         private float dist2(World3DGeometry.Sprite sp) {
             float dx = sp.x - eyeXf, dy = sp.y - eyeYf, dz = sp.z - eyeZf;

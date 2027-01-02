@@ -37,6 +37,7 @@ import java.util.Random;
 public final class Arena27 {
     // 28.0 sprites détourés fournis par MainActivity (background eraser).
     public Bitmap[] petSprites, buildingSprites, cardSprites, iconSprites;
+    public Bitmap arenaKing50, arenaTower50, arenaBridge50; // 50 IA détourés
     public Bitmap bgAnime; // 34 fond arène peint IA anime
     // 45 cartes joueur = pets possédés exacts de Pierre (nom/niveau/stade/art).
     public String[] ownedNames45 = new String[0];
@@ -189,6 +190,8 @@ public final class Arena27 {
     private int difficulty47 = 1; // 0 Facile, 1 Normal, 2 Héroïque
     private boolean paused47 = false, help47 = false, logOpen47 = false, pausedBeforePanel47 = false;
     private int speed47 = 1; // x1 / x2
+    public void setSpeed50(int speed) { speed47 = speed == 2 ? 2 : 1; }
+    public boolean autoSkill50 = false; // 50 compétences auto (déploiement auto)
     private float elapsed47 = 0f;
     private int lastDeployCard47 = -1; private float lastDeployAt47 = -99f;
     private int comboCount47 = 0, deployments47 = 0;
@@ -341,6 +344,18 @@ public final class Arena27 {
         }
 
         ai(dt);
+        // 50 compétences auto : déploie la meilleure carte abordable
+        // quand l'élixir déborde (le joueur peut couper dans Réglages).
+        if (autoSkill50 && elixir >= 8f) {
+            int best50 = -1;
+            for (int i = 0; i < 4; i++) {
+                Card cc = DECK[queue.get(i)];
+                if (!cc.spell && elixir >= cc.cost
+                        && (best50 < 0 || cc.cost > DECK[queue.get(best50)].cost))
+                    best50 = i;
+            }
+            if (best50 >= 0) deploy(0, best50, 9f, 20f);
+        }
         stepUnits(dt);
         stepTowers(dt);
         stepProjs(dt);
@@ -1061,10 +1076,17 @@ public final class Arena27 {
             float wy = river.top + river.height() * (0.25f + 0.5f * ((i * 37) % 10) / 10f);
             line(c, wx, wy, wx + cell * 0.55f, wy, 0x99E1F5FE, Math.max(2f, cell * 0.10f));
         }
-        // bridges
+        // bridges (50 pont IA détouré, repli géométrique si absent)
         for (float laneX : new float[]{3.6f, 14.4f}) {
             RectF b = new RectF(fx(f, laneX - 1.05f), fy(f, 15.15f),
                     fx(f, laneX + 1.05f), fy(f, 16.85f));
+            if (arenaBridge50 != null) {
+                p.setShader(null); p.setAlpha(255); p.setColorFilter(null);
+                c.drawBitmap(arenaBridge50, null, new RectF(
+                        b.left - cell * 0.3f, b.top - cell * 0.9f,
+                        b.right + cell * 0.3f, b.bottom + cell * 0.35f), p);
+                continue;
+            }
             rr(c, b, cell * 0.25f, 0xFF8D6E63);
             for (int i = 0; i < 5; i++) {
                 float py = b.top + b.height() * i / 5f;
@@ -1177,6 +1199,37 @@ public final class Arena27 {
             return;
         }
         float frac = clamp(t.hp / Math.max(1f, t.maxHp), 0f, 1f);
+        // 50 tour IA détourée (roi/princesse), dégâts = assombrissement,
+        // bannière d'équipe + PV par-dessus ; repli géométrique si absent.
+        Bitmap tower50 = t.king ? arenaKing50 : arenaTower50;
+        if (tower50 != null) {
+            float bh = th * 1.28f, bw = bh * 256f / 320f;
+            p.setShader(null); p.setAlpha(255);
+            float dmg50 = 0.5f + 0.5f * frac;
+            if (t.flash > 0f) dmg50 = 1.25f;
+            float[] m50 = {dmg50, 0, 0, 0, 0, 0, dmg50, 0, 0, 0,
+                    0, 0, dmg50, 0, 0, 0, 0, 0, 1, 0};
+            p.setColorFilter(new android.graphics.ColorMatrixColorFilter(m50));
+            c.drawBitmap(tower50, null, new RectF(cx - bw / 2f,
+                    ground - bh * 308f / 320f, cx + bw / 2f,
+                    ground + bh * 12f / 320f), p);
+            p.setColorFilter(null);
+            // Bannière d'équipe lisible sur la tour IA.
+            fill(teamColor);
+            c.drawRect(new RectF(cx - tw * 0.20f, ground - bh * 0.62f,
+                    cx + tw * 0.20f, ground - bh * 0.44f), p);
+            if (t.king) crown(c, cx, ground - bh * 0.53f, cell * 0.42f, 0xFFFFD54F);
+            else text(c, "★", cx, ground - bh * 0.47f, cell * 0.8f,
+                    0xFFFFFFFF, Paint.Align.CENTER, true);
+            if (!t.active && t.king)
+                text(c, "Zzz", cx + tw * 0.55f, ground - bh * 0.85f, cell * 0.55f,
+                        0xFFBBDEFB, Paint.Align.CENTER, true);
+            hpBar(c, cx, ground + cell * 0.30f, tw * 1.05f, frac, teamColor, u);
+            text(c, String.valueOf((int) Math.ceil(t.hp)), cx,
+                    ground + cell * 0.30f - cell * 0.12f,
+                    u * 0.034f, 0xFFFFFFFF, Paint.Align.CENTER, true);
+            return;
+        }
         // ---- fondation / socle en pierre (dalle iso + marche avant)
         float fndH = cell * 0.42f;
         poly47(c, new float[]{x1 - cell * 0.18f, x1 + dx + cell * 0.18f, x1 + dx + cell * 0.18f, x1 - cell * 0.18f},

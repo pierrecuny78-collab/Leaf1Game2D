@@ -67,6 +67,40 @@ public final class World3DGeometry {
         public float heading = 0f;
         public int key = -1;
         public boolean shiny = false, flying = false;
+        // 50 facettes IA : group=5 bâtiments 4 vues, 6 décor, 7 poses pets.
+        public int pose = -1; // groupe 7 : 0 attaque 1 joie 2 sommeil 3 repas
+        public float tintR = 1f, tintG = 1f, tintB = 1f; // shiny/variante
+    }
+
+    // 50 réglages facettes (posés par MainActivity depuis v50/prefs).
+    public static volatile boolean buildingIA50 = true;
+    public static volatile int decorDensity50 = 2; // 0 aucune 1 moitié 2 plein
+    public static volatile boolean night50 = false;
+    public static volatile int variantVisual50 = -1, variantPalette50 = 0;
+    public static volatile boolean shadows50 = true;
+
+    /** 50 décor IA selon l'item placé (index Facet50.DECOR_NAMES). */
+    public static int decorIndex50(String item) {
+        String it = item == null ? "" : item.toLowerCase(java.util.Locale.ROOT);
+        if (it.contains("sakura") || it.contains("cerisier")) return 2;
+        if (it.contains("palm") || it.contains("cocotier")) return 3;
+        if (it.contains("pin") || it.contains("sapin")) return 1;
+        if (it.contains("arbre") || it.contains("tree")) return 0;
+        if (it.contains("cristal") && (it.contains("or") || it.contains("gold"))) return 6;
+        if (it.contains("cristal") || it.contains("crystal")) return 5;
+        if (it.contains("rocher") || it.contains("rock") || it.contains("pierre")
+                || it.contains("ruine")) return 4;
+        if (it.contains("fleur") || it.contains("flower")) return 7;
+        if (it.contains("cloture") || it.contains("fence") || it.contains("barriere")) return 8;
+        if (it.contains("lampe") || it.contains("lamp") || it.contains("lanterne")) return 9;
+        if (it.contains("fontaine") || it.contains("fountain")) return 10;
+        if (it.contains("pont") || it.contains("bridge")) return 11;
+        if (it.contains("champignon") || it.contains("mushroom")) return 12;
+        if (it.contains("statue")) return 13;
+        if (it.contains("arche") || it.contains("arch") || it.contains("portail")) return 14;
+        if (it.contains("puits") || it.contains("well")) return 15;
+        if (it.contains("nid") || it.contains("phare")) return 9;
+        return -1;
     }
 
     /** 49 placement d'un pet du royaume (suiveur, habitat, errant, boss) :
@@ -407,7 +441,8 @@ public final class World3DGeometry {
         // 15.1 fleurs, touffes et pierres de chemin bornées par qualité.
         // 41 aucun disque décoratif préplacé : seuls tes placements comptent.
         // Nature + entités en chunks quadrants (culling distance).
-        int nature = q == 0 ? 5 : q == 1 ? 11 : 12;
+        int nature = (q == 0 ? 5 : q == 1 ? 11 : 12)
+                * (decorDensity50 <= 0 ? 0 : decorDensity50 == 1 ? 1 : 2) / 2;
         for (int quad = 0; quad < 4; quad++) {
             float qx = (quad % 2 == 0) ? -16 : 16, qz = (quad < 2) ? -14 : 14;
             b.mark(qx, qz);
@@ -418,10 +453,15 @@ public final class World3DGeometry {
                 boolean blocked=false;
                 for (Entity e:entities) if (Math.hypot(e.x-x,e.z-z)<e.radius()+1.6f){blocked=true;break;}
                 if (blocked) continue;
-                // 47 arbre/rocher 3D posé au sol (décor nature, hors placements).
-                float y = terrainHeight(x, z, theme);
-                append47(b, Models47.decor(i % 4 == 3 ? "rocher" : "arbre", theme,
-                        x, y, z, hash(i * 91 + theme) * 6.28f, 0.9f + hash(i * 57) * 0.5f, q));
+                // 50 nature IA détourée (fillSprites mêmes coords) ; repli
+                // 47 arbre/rocher 3D si bâtiments procéduraux choisis.
+                if (!buildingIA50) {
+                    float y = terrainHeight(x, z, theme);
+                    append47(b, Models47.decor(i % 4 == 3 ? "rocher" : "arbre", theme,
+                            x, y, z, hash(i * 91 + theme) * 6.28f, 0.9f + hash(i * 57) * 0.5f, q));
+                } else if (shadows50) {
+                    shadow(b, x, z, 1.1f, theme);
+                }
             }
             for (Entity e : entities) {
                 if ((e.x < 0) != (qx < 0) || (e.z < 0) != (qz < 0)) continue;
@@ -439,6 +479,12 @@ public final class World3DGeometry {
         for (Entity e : entities) {
             if ("pet16".equals(e.kind) || "boss16".equals(e.kind)
                     || "pet47".equals(e.kind)) continue; // pets = dynamique animé
+            // 50 bâtiment IA facettes (sprite 4 vues fillSprites) : le
+            // modèle procédural 47 ne reste que si l'asset IA est inconnu
+            // ou si Pierre a choisi le repli procédural.
+            boolean ia50 = buildingIA50 && (Facet50.buildingIndex(e.item) >= 0
+                    || decorIndex50(e.item) >= 0);
+            if (ia50) continue;
             b.mark(e.x, e.z);
             float y = terrainHeight(e.x, e.z, theme);
             float sc = "habitat".equals(e.kind) ? 1.25f
@@ -606,12 +652,82 @@ public final class World3DGeometry {
                 float h = 2.05f * pl.scale;
                 float w = h * (Turn49.CELL_W / (float) Turn49.CELL_H);
                 Sprite sp = nextSprite(out, idx);
-                sp.group = 4; sp.art = Turn49.key(pl.visual, pl.stage);
+                // 50 poses IA : sommeil la nuit au repos, joie périodique,
+                // sinon turnaround 8 vues. Même design, pieds alignés.
+                int pose = Facet50.kingdomPose(night50, pl.follower, time,
+                        pl.phase, calm);
+                sp.group = pose >= 0 ? 7 : 4; sp.pose = pose;
+                sp.art = Turn49.key(pl.visual, pl.stage);
                 sp.x = pl.x; sp.y = y; sp.z = pl.z; sp.w = w; sp.h = h;
                 sp.phase = pl.phase; sp.bob = pl.flying ? 0.30f : 0.05f;
                 sp.flip = false; sp.heading = pl.heading; sp.key = pl.key;
                 sp.shiny = pl.shiny; sp.flying = pl.flying;
+                // 50 shiny doré visible + variante créée (palette) au royaume.
+                float[] tint = pl.shiny ? Facet50.shinyTint()
+                        : (variantVisual50 >= 0
+                            && Math.floorMod(pl.visual, 64) == Math.floorMod(variantVisual50, 64)
+                            ? Facet50.paletteTint(variantPalette50)
+                            : new float[]{1f, 1f, 1f, 1f});
+                sp.tintR = tint[0]; sp.tintG = tint[1]; sp.tintB = tint[2];
                 idx++;
+            }
+        }
+        if (buildingIA50) {
+            // 50 bâtiments/habitats/tours IA 4 vues, base au sol, vue selon
+            // caméra (groupe 5) ; décor placé IA (groupe 6).
+            if (entities != null) for (Entity e : entities) {
+                if ("pet16".equals(e.kind) || "pet47".equals(e.kind)
+                        || "boss16".equals(e.kind)) continue;
+                int bi = Facet50.buildingIndex(e.item);
+                int di = bi < 0 ? decorIndex50(e.item) : -1;
+                if (bi < 0 && di < 0) continue; // repli procédural statique
+                float y = terrainHeight(e.x, e.z, theme);
+                float h = "habitat".equals(e.kind) ? 5.4f
+                        : "tower".equals(e.kind) ? 6.2f
+                        : "decor".equals(e.kind) ? 2.9f
+                        : 4.4f + tier(Math.max(0, e.level)) * 0.55f;
+                Sprite sp = nextSprite(out, idx);
+                sp.group = bi >= 0 ? 5 : 6; sp.art = bi >= 0 ? bi : di;
+                sp.pose = -1;
+                sp.x = e.x; sp.y = y; sp.z = e.z;
+                sp.h = h; sp.w = h * (Facet50.CELL_W / (float) Facet50.CELL_H);
+                sp.phase = e.seed * 0.01f; sp.bob = 0f; sp.flip = false;
+                sp.heading = e.rot * (float) (Math.PI / 2);
+                sp.key = 5000 + e.uid; sp.shiny = false; sp.flying = false;
+                // Dégâts visibles : assombrissement proportionnel aux PV.
+                float dmg = 0.45f + 0.55f * Math.max(0f, Math.min(1f, e.hpFrac));
+                sp.tintR = dmg; sp.tintG = dmg; sp.tintB = dmg;
+                idx++;
+            }
+            // 50 nature IA aux mêmes positions déterministes que buildStatic.
+            int q = Math.max(0, Math.min(2, quality));
+            int nature = (q == 0 ? 5 : q == 1 ? 11 : 12)
+                    * (decorDensity50 <= 0 ? 0 : decorDensity50 == 1 ? 1 : 2) / 2;
+            int[] natureArt = {0, 1, 2, 4, 0, 7, 3, 5, 0, 12, 2, 4};
+            for (int quad = 0; quad < 4; quad++) {
+              float qx = (quad % 2 == 0) ? -16 : 16, qz = (quad < 2) ? -14 : 14;
+              for (int i = 0; i < nature; i++) {
+                float a = hash(theme * 977 + i * 37) * 6.283f;
+                float r = 13f + hash(theme * 571 + i * 53) * 21f;
+                float x = (float) Math.cos(a) * r, z = (float) Math.sin(a) * r;
+                if ((x < 0) != (qx < 0) || (z < 0) != (qz < 0)) continue;
+                boolean blocked = false;
+                if (entities != null) for (Entity e : entities)
+                    if (Math.hypot(e.x - x, e.z - z) < e.radius() + 1.6f) {
+                        blocked = true; break; }
+                if (blocked) continue;
+                float h = 2.6f + hash(i * 57) * 1.3f;
+                Sprite sp = nextSprite(out, idx);
+                sp.group = 6; sp.art = natureArt[i % natureArt.length];
+                sp.pose = -1; sp.x = x; sp.y = terrainHeight(x, z, theme);
+                sp.z = z; sp.h = h;
+                sp.w = h * (Facet50.CELL_W / (float) Facet50.CELL_H);
+                sp.phase = i; sp.bob = 0f; sp.flip = hash(i * 91 + theme) > 0.5f;
+                sp.heading = 0f; sp.key = 9000 + i;
+                sp.shiny = false; sp.flying = false;
+                sp.tintR = 1f; sp.tintG = 1f; sp.tintB = 1f;
+                idx++;
+              }
             }
         }
         while (out.size() > idx) out.remove(out.size() - 1);

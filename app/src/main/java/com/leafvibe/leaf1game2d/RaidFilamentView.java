@@ -777,6 +777,7 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
             float sc47 = b.kind == 0 ? 1.55f : b.kind == 7 ? 0.72f
                     : b.kind == 8 ? 1.2f : 0.95f + b.tier * 0.07f;
             float hpFrac = Math.max(0f, Math.min(1f, b.hp / Math.max(1f, b.maxHp)));
+            if (World3DGeometry.buildingIA50) continue; // 50 sprite IA overlay
             opaque.append47(Models47.building(id47,
                     b.kind == 1 ? "tower" : b.kind == 3 ? "habitat" : "building",
                     el47, Math.max(1, b.tier * 3), b.x, 0f, b.z,
@@ -787,6 +788,7 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
             float x = -30 + hash(battle.seed * 71 + i * 37) * 60;
             float z = -26 + hash(battle.seed * 97 + i * 53) * 44;
             if (x > -22 && x < 22 && z > -19 && z < 13) continue;
+            if (World3DGeometry.buildingIA50) continue; // 50 décor IA overlay/royaume
             opaque.append47(Models47.decor(i % 4 == 3 ? "rocher" : "arbre",
                     Math.floorMod(battle.biome + i, 10), x, 0f, z,
                     hash(i * 31) * 6.28f, 0.9f + hash(i * 17) * 0.6f, 1));
@@ -873,6 +875,7 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
             int towerIdx47 = 0;
             for (Raid25.Building b : battle.buildings) {
                 if (!b.alive || b.kind == 7) continue;
+                if (World3DGeometry.buildingIA50) continue; // 50 IA, pas d'anim procédurale
                 String id47; int el47 = Math.floorMod(battle.biome * 2 + towerIdx47, 10);
                 switch (b.kind) {
                     case 0: id47 = "hotel_ville"; break;

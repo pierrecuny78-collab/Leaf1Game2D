@@ -287,6 +287,7 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
                 }
                 float sc47 = b.kind == 0 ? 1.55f : b.kind == 7 ? 0.72f
                         : b.kind == 8 ? 1.2f : 0.95f + b.tier * 0.07f;
+                if (World3DGeometry.buildingIA50) continue; // 50 sprite IA overlay
                 parts.add(Models47.building(id47,
                         b.kind == 1 ? "tower" : b.kind == 3 ? "habitat" : "building",
                         el47, Math.max(1, b.tier * 3), b.x, 0f, b.z,
