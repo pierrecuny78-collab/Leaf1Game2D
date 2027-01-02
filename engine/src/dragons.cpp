@@ -691,6 +691,17 @@ struct Game {
   // champ retiré.
   std::vector<std::string> fav46, recent46, journal46;
   std::map<std::string,int> counts46;
+  // Leaf of Legend 47.0 (schéma 17, bloc additif "v47") : défis quotidiens/
+  // hebdomadaires, difficultés, modificateurs, synergies d'équipe, records
+  // et historique. Aucun ancien champ retiré ; adversaires simulés hors ligne.
+  int difficulty47=2; // 1 facile, 2 normal, 3 héroïque
+  std::map<std::string,int> modifiers47;   // id connu -> 0/1
+  std::map<std::string,int64_t> records47; // best_destruction, fastest_raid_s...
+  std::vector<std::string> history47;      // borné 30
+  std::map<std::string,int> challenges47;  // "d<jour>:d_<id>"/"w<semaine>:w_<id>" -> 1 réclamé
+  std::map<std::string,int64_t> baselines47; // même clé -> compteur source au début de période
+  std::map<std::string,int> counts47;
+  std::vector<std::string> journal47;      // borné 40
 };
 
 Game g;
@@ -3674,6 +3685,8 @@ json kingdom16_json(int64_t now){
 
 
 // ---- Leaf of Legend 25.0 : cibles, deck, simulation monde/guilde ----
+int synergy47_bonus_pct(const std::vector<const Dragon*>& team); // 47 (défini plus bas)
+bool modifier47_on(const std::string& id); // 47
 json raid25_json(int64_t now){
   static const char* biomes[]={"Citadelle Obsidienne","Forteresse Magma","Sanctuaire Abyssal","Royaume Engrenages"};
   static const char* layouts[]={"Losange","Carré","Rectangle","Croix","Anneau","Spirale",
@@ -3724,6 +3737,7 @@ json raid25_json(int64_t now){
   for(auto* d:rest){ if(deck_pets.size()>=8) break; deck_pets.push_back(d); }
   if(deck_pets.size()>6) deck_pets.resize(6);
   json cards=json::array();
+  int synergy47=synergy47_bonus_pct(deck_pets); // 47 appliqué PV/dégâts des cartes
   for(size_t i=0;i<deck_pets.size();++i){
     const Dragon* pet=deck_pets[i]; const Species* sp=find_species(pet->species);
     int plan=sp?std::clamp(sp->body_plan,0,15):0;
@@ -3732,7 +3746,9 @@ json raid25_json(int64_t now){
     cards.push_back({{"id","pet_"+std::to_string(pet->id)},{"name",pet->name},
       {"kind","Pet de Pierre"},{"art",visual},{"visual_index",visual},
       {"cost",std::clamp(2+pet->stage/3,2,5)},{"level",pet->level},
-      {"hp",700+power*2+pet->stage*160},{"dps",70+power/2+pet->stage*18},
+      {"hp",(700+power*2+pet->stage*160)*(100+synergy47)/100},
+      {"dps",(70+power/2+pet->stage*18)*(100+synergy47)/100},
+      {"synergy47_pct",synergy47},
       {"count",1},{"ultimate",pet->stage>=6},{"upgrade_cost",0},
       {"pet_id",pet->id},{"pet_name",pet->name},{"species",pet->species},
       {"species_name",sp?sp->name:pet->name},{"body_plan",plan},
@@ -3740,7 +3756,7 @@ json raid25_json(int64_t now){
       {"glb_lineage",glb_by_plan[plan]},{"glb_stage",std::clamp(1+pet->stage/2,1,5)},
       {"owned",true},{"deck_slot",pet->deck_slot},
       {"exact_pet45",true},{"visual_stage45",pet->stage},
-      {"deploy_delay45",2.2+pet->stage*0.35},
+      {"deploy_delay45",(2.2+pet->stage*0.35)*(modifier47_on("pets_rapides")?0.8:1.0)},
       {"skill45",sp?skills()[std::clamp(sp->element,0,9)][3].name:"Compétence Leaf"},
       {"skill_power45",sp?skills()[std::clamp(sp->element,0,9)][3].power:2.0},
       {"skill_kind45",sp?skills()[std::clamp(sp->element,0,9)][3].kind:0}});
@@ -3798,7 +3814,9 @@ const std::vector<Route46>& routes46(){
     {"recherche",4,"Recherche universelle"},{"favoris",4,"Favoris"},
     {"recents",4,"Récents"},{"style_pet",2,"Style du pet"},
     {"elevage_equipes",2,"Élevage & équipes"},{"adversaires",1,"Adversaires"},
-    {"mmo4d",1,"Monde MMO 4D"},{"sauvage5d",1,"Monde sauvage 5D"}};
+    {"mmo4d",1,"Monde MMO 4D"},{"sauvage5d",1,"Monde sauvage 5D"},
+    // Extra 47 : défis/difficultés/records dans le hub Jeux.
+    {"defis47",3,"Défis, difficultés & records"}};
   return routes;
 }
 const Route46* find_route46(const std::string& id){
@@ -3859,6 +3877,268 @@ int search46_count(const std::string& query){
   for(auto& r:routes46())
     if(fold46(std::string(r.label)+" "+r.id).find(q)!=std::string::npos) ++n;
   return n;
+}
+
+
+// ---------------------------------------------------------------- 47 défis
+// 47 : difficultés, modificateurs, synergies, défis, records, historique.
+// Tout est local et simulé hors ligne ; aucun adversaire réel.
+struct Difficulty47 { int level; const char* id; const char* label; const char* desc;
+  int enemy_hp_pct, enemy_dps_pct, loot_pct, elixir_pct; };
+const std::array<Difficulty47,3>& difficulties47(){
+  static const std::array<Difficulty47,3> d={{
+    {1,"facile","Facile","Adversaires simulés plus doux, butin un peu réduit, élixir plus rapide.",80,80,90,120},
+    {2,"normal","Normal","Équilibre de base de Leaf of Legend.",100,100,100,100},
+    {3,"heroique","Héroïque","Adversaires simulés bien plus forts, butin augmenté de moitié.",135,130,150,90}}};
+  return d;
+}
+const Difficulty47& difficulty47_info(){
+  return difficulties47()[std::clamp(g.difficulty47,1,3)-1];
+}
+struct Modifier47 { const char* id; const char* label; const char* desc; const char* effet; };
+const std::array<Modifier47,6>& modifiers47_catalog(){
+  static const std::array<Modifier47,6> m={{
+    {"elixir_double","Élixir double","L'élixir d'arène se recharge deux fois plus vite.","elixir_pct x2 (UI arène)"},
+    {"tours_fortes","Tours fortes","Les tours adverses simulées ont +25% de PV.","tower_hp_pct=125 (UI raid/arène)"},
+    {"pets_rapides","Pets rapides","Tes pets se déploient 20% plus vite en raid.","deploy_delay45 x0.8 (cartes raid25)"},
+    {"nuit_raid","Nuit de raid","Raid de nuit : +25% de butin, tours adverses +10% de dégâts.","butin raid x1.25 (moteur) + tower_dps_pct=110 (UI)"},
+    {"butin_double","Butin double","Le butin de raid est doublé.","butin raid x2 (moteur raid25_finish)"},
+    {"capture_douce","Capture douce","+12 points de chance de capture sauvage (affichée et réelle).","chance capture +12, plafond 95 (moteur)"}}};
+  return m;
+}
+bool modifier47_known(const std::string& id){
+  for(auto& m:modifiers47_catalog()) if(id==m.id) return true;
+  return false;
+}
+bool modifier47_on(const std::string& id){
+  auto it=g.modifiers47.find(id); return it!=g.modifiers47.end()&&it->second!=0;
+}
+// Multiplicateur de butin raid total (difficulté x modificateurs), en %.
+int loot47_pct(){
+  int pct=difficulty47_info().loot_pct;
+  if(modifier47_on("butin_double")) pct=pct*200/100;
+  if(modifier47_on("nuit_raid")) pct=pct*125/100;
+  return pct;
+}
+int elixir47_pct(){
+  int pct=difficulty47_info().elixir_pct;
+  if(modifier47_on("elixir_double")) pct*=2;
+  return pct;
+}
+// Chance de capture cohérente affichage/réel : base clampée comme en 45,
+// +12 si capture_douce (plafond relevé à 95 dans ce cas seulement).
+int capture47_chance(int base){
+  int c=std::clamp(base,25,88);
+  if(modifier47_on("capture_douce")) c=std::clamp(c+12,25,95);
+  return c;
+}
+void journal47_push(const std::string& msg){
+  g.journal47.push_back(msg);
+  if(g.journal47.size()>40) g.journal47.erase(g.journal47.begin(),g.journal47.end()-40);
+}
+std::string clean47_label(std::string in,size_t cap=80){
+  if(in.size()>cap){ in=in.substr(0,cap);
+    while(!in.empty()&&(static_cast<unsigned char>(in.back())&0xC0)==0x80) in.pop_back();
+    if(!in.empty()&&(static_cast<unsigned char>(in.back())&0xE0)==0xC0) in.pop_back(); }
+  return in;
+}
+void history47_push(const std::string& msg){
+  g.history47.push_back(clean47_label(msg,160));
+  if(g.history47.size()>30) g.history47.erase(g.history47.begin(),g.history47.end()-30);
+}
+// Équipe réelle pour les synergies : deck choisi, sinon les 6 plus forts
+// (même règle que les cartes raid25, aucun pet inventé).
+std::vector<const Dragon*> team47_pets(){
+  std::vector<const Dragon*> deck=deck_dragons();
+  if(!deck.empty()) return deck;
+  std::vector<const Dragon*> rest;
+  for(auto& d:g.dragons) rest.push_back(&d);
+  std::sort(rest.begin(),rest.end(),
+    [](const Dragon* a,const Dragon* b){return dragon_power(*a)>dragon_power(*b);});
+  if(rest.size()>6) rest.resize(6);
+  return rest;
+}
+struct Synergy47 { const char* name; const char* desc; int bonus_pct; bool active; };
+std::vector<Synergy47> synergies47_for(const std::vector<const Dragon*>& team){
+  bool present[10]={}; int primary[10]={};
+  for(auto* d:team){ const Species* sp=find_species(d->species); if(!sp) continue;
+    int e=std::clamp(sp->element,0,9); present[e]=true; primary[e]++;
+    if(sp->element2>=0&&sp->element2<10) present[sp->element2]=true; }
+  struct Pair{int a,b,bonus; const char* name; const char* desc;};
+  static const Pair pairs[]={
+    {0,1,6,"Vapeur","Feu + Eau : brouillard brûlant, +6% PV/dégâts en raid."},
+    {2,4,6,"Orage vivant","Nature + Foudre : la forêt crépite, +6% PV/dégâts en raid."},
+    {0,3,5,"Magma","Feu + Terre : roche fondue, +5% PV/dégâts en raid."},
+    {1,5,5,"Banquise","Eau + Glace : mer gelée protectrice, +5% PV/dégâts en raid."},
+    {6,7,7,"Éclipse","Lumière + Ombre : jour et nuit ensemble, +7% PV/dégâts en raid."},
+    {8,4,6,"Dynamo","Métal + Foudre : engrenages chargés, +6% PV/dégâts en raid."},
+    {2,1,5,"Marée verte","Nature + Eau : rivière nourricière, +5% PV/dégâts en raid."},
+    {9,7,6,"Songe noir","Esprit + Ombre : rêves profonds, +6% PV/dégâts en raid."},
+    {3,8,5,"Forge tellurique","Terre + Métal : forge des profondeurs, +5% PV/dégâts en raid."},
+    {5,4,5,"Tempête de grésil","Glace + Foudre : ciel électrique gelé, +5% PV/dégâts en raid."}};
+  std::vector<Synergy47> out;
+  for(auto& pr:pairs)
+    out.push_back({pr.name,pr.desc,pr.bonus,present[pr.a]&&present[pr.b]});
+  bool meute=false; for(int c:primary) if(c>=3) meute=true;
+  out.push_back({"Meute élémentaire","3 pets ou plus du même élément principal : +5% PV/dégâts en raid.",5,meute});
+  int distinct=0; for(bool b:present) if(b) distinct++;
+  out.push_back({"Arc-en-ciel Leaf","5 éléments différents ou plus dans l'équipe : +8% PV/dégâts en raid.",8,distinct>=5});
+  return out;
+}
+int synergy47_bonus_pct(const std::vector<const Dragon*>& team){
+  int total=0;
+  for(auto& s:synergies47_for(team)) if(s.active) total+=s.bonus_pct;
+  return std::clamp(total,0,20); // plafond honnête : +20% maximum
+}
+// Défis : progression depuis des compteurs réels existants, avec baseline
+// prise au premier passage de la période (le passé ne complète pas le jour).
+struct Challenge47Def { const char* base_id; const char* source; const char* label;
+  const char* desc; int daily_target, weekly_target, daily_gold, daily_food; };
+const std::array<Challenge47Def,9>& challenges47_pool(){
+  static const std::array<Challenge47Def,9> pool={{
+    {"raid_victoires","raid_wins","Raids gagnés","Gagne des raids contre des royaumes simulés hors ligne.",1,5,400,120},
+    {"raid_destruction","destruction_total","Destruction totale","Détruis des bâtiments en raid (points de destruction cumulés).",80,400,450,140},
+    {"captures_sauvages","wild_captures","Captures sauvages","Capture des pets dans le village sauvage 5D.",1,3,350,160},
+    {"evolutions","feed_evolutions","Évolutions par nourriture","Fais évoluer des pets en les nourrissant.",1,3,500,200},
+    {"arene_victoires","arena_wins","Victoires d'arène","Gagne des batailles d'Arène Élixir Leaf (simulée hors ligne).",1,4,400,120},
+    {"reproductions","bred","Reproductions","Lance des reproductions qui aboutissent à un œuf.",1,2,350,180},
+    {"eclosions","hatched","Éclosions","Fais éclore des œufs.",1,3,350,160},
+    {"jeux_joues","games_played","Jeux joués","Joue aux mini-jeux du hub Jeux.",3,12,300,100},
+    {"combats_gagnes","battles_won","Combats gagnés","Gagne des combats et donjons.",2,8,400,140}}};
+  return pool;
+}
+int64_t challenge47_source(const std::string& source){
+  if(source=="raid_wins") return g.raid25_wins;
+  if(source=="destruction_total") return g.counts47.count("destruction_total")?g.counts47.at("destruction_total"):0;
+  if(source=="wild_captures") return g.wild45_captures;
+  if(source=="feed_evolutions") return g.feed_evolutions37;
+  if(source=="arena_wins") return g.arena32_wins;
+  if(source=="bred") return g.bred;
+  if(source=="hatched") return g.hatched;
+  if(source=="games_played"){ int64_t n=0; for(auto& kv:g.plays32) n+=kv.second; return n; }
+  if(source=="battles_won") return g.battles_won;
+  return 0;
+}
+struct Challenge47 { const Challenge47Def* def; std::string id, period, period_key, key;
+  int target; int64_t progress; int reward_gold, reward_food; bool claimed, done; };
+std::vector<Challenge47> challenges47_current(int64_t now){
+  int64_t day=now/86400; if(now<0) day=0;
+  int64_t week=day/7;
+  std::string dkey="d"+std::to_string(day), wkey="w"+std::to_string(week);
+  // Ménage : seules les périodes courantes gardent baseline/réclamation
+  // (le total historique vit dans records47.challenge_claimed_total).
+  for(auto it=g.baselines47.begin();it!=g.baselines47.end();){
+    if(it->first.rfind(dkey+":",0)!=0&&it->first.rfind(wkey+":",0)!=0)
+      it=g.baselines47.erase(it); else ++it; }
+  for(auto it=g.challenges47.begin();it!=g.challenges47.end();){
+    if(it->first.rfind(dkey+":",0)!=0&&it->first.rfind(wkey+":",0)!=0)
+      it=g.challenges47.erase(it); else ++it; }
+  std::vector<Challenge47> out;
+  const auto& pool=challenges47_pool();
+  auto add=[&](bool weekly,int64_t seed){
+    int start=int(((seed%9)+9)%9);
+    for(int i=0;i<3;++i){
+      const Challenge47Def& def=pool[size_t((start+i*3)%9)];
+      Challenge47 c; c.def=&def;
+      c.period=weekly?"weekly":"daily";
+      c.period_key=weekly?wkey:dkey;
+      c.id=std::string(weekly?"w_":"d_")+def.base_id;
+      c.key=c.period_key+":"+c.id;
+      c.target=weekly?def.weekly_target:def.daily_target;
+      c.reward_gold=def.daily_gold*(weekly?5:1);
+      c.reward_food=def.daily_food*(weekly?5:1);
+      int64_t src=challenge47_source(def.source);
+      if(!g.baselines47.count(c.key)) g.baselines47[c.key]=src;
+      c.progress=std::clamp<int64_t>(src-g.baselines47[c.key],0,c.target);
+      c.done=c.progress>=c.target;
+      c.claimed=g.challenges47.count(c.key)&&g.challenges47.at(c.key)!=0;
+      out.push_back(c);
+    } };
+  add(false,day);
+  add(true,week*2+1);
+  return out;
+}
+const std::array<const char*,7>& record47_kinds(){
+  static const std::array<const char*,7> k={"best_destruction","fastest_raid_s",
+    "arena_crowns_best","combo_best","battle_damage_best","capture_streak_best",
+    "games_score_best"};
+  return k;
+}
+bool record47_known(const std::string& kind){
+  for(auto* k:record47_kinds()) if(kind==k) return true;
+  return false;
+}
+int64_t record47_clamp(const std::string& kind,int64_t v){
+  if(kind=="best_destruction") return std::clamp<int64_t>(v,0,100);
+  if(kind=="fastest_raid_s") return std::clamp<int64_t>(v,0,600);
+  if(kind=="arena_crowns_best") return std::clamp<int64_t>(v,0,999);
+  return std::clamp<int64_t>(v,0,100000000);
+}
+// Met à jour un record ; retourne true si amélioré. fastest = minimum > 0.
+bool record47_update(const std::string& kind,int64_t value){
+  int64_t v=record47_clamp(kind,value);
+  int64_t cur=g.records47.count(kind)?g.records47.at(kind):0;
+  bool better=(kind=="fastest_raid_s")?(v>0&&(cur==0||v<cur)):(v>cur);
+  if(better) g.records47[kind]=v;
+  else if(!g.records47.count(kind)) g.records47[kind]=cur;
+  return better;
+}
+json modes47_json(int64_t now){
+  const Difficulty47& diff=difficulty47_info();
+  json diffs=json::array();
+  for(auto& d:difficulties47())
+    diffs.push_back({{"level",d.level},{"id",d.id},{"label",d.label},{"desc",d.desc},
+      {"enemy_hp_pct",d.enemy_hp_pct},{"enemy_dps_pct",d.enemy_dps_pct},
+      {"loot_pct",d.loot_pct},{"elixir_pct",d.elixir_pct},
+      {"selected",d.level==diff.level}});
+  json mods=json::array();
+  for(auto& m:modifiers47_catalog())
+    mods.push_back({{"id",m.id},{"label",m.label},{"desc",m.desc},
+      {"on",modifier47_on(m.id)},{"effet",m.effet}});
+  json daily=json::array(), weekly=json::array(), all_ch=json::array();
+  for(auto& c:challenges47_current(now)){
+    json cj={{"id",c.id},{"base_id",c.def->base_id},{"period",c.period},
+      {"period_key",c.period_key},{"label",c.def->label},{"desc",c.def->desc},
+      {"source",c.def->source},{"target",c.target},{"progress",c.progress},
+      {"reward_gold",c.reward_gold},{"reward_food",c.reward_food},
+      {"claimed",c.claimed},{"done",c.done}};
+    (c.period=="weekly"?weekly:daily).push_back(cj); all_ch.push_back(cj);
+  }
+  auto team=team47_pets();
+  json syns=json::array(); json team_elems=json::array();
+  for(auto* d:team){ const Species* sp=find_species(d->species);
+    team_elems.push_back({{"pet_id",d->id},{"name",d->name},
+      {"element",sp?sp->element:2},{"element_name",sp?kElements[std::clamp(sp->element,0,9)].name:"Nature"}}); }
+  for(auto& s:synergies47_for(team))
+    syns.push_back({{"name",s.name},{"desc",s.desc},
+      {"bonus_pct",s.bonus_pct},{"active",s.active}});
+  json records=json::object();
+  for(auto* k:record47_kinds())
+    records[k]=g.records47.count(k)?g.records47.at(k):int64_t(0);
+  records["challenge_claimed_total"]=
+    g.records47.count("challenge_claimed_total")?g.records47.at("challenge_claimed_total"):int64_t(0);
+  records["raid_wins_total"]=g.raid25_wins;
+  records["arena_wins_total"]=g.arena32_wins;
+  return {{"difficulty",diff.level},{"difficulty_id",diff.id},
+    {"difficulty_label",diff.label},{"difficulty_desc",diff.desc},{"difficulties",diffs},
+    {"multipliers",{{"enemy_hp",diff.enemy_hp_pct/100.0},
+      {"enemy_dps",diff.enemy_dps_pct/100.0},{"loot",loot47_pct()/100.0},
+      {"elixir",elixir47_pct()/100.0}}},
+    {"enemy_hp_pct",diff.enemy_hp_pct},{"enemy_dps_pct",diff.enemy_dps_pct},
+    {"loot_pct",loot47_pct()},{"elixir_pct",elixir47_pct()},
+    {"tower_hp_pct",modifier47_on("tours_fortes")?125:100},
+    {"tower_dps_pct",modifier47_on("nuit_raid")?110:100},
+    {"capture_bonus_pct",modifier47_on("capture_douce")?12:0},
+    {"modifiers",mods},
+    {"challenges",all_ch},{"challenges_daily",daily},{"challenges_weekly",weekly},
+    {"synergies",syns},{"synergy_bonus_pct",synergy47_bonus_pct(team)},
+    {"synergy_cap_pct",20},{"team_elements",team_elems},
+    {"records",records},
+    {"history",std::vector<std::string>(g.history47.rbegin(),g.history47.rend())},
+    {"counts",g.counts47},
+    {"journal",g.journal47},
+    {"route","defis47"},{"route_label","Défis, difficultés & records"},
+    {"note","47 : défis, difficultés, modificateurs, synergies et records. Adversaires et royaumes simulés hors ligne, aucun vrai joueur."}};
 }
 
 // ---------------------------------------------------------------- save
@@ -4096,6 +4376,10 @@ json save_json() {
     {"wild_visits",g.wild45_visits},{"journal",g.journal45}};
   j["v46"]={{"favorites",g.fav46},{"recents",g.recent46},
     {"counts",g.counts46},{"journal",g.journal46}};
+  j["v47"]={{"difficulty",g.difficulty47},{"modifiers",g.modifiers47},
+    {"records",g.records47},{"history",g.history47},
+    {"challenges_claimed",g.challenges47},{"baselines",g.baselines47},
+    {"counts",g.counts47},{"journal",g.journal47}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -4749,6 +5033,45 @@ bool load_json(const json& j) {
         if(ng.journal46.size()>40) ng.journal46.erase(ng.journal46.begin(),ng.journal46.end()-40);
       }catch(...){ ng.journal46.clear(); }
     }catch(...){ /* v46 absent/corrompu : défauts, sauvegarde gardée */ }
+    try{ auto v=j.value("v47",json::object()); // 47 additif schéma 17
+      if(!v.is_object()) v=json::object();
+      try{ int d=v.value("difficulty",2);
+        ng.difficulty47=(d>=1&&d<=3)?d:2; }catch(...){ ng.difficulty47=2; }
+      try{ auto m=v.value("modifiers",std::map<std::string,int>{});
+        for(auto& kv:m) if(modifier47_known(kv.first))
+          ng.modifiers47[kv.first]=kv.second?1:0;
+      }catch(...){ ng.modifiers47.clear(); }
+      try{ auto r=v.value("records",std::map<std::string,int64_t>{});
+        for(auto& kv:r){
+          if(record47_known(kv.first)) ng.records47[kv.first]=record47_clamp(kv.first,kv.second);
+          else if(kv.first=="challenge_claimed_total")
+            ng.records47[kv.first]=std::clamp<int64_t>(kv.second,0,1000000); }
+      }catch(...){ ng.records47.clear(); }
+      auto key47_ok=[](const std::string& k){
+        if(k.empty()||k.size()>48) return false;
+        for(char c:k) if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c==':')) return false;
+        return true; };
+      try{ auto c=v.value("challenges_claimed",std::map<std::string,int>{});
+        for(auto& kv:c) if(key47_ok(kv.first)&&kv.second) ng.challenges47[kv.first]=1;
+      }catch(...){ ng.challenges47.clear(); }
+      try{ auto b=v.value("baselines",std::map<std::string,int64_t>{});
+        for(auto& kv:b) if(key47_ok(kv.first))
+          ng.baselines47[kv.first]=std::clamp<int64_t>(kv.second,0,1000000000);
+      }catch(...){ ng.baselines47.clear(); }
+      try{ ng.counts47=v.value("counts",std::map<std::string,int>{});
+        for(auto it=ng.counts47.begin();it!=ng.counts47.end();)
+          if(!route46_id_ok(it->first)) it=ng.counts47.erase(it);
+          else { it->second=std::clamp(it->second,0,1000000); ++it; }
+      }catch(...){ ng.counts47.clear(); }
+      try{ ng.history47=v.value("history",std::vector<std::string>{});
+        for(auto& h:ng.history47) h=clean47_label(h,160);
+        if(ng.history47.size()>30) ng.history47.erase(ng.history47.begin(),ng.history47.end()-30);
+      }catch(...){ ng.history47.clear(); }
+      try{ ng.journal47=v.value("journal",std::vector<std::string>{});
+        for(auto& h:ng.journal47) h=clean47_label(h,200);
+        if(ng.journal47.size()>40) ng.journal47.erase(ng.journal47.begin(),ng.journal47.end()-40);
+      }catch(...){ ng.journal47.clear(); }
+    }catch(...){ /* v47 absent/corrompu : défauts, sauvegarde gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -5459,7 +5782,7 @@ json modes45_json(int64_t now){
   for(int i=0;i<8;++i){
     const Species& sp=catalog()[size_t(hash64(uint64_t(day*1009+i*9176+45))%catalog().size())];
     int lvl=std::max(1,g.player_level+int(hash64(uint64_t(day+i*131))%9)-2);
-    int chance=std::clamp(72-lvl/2+sp.rarity*-3,25,88);
+    int chance=capture47_chance(72-lvl/2-sp.rarity*3); // 47 capture_douce affichée = réelle
     spots.push_back({{"index",i},{"name",spot_names[i]},{"x",spot_xy[i][0]},{"y",spot_xy[i][1]},
       {"species",sp.id},{"species_name",sp.name},{"element",sp.element},
       {"rarity",sp.rarity},{"level",lvl},{"chance_pct",chance},
@@ -6134,7 +6457,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now); s["modes45"]=modes45_json(now); s["modes46"]=modes46_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now); s["modes45"]=modes45_json(now); s["modes46"]=modes46_json(now); s["modes47"]=modes47_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -8516,6 +8839,7 @@ std::string handle_command_inner33(const std::string& command_json) {
       g.arena32_claimed.push_back(battle_id);
       if(g.arena32_claimed.size()>60)
         g.arena32_claimed.erase(g.arena32_claimed.begin(),g.arena32_claimed.end()-60);
+      record47_update("arena_crowns_best",pc); // 47 record couronnes
       int crowns_before=g.arena32_crowns;
       g.arena32_crowns+=pc;
       int chests_opened=g.arena32_crowns/10-crowns_before/10;
@@ -8846,7 +9170,7 @@ std::string handle_command_inner33(const std::string& command_json) {
         int64_t day=now/86400;
         const Species& sp=catalog()[size_t(hash64(uint64_t(day*1009+idx*9176+45))%catalog().size())];
         int lvl=std::max(1,g.player_level+int(hash64(uint64_t(day+idx*131))%9)-2);
-        int chance=std::clamp(72-lvl/2-sp.rarity*3,25,88);
+        int chance=capture47_chance(72-lvl/2-sp.rarity*3); // 47 capture_douce effective
         bump45("wild_try"); g.wild45_visits++;
         if(rng_int(100)<chance){
           Dragon d; d.id=g.next_id++; d.species=sp.id; d.name=sp.name;
@@ -8922,6 +9246,105 @@ std::string handle_command_inner33(const std::string& command_json) {
         return respond(true,msg,now).dump();
       }
       return respond(false,"Opération 46 inconnue",now).dump();
+    }
+    if(op.rfind("v47_",0)==0){ // 47 défis/difficultés/modificateurs/records
+      auto str47=[&](const char* k){
+        return cmd.contains(k)&&cmd[k].is_string()?cmd[k].get<std::string>():std::string(""); };
+      if(op=="v47_difficulty"){
+        if(!cmd.contains("level")||!cmd["level"].is_number_integer())
+          return respond(false,"Difficulté : niveau 1, 2 ou 3 requis",now).dump();
+        int lvl=cmd["level"].get<int>();
+        if(lvl<1||lvl>3)
+          return respond(false,"Difficulté inconnue : 1 facile, 2 normal, 3 héroïque",now).dump();
+        g.difficulty47=lvl; g.counts47["difficulty"]++;
+        const Difficulty47& d=difficulty47_info();
+        std::string m=fmt::format("🎚️ Difficulté {} : adversaires simulés PV {}%, dégâts {}%, butin {}%, élixir {}%",
+          d.label,d.enemy_hp_pct,d.enemy_dps_pct,loot47_pct(),elixir47_pct());
+        journal47_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="v47_modifier"){
+        std::string id=str47("id");
+        if(!modifier47_known(id))
+          return respond(false,"Modificateur inconnu",now).dump();
+        bool on;
+        if(cmd.contains("on")&&cmd["on"].is_boolean()) on=cmd["on"].get<bool>();
+        else if(cmd.contains("on")&&cmd["on"].is_number_integer())
+          on=cmd["on"].get<int>()!=0;
+        else return respond(false,"Modificateur : champ on (true/false) requis",now).dump();
+        g.modifiers47[id]=on?1:0; g.counts47["modifier"]++;
+        const Modifier47* info=nullptr;
+        for(auto& mm:modifiers47_catalog()) if(id==mm.id) info=&mm;
+        std::string m=fmt::format("{} {} : {} ({})",on?"✅":"⬜",info->label,
+          on?"activé":"désactivé",info->effet);
+        journal47_push(m); return respond(true,m,now).dump();
+      }
+      if(op=="v47_challenge_claim"){
+        std::string id=str47("id");
+        for(auto& c:challenges47_current(now)){
+          if(c.id!=id) continue;
+          if(c.claimed)
+            return respond(false,fmt::format("Défi « {} » déjà réclamé pour cette période : rien payé deux fois",c.def->label),now).dump();
+          if(!c.done)
+            return respond(false,fmt::format("Défi « {} » pas encore fini : {}/{} — rien payé",c.def->label,c.progress,c.target),now).dump();
+          // Transactionnel : marquer d'abord, payer ensuite, une seule fois.
+          g.challenges47[c.key]=1;
+          g.gold+=c.reward_gold; g.food+=c.reward_food;
+          g.records47["challenge_claimed_total"]=
+            (g.records47.count("challenge_claimed_total")?g.records47.at("challenge_claimed_total"):0)+1;
+          g.counts47["challenge_claim"]++;
+          std::string m=fmt::format("🏅 Défi {} « {} » réclamé : +{} or, +{} nourriture",
+            c.period=="weekly"?"hebdomadaire":"quotidien",c.def->label,
+            c.reward_gold,c.reward_food);
+          history47_push(m); journal47_push(m);
+          return respond(true,m,now).dump();
+        }
+        return respond(false,"Défi inconnu pour aujourd'hui/cette semaine",now).dump();
+      }
+      if(op=="v47_record"){
+        std::string kind=str47("kind");
+        if(kind=="raid") kind="best_destruction";       // alias UI raid
+        else if(kind=="arena"||kind=="arene") kind="arena_crowns_best"; // alias UI arène
+        else if(kind=="combat") kind="battle_damage_best"; // alias UI combat
+        if(!record47_known(kind))
+          return respond(false,"Record inconnu",now).dump();
+        if(!cmd.contains("value")||!cmd["value"].is_number_integer())
+          return respond(false,"Record : valeur entière requise",now).dump();
+        int64_t value=record47_clamp(kind,cmd["value"].get<int64_t>());
+        std::string label=clean47_label(str47("label"),80);
+        bool better=record47_update(kind,value);
+        g.counts47["record"]++;
+        std::string m=fmt::format("{} Record {} : {} (meilleur : {}){}",
+          better?"🏆":"📌",kind,value,g.records47[kind],
+          label.empty()?"":" — "+label);
+        history47_push(m); journal47_push(m);
+        return respond(true,m,now).dump();
+      }
+      if(op=="v47_synergy"){
+        auto team=team47_pets();
+        std::string names;
+        for(auto& s:synergies47_for(team)) if(s.active){
+          if(!names.empty()) names+=", ";
+          names+=fmt::format("{} +{}%",s.name,s.bonus_pct); }
+        int bonus=synergy47_bonus_pct(team);
+        g.counts47["synergy"]++;
+        std::string m=names.empty()
+          ?"🧩 Aucune synergie active : mélange les éléments de ton équipe (ex. Feu + Eau = Vapeur)"
+          :fmt::format("🧩 Synergies actives : {} — total +{}% PV/dégâts en raid (plafond +20%)",names,bonus);
+        return respond(true,m,now).dump();
+      }
+      if(op=="v47_tutorial"){
+        std::string topic=str47("topic");
+        const char* text=nullptr;
+        if(topic=="raid") text="🏰 Raid : choisis tes pets possédés, déploie-les sur le territoire ennemi simulé, vise l'hôtel de ville et 50% de destruction pour les étoiles. Difficulté et modificateurs changent le butin.";
+        else if(topic=="arene"||topic=="arène") text="🃏 Arène Élixir Leaf : pose tes pets quand l'élixir suffit, détruis les tours adverses simulées pour gagner des couronnes. Élixir double recharge deux fois plus vite.";
+        else if(topic=="combat") text="⚔️ Combat : vue fixe, ton pet choisi attaque sans basculer d'écran. Les synergies d'équipe renforcent tes pets en raid.";
+        else if(topic=="capture") text="🍃 Capture : dans le village sauvage 5D, la chance affichée est la vraie chance. Capture douce ajoute +12 points, aucun pet n'est jamais perdu.";
+        else if(topic=="batiments"||topic=="bâtiments") text="🏠 Bâtiments : tu places uniquement tes bâtiments dans ton royaume, ils grandissent visiblement quand tu les améliores et un pet peut veiller dedans.";
+        else return respond(false,"Tutoriel inconnu : raid, arene, combat, capture ou batiments",now).dump();
+        g.counts47["tutorial"]++;
+        return respond(true,text,now).dump();
+      }
+      return respond(false,"Opération 47 inconnue",now).dump();
     }
     if(op.rfind("dim43_",0)==0){ // 43 dimensions : menu 2D, MMO 4D, sauvage 5D, jeux, style
       auto bump43=[&](const std::string& k){ g.counts43[k]++; };
@@ -9819,15 +10242,20 @@ std::string handle_command_inner33(const std::string& command_json) {
       int deployed=std::clamp(cmd.value("deployed",0),0,80);
       int stars=destruction>=100?3:(destruction>=50&&town_hall)?2:(destruction>=50||town_hall)?1:0;
       int lv=std::clamp(cmd.value("target_level",bot_level(*bot,now)),1,100);
-      int64_t loot_gold=(900+lv*180)*destruction/100;
-      int64_t loot_gems=destruction>=50?(3+lv/3):0;
-      int64_t loot_fragments=(12+lv*2)*destruction/100;
+      int loot47=loot47_pct(); // 47 difficulté + butin_double + nuit_raid
+      int64_t loot_gold=(900+lv*180)*destruction/100*loot47/100;
+      int64_t loot_gems=(destruction>=50?(3+lv/3):0)*loot47/100;
+      int64_t loot_fragments=(12+lv*2)*destruction/100*loot47/100;
       int cards=stars>=2?2:stars==1?1:0;
       int eggs=(stars==3&&rng_chance(35))?1:0;
       g.gold+=loot_gold;g.gems+=loot_gems;g.universal_fragments+=int(loot_fragments);
       g.raid25_loot_gold+=loot_gold;g.raid25_loot_gems+=loot_gems;g.raid25_loot_fragments+=loot_fragments;
       g.raid25_cards_won+=cards;g.raid25_eggs_won+=eggs;
       g.raid25_best_destruction=std::max(g.raid25_best_destruction,destruction);
+      g.counts47["destruction_total"]+=destruction; // 47 source défi destruction
+      record47_update("best_destruction",destruction);
+      if(destruction>=50&&seconds>0&&record47_update("fastest_raid_s",seconds))
+        history47_push(fmt::format("🏆 Record raid le plus rapide : {}s ({}% détruit)",seconds,destruction));
       g.raid_stars+=stars;g.raid_loot_gold+=loot_gold;
       g.trophies=std::max(0,g.trophies+(stars?8+stars*6:-6));
       g.league_points=std::max(0,g.league_points+(stars?stars*22+lv:-8));

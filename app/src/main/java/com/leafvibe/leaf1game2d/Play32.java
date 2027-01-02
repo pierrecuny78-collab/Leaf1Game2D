@@ -78,6 +78,41 @@ public final class Play32 {
     private float u = 10f, ux = 10f, ox = 0f, oy = 0f, vw = 0f, vh = 0f; // 36 pleine largeur/hauteur
     private JSONObject modes32;
     public void setState(JSONObject m) { modes32 = m; }
+    // ---- 47.0 : difficulté globale, pause, records, défis du jour, session ----
+    private int difficulty47 = 1; // 0 Facile, 1 Normal, 2 Héroïque (session)
+    private boolean paused47 = false, help47 = false;
+    private int bestAtStart47 = 0, overlayBtnStart47 = Integer.MAX_VALUE;
+    private boolean sessionCounted47 = false;
+    // session (mémoire seulement, survit aux allers-retours hub/jeu)
+    private static int sessPlays47 = 0, sessWins47 = 0, sessScore47 = 0,
+            sessRecords47 = 0, sessHeroicWins47 = 0;
+    private static final java.util.Set<String> sessGames47 = new java.util.HashSet<>();
+    private static final List<String> sessHistory47 = new ArrayList<>();
+    /** 47 : difficulté globale du moteur v47. À appeler avant openGame/openHub
+     *  (effet immédiat sinon). Réelle partout, via facteurs centraux :
+     *  vitesse de jeu (tick) x0,8/x1/x1,25 ; compte à rebours des minuteurs
+     *  x0,8/x1/x1,25 en durée ; score final envoyé x0,8/x1/x1,5. */
+    public void setDifficulty47(int d) { difficulty47 = Math.max(0, Math.min(2, d)); }
+    /** 47 : difficulté courante 0/1/2 (pour resynchroniser le moteur). */
+    public int difficulty47() { return difficulty47; }
+    private String difficultyName47() { return difficulty47 == 0 ? "Facile" : difficulty47 == 2 ? "Héroïque" : "Normal"; }
+    private float speedFactor47() { return difficulty47 == 0 ? 0.80f : difficulty47 == 2 ? 1.25f : 1f; }
+    private float timerFactor47() { return difficulty47 == 0 ? 1.25f : difficulty47 == 2 ? 0.80f : 1f; }
+    private float scoreFactor47() { return difficulty47 == 0 ? 0.80f : difficulty47 == 2 ? 1.50f : 1f; }
+    private int finalScore47() { return Math.max(0, Math.round(score * scoreFactor47())); }
+    private boolean recordBeaten47() { return bestAtStart47 > 0 && finalScore47() > bestAtStart47; }
+    private void countSession47(boolean win) {
+        if (sessionCounted47) return;
+        sessionCounted47 = true;
+        sessPlays47++; if (win) sessWins47++;
+        if (win && difficulty47 == 2) sessHeroicWins47++;
+        sessScore47 += finalScore47();
+        sessGames47.add(screen);
+        if (recordBeaten47()) sessRecords47++;
+        sessHistory47.add(0, (win ? "🏆 " : "💫 ") + meta(screen)[1] + " — " + finalScore47()
+                + " pts (" + difficultyName47() + ")" + (recordBeaten47() ? " 🏅 record !" : ""));
+        while (sessHistory47.size() > 6) sessHistory47.remove(sessHistory47.size() - 1);
+    }
 
     private String screen = "hub"; // hub ou id du jeu
     private int hubCat = 0, hubPage = 0;
@@ -112,7 +147,7 @@ public final class Play32 {
     public boolean inGame() { return !"hub".equals(screen); }
     public String currentId() { return screen; }
 
-    public void openHub() { screen = "hub"; finished = false; }
+    public void openHub() { screen = "hub"; finished = false; paused47 = false; help47 = false; }
     public void openGame(String id, long now) {
         if ("arene32".equals(id)) { if (cb != null) cb.onAction("arena"); return; }
         screen = id; reset(now);
@@ -128,7 +163,10 @@ public final class Play32 {
         java.util.Arrays.fill(grid, 0); java.util.Arrays.fill(grid2, 0);
         java.util.Arrays.fill(cd, 0f); java.util.Arrays.fill(ftimers, 0f);
         energyF = 0f; dmgAcc = 0f;
-        msg = ""; initGame();
+        msg = ""; paused47 = false; help47 = false; sessionCounted47 = false;
+        JSONObject pr47 = progress(screen);
+        bestAtStart47 = pr47 == null ? 0 : pr47.optInt("best");
+        initGame();
     }
 
     private String[] meta(String id) {
@@ -149,20 +187,22 @@ public final class Play32 {
 
     private void finish(boolean win) {
         if (finished) return;
-        finished = true; won = win;
+        finished = true; won = win; paused47 = false;
+        countSession47(win);
         if (!resultSent && cb != null) {
             resultSent = true;
             String[] m = meta(screen);
-            cb.onResult(screen, Math.max(0, score), win, wave, m[4], m[5]);
+            cb.onResult(screen, finalScore47(), win, wave, m[4], m[5]); // 47 score x difficulté
         }
     }
     private void quitToHub() {
-        if (!finished && score >= 100 && !resultSent && cb != null) {
+        if (!finished && finalScore47() >= 100 && !resultSent && cb != null) {
             resultSent = true;
+            countSession47(false);
             String[] m = meta(screen);
-            cb.onResult(screen, score, false, wave, m[4], m[5]);
+            cb.onResult(screen, finalScore47(), false, wave, m[4], m[5]);
         }
-        screen = "hub"; finished = false;
+        screen = "hub"; finished = false; paused47 = false; help47 = false;
     }
 
     // ------------------------------------------------------------ dessin util
@@ -225,13 +265,26 @@ public final class Play32 {
         if (flip) { c.save(); c.scale(-1, 1, X(cx), Y(cy)); c.drawBitmap(b, null, dst, p); c.restore(); }
         else c.drawBitmap(b, null, dst, p);
     }
+    // 47 ombre de contact au sol sous chaque sprite (pet/bâtiment touche le sol)
+    private void contactShadow47(Canvas c, float cx, float cy, float size, float widthMul) {
+        p.setStyle(Paint.Style.FILL); p.setColor(0x44000000);
+        float gy = cy + size * 0.44f;
+        c.drawOval(new RectF(X(cx - size * widthMul), Y(gy - size * 0.09f),
+                X(cx + size * widthMul), Y(gy + size * 0.09f)), p);
+        p.setColor(0x33000000);
+        c.drawOval(new RectF(X(cx - size * widthMul * 0.62f), Y(gy - size * 0.055f),
+                X(cx + size * widthMul * 0.62f), Y(gy + size * 0.055f)), p);
+    }
     private void pet(Canvas c, int idx, float cx, float cy, float size, boolean flip) {
+        contactShadow47(c, cx, cy, size, 0.40f);
         drawSprite(c, sprite(petSprites, idx), cx, cy, size, flip);
     }
     private void building(Canvas c, int idx, float cx, float cy, float size) {
+        contactShadow47(c, cx, cy, size, 0.48f);
         drawSprite(c, sprite(buildingSprites, idx), cx, cy, size, false);
     }
     private void cardImg(Canvas c, int idx, float cx, float cy, float size) {
+        contactShadow47(c, cx, cy, size, 0.36f);
         drawSprite(c, sprite(cardSprites, idx), cx, cy, size, false);
     }
     private void bar(Canvas c, float x, float y, float w, float h, float frac, int color) {
@@ -251,12 +304,20 @@ public final class Play32 {
             float dw = bg34.getWidth() * sc, dh = bg34.getHeight() * sc;
             c.drawBitmap(bg34, null, new RectF((vw - dw) / 2f, (vh - dh) / 2f, (vw + dw) / 2f, (vh + dh) / 2f), p); }
         rr(c, 0, 0, 100, 64, 0x99140A2E);
+        // 47 fond cohérent : horizon + bande de sol commune à tous les jeux
+        rr(c, 0, 50, 100, 14, 0x33140A2E);
+        line(c, 0, 50, 100, 50, 0x4467E8F9, 0.18f);
+        for (int i = 0; i < 7; i++)
+            circle(c, 6 + i * 15f, 55 + (i % 3) * 3f, 2.6f, 0x18FFFFFF);
+        overlayBtnStart47 = Integer.MAX_VALUE;
         if ("hub".equals(screen)) drawHub(c, now);
         else {
             drawGameHeader(c);
             drawGame(c, now);
             if (finished) drawFinish(c);
         }
+        if (help47) drawHelp47(c);
+        else if (paused47 && !"hub".equals(screen) && !finished) drawPause47(c);
         if (System.currentTimeMillis() < msgUntil && !msg.isEmpty()) {
             rr(c, 12, 56.5f, 76, 6.5f, 0xEE263238);
             text(c, fit(msg, 73, 3.0f), 50, 60.8f, 3.0f, 0xFFFFE58A,
@@ -269,6 +330,7 @@ public final class Play32 {
         float x = px / ux, y = py / u;
         lastTouchX = x; lastTouchY = y;
         for (int i = btns.size() - 1; i >= 0; i--) {
+            if ((paused47 || help47) && i < overlayBtnStart47) continue; // 47 overlay modal
             Btn b = btns.get(i);
             if (b.r.contains(x, y)) { if (b.act != null) b.act.run(); return true; }
         }
@@ -277,7 +339,7 @@ public final class Play32 {
 
     private void drawHub(Canvas c, long now) {
         JSONObject arena = modes32 == null ? null : modes32.optJSONObject("arena");
-        text(c, "🎮 JEUX 32 — tous tes jeux, jouables au doigt", 3, 6.5f, 4.4f,
+        text(c, fit("🎮 JEUX — tous tes jeux, jouables au doigt", 74, 4.4f), 3, 6.5f, 4.4f,
                 Color.WHITE, Paint.Align.LEFT, true);
         String sub = modes32 == null ? "Chargement de ta progression…"
                 : modes32.optInt("total") + " jeux • " + modes32.optInt("total_plays")
@@ -286,13 +348,24 @@ public final class Play32 {
                 + " " + arena.optInt("trophies") + "🏆 • coffre "
                 + arena.optInt("chest_progress") + "/10 couronnes");
         text(c, fit(sub, 82, 2.9f), 3, 11f, 2.9f, 0xFF67E8F9, Paint.Align.LEFT, false);
+        btn(c, 79, 1.5f, 8, 7, "?", 0xFF00897B, () -> help47 = true);
         btn(c, 88, 1.5f, 10, 7, "✕ Fermer", 0xFF37474F,
                 () -> { if (cb != null) cb.onAction("close"); });
         for (int i = 0; i < CATS.length; i++) {
             final int ci = i;
-            btn(c, 3 + i * 13.2f, 13, 12.4f, 6, CATS[i],
+            btn(c, 3 + i * 11.2f, 12.5f, 10.6f, 5.5f, CATS[i],
                     hubCat == i ? 0xFFAD1457 : 0xFF263238,
                     () -> { hubCat = ci; hubPage = 0; });
+        }
+        // 47 difficulté globale du hub (réelle : vitesse, minuteurs, score)
+        String[] diffs47 = {"Facile", "Normal", "Héroïque"};
+        for (int i = 0; i < 3; i++) {
+            final int di = i;
+            btn(c, 71 + i * 9.2f, 12.5f, 8.8f, 5.5f, diffs47[i],
+                    difficulty47 == i ? 0xFFFB8C00 : 0xFF263238,
+                    () -> { difficulty47 = di;
+                            say("Difficulté " + difficultyName47() + " : vitesse x"
+                                    + speedFactor47() + ", score x" + scoreFactor47()); });
         }
         List<String[]> list = new ArrayList<>();
         for (String[] g : GAMES) if (hubCat == 0 || CATS[hubCat].equals(g[2])) list.add(g);
@@ -302,8 +375,8 @@ public final class Play32 {
             int idx = hubPage * perPage + i;
             if (idx >= list.size()) break;
             String[] g = list.get(idx);
-            float x = 3 + (i % 4) * 24f, y = 20.5f + (i / 4) * 16.5f;
-            rr(c, x, y, 22.5f, 15.5f, 0xFF1E1B4B);
+            float x = 3 + (i % 4) * 24f, y = 18.8f + (i / 4) * 15.2f;
+            rr(c, x, y, 22.5f, 14.4f, 0xFF1E1B4B);
             int gi = java.util.Arrays.asList(GAMES).indexOf(g);
             if (gi % 3 == 0) pet(c, gi * 3 + 1, x + 5.5f, y + 6, 9, false);
             else if (gi % 3 == 1) building(c, gi, x + 5.5f, y + 6, 9);
@@ -311,29 +384,33 @@ public final class Play32 {
             text(c, fit(g[1], 15.5f, 3.0f), x + 10.5f, y + 4.2f, 3.0f,
                     Color.WHITE, Paint.Align.LEFT, true);
             JSONObject pr = progress(g[0]);
+            int best47 = pr == null ? 0 : pr.optInt("best");
+            // 47 record personnel en avant, médaille si déjà un record
+            text(c, fit(best47 > 0 ? "🏅 Record " + best47 : "🏅 Aucun record", 15.5f, 2.7f),
+                    x + 10.5f, y + 7.8f, 2.7f, 0xFFFFD54F, Paint.Align.LEFT, true);
             String prog = pr == null ? "Jamais joué"
-                    : pr.optInt("plays") + " parties • " + pr.optInt("wins")
-                    + " victoires • record " + pr.optInt("best");
-            text(c, fit(prog, 15.5f, 2.4f), x + 10.5f, y + 8.2f, 2.4f,
+                    : pr.optInt("plays") + " parties • " + pr.optInt("wins") + " victoires";
+            text(c, fit(prog, 11f, 2.3f), x + 1.2f, y + 12.6f, 2.3f,
                     0xFF86EFAC, Paint.Align.LEFT, false);
-            text(c, fit(g[3], 20.5f, 2.3f), x + 1.2f, y + 12.2f, 2.3f,
+            text(c, fit(g[3], 20.5f, 2.2f), x + 1.2f, y + 10.4f, 2.2f,
                     0xFFD8B4FE, Paint.Align.LEFT, false);
             final String id = g[0];
-            btn(c, x + 12.5f, y + 9.8f, 9, 5, "▶ Jouer", 0xFF2E7D32,
+            btn(c, x + 12.5f, y + 9.2f, 9, 4.8f, "▶ Jouer", 0xFF2E7D32,
                     () -> openGame(id, System.currentTimeMillis()));
         }
-        btn(c, 3, 54, 12, 6.5f, "◀ Préc.", 0xFF263238,
+        drawChallenges47(c);
+        btn(c, 3, 56.5f, 12, 6.5f, "◀ Préc.", 0xFF263238,
                 () -> hubPage = Math.max(0, hubPage - 1));
-        text(c, "Page " + (hubPage + 1) + "/" + pages, 21, 58.3f, 2.9f,
+        text(c, "Page " + (hubPage + 1) + "/" + pages, 21, 60.8f, 2.9f,
                 Color.WHITE, Paint.Align.CENTER, true);
-        btn(c, 27, 54, 12, 6.5f, "Suiv. ▶", 0xFF263238,
+        btn(c, 27, 56.5f, 12, 6.5f, "Suiv. ▶", 0xFF263238,
                 () -> hubPage = Math.min(pages - 1, hubPage + 1));
         String[][] shortcuts = {{"💞 Élevage","breed"},{"🌿 Évolutions","evo"},
                 {"🔁 Trade","trade"},{"🥚 Index","index"},{"🏰 Raid 3D","raid"},
                 {"🏆 Guerre clan","clan"}};
         for (int i = 0; i < shortcuts.length; i++) {
             final String act = shortcuts[i][1];
-            btn(c, 41 + i * 9.7f, 54, 9.2f, 6.5f, shortcuts[i][0], 0xFF4A148C,
+            btn(c, 41 + i * 9.7f, 56.5f, 9.2f, 6.5f, shortcuts[i][0], 0xFF4A148C,
                     () -> { if (cb != null) cb.onAction(act); });
         }
     }
@@ -341,25 +418,133 @@ public final class Play32 {
     private void drawGameHeader(Canvas c) {
         String[] m = meta(screen);
         btn(c, 2, 1.5f, 13, 7, "◀ Jeux", 0xFF263238, this::quitToHub);
-        text(c, fit(m[1], 52, 4.2f), 17, 6.8f, 4.2f, Color.WHITE,
+        text(c, fit(m[1], 42, 4.2f), 17, 6.8f, 4.2f, Color.WHITE,
                 Paint.Align.LEFT, true);
-        rr(c, 70, 1.5f, 28, 7, 0xCC0B0618);
-        text(c, fit("⭐ Score " + score + (timer > 0 ? " • ⏱ " + (int) Math.ceil(timer) + "s" : ""),
-                26, 3.2f), 84, 6.4f, 3.2f, 0xFFFFD54F, Paint.Align.CENTER, true);
-        text(c, fit(m[3], 94, 2.7f), 3, 12.3f, 2.7f, 0xFFD8B4FE,
+        rr(c, 59, 1.5f, 23, 7, 0xCC0B0618);
+        String scoreLine47 = "⭐ " + finalScore47()
+                + (difficulty47 != 1 ? " (x" + scoreFactor47() + ")" : "")
+                + (timer > 0 ? " • ⏱ " + (int) Math.ceil(timer) + "s" : "")
+                + (recordBeaten47() ? " 🏅" : bestAtStart47 > 0 ? " /🏅" + bestAtStart47 : "");
+        text(c, fit(scoreLine47, 21.5f, 3.0f), 70.5f, 6.4f, 3.0f,
+                recordBeaten47() ? 0xFF86EFAC : 0xFFFFD54F, Paint.Align.CENTER, true);
+        // 47 pause/reprendre + tutoriel dans l'en-tête de jeu
+        btn(c, 83.5f, 1.5f, 7, 7, paused47 ? "▶" : "⏸",
+                paused47 ? 0xFF43A047 : 0xFF37474F, () -> paused47 = !paused47);
+        btn(c, 91.5f, 1.5f, 7, 7, "?", 0xFF00897B, () -> help47 = true);
+        text(c, fit(m[3] + "  •  " + difficultyName47(), 94, 2.7f), 3, 12.3f, 2.7f, 0xFFD8B4FE,
                 Paint.Align.LEFT, false);
+    }
+    private void drawPause47(Canvas c) {
+        overlayBtnStart47 = btns.size();
+        rr(c, 0, 0, 100, 64, 0xAA0B0618);
+        rr(c, 28, 18, 44, 28, 0xF217082E);
+        text(c, "⏸ PAUSE", 50, 27f, 5.5f, Color.WHITE, Paint.Align.CENTER, true);
+        text(c, "Minuteur et ennemis gelés.", 50, 32f, 3.0f, 0xFFD8B4FE,
+                Paint.Align.CENTER, false);
+        btn(c, 32, 35, 36, 7, "▶ Reprendre", 0xFF2E7D32, () -> paused47 = false);
+        btn(c, 32, 43.5f, 17, 6, "? Aide", 0xFF00897B, () -> help47 = true);
+        btn(c, 51, 43.5f, 17, 6, "🎮 Jeux", 0xFF6D28D9, this::quitToHub);
+    }
+    private void drawHelp47(Canvas c) {
+        overlayBtnStart47 = btns.size();
+        rr(c, 0, 0, 100, 64, 0xCC0B0618);
+        rr(c, 12, 8, 76, 48, 0xF217082E);
+        boolean hub = "hub".equals(screen);
+        String cat = hub ? "" : meta(screen)[2];
+        text(c, hub ? "❓ Les jeux Leaf" : "❓ " + meta(screen)[1], 50, 15f, 4.6f,
+                0xFFFFE58A, Paint.Align.CENTER, true);
+        String[] lines;
+        if (hub) lines = new String[]{
+            "Choisis une catégorie, puis ▶ Jouer sur un jeu.",
+            "Difficulté Facile/Normal/Héroïque : vitesse du jeu,",
+            "durée des minuteurs et score final changent vraiment.",
+            "🏅 = ton record personnel sur chaque jeu.",
+            "Défis du jour : progression de ta session, en bas du hub.",
+            "Dans un jeu : ⏸ pause, ? aide, ◀ Jeux pour revenir.",
+        };
+        else {
+            String tip;
+            switch (cat) {
+                case "Défense": tip = "Place tes défenses, lance les vagues quand tu es prêt, améliore au bon moment.";
+                    break;
+                case "Combat": tip = "Déclenche compétences et ultimes au bon moment, surveille tes PV et ton énergie.";
+                    break;
+                case "Monde": tip = "Explore, parle, collecte : touche les endroits et personnages à l'écran.";
+                    break;
+                case "Création": tip = "Construis/fusionne/récolte : la variété et l'ordre rapportent plus.";
+                    break;
+                default: tip = "Timing et précision : vise la zone dorée, enchaîne les séries sans faute.";
+                    break;
+            }
+            lines = new String[]{
+                meta(screen)[3],
+                tip,
+                "Score en haut à droite" + (bestAtStart47 > 0
+                        ? " • 🏅 ton record : " + bestAtStart47 : " • premier record à poser !"),
+                "Difficulté " + difficultyName47() + " : vitesse x" + speedFactor47()
+                        + ", minuteurs x" + timerFactor47() + ", score x" + scoreFactor47() + ".",
+                "⏸ gèle minuteur et ennemis. ◀ Jeux sauvegarde ton score.",
+                "Adversaires simulés hors ligne, aucun pet perdu.",
+            };
+        }
+        for (int i = 0; i < lines.length; i++)
+            text(c, fit(lines[i], 70, 3.0f), 50, 21.5f + i * 4.6f, 3.0f,
+                    0xFFEDE7F6, Paint.Align.CENTER, false);
+        btn(c, 36, 48.5f, 28, 6.5f, "▶ Fermer", 0xFF00897B, () -> help47 = false);
+    }
+    // 47 défis du jour déterministes par date, progression de session
+    private void drawChallenges47(Canvas c) {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        long seed = cal.get(java.util.Calendar.YEAR) * 372L
+                + cal.get(java.util.Calendar.DAY_OF_YEAR);
+        String[][] pool = {
+            {"Jouer 3 parties", String.valueOf(Math.min(3, sessPlays47)), "3"},
+            {"Gagner 2 parties", String.valueOf(Math.min(2, sessWins47)), "2"},
+            {"Marquer 3 000 pts", String.valueOf(Math.min(3000, sessScore47)), "3000"},
+            {"3 jeux différents", String.valueOf(Math.min(3, sessGames47.size())), "3"},
+            {"Battre 1 record", String.valueOf(Math.min(1, sessRecords47)), "1"},
+            {"1 victoire Héroïque", String.valueOf(Math.min(1, sessHeroicWins47)), "1"},
+        };
+        java.util.Random r = new java.util.Random(seed);
+        int[] pick = {-1, -1, -1};
+        for (int i = 0; i < 3; i++) {
+            int v; boolean dup;
+            do { v = r.nextInt(pool.length); dup = false;
+                 for (int q : pick) if (q == v) dup = true; } while (dup);
+            pick[i] = v;
+        }
+        rr(c, 3, 49.6f, 94, 6.2f, 0xCC1E1B4B);
+        StringBuilder sb = new StringBuilder("📅 Défis du jour (session) :  ");
+        for (int i = 0; i < 3; i++) {
+            String[] ch = pool[pick[i]];
+            boolean done = ch[1].equals(ch[2]);
+            sb.append(done ? "✓ " : "• ").append(ch[0]).append(" ")
+              .append(ch[1]).append("/").append(ch[2]);
+            if (i < 2) sb.append("    ");
+        }
+        text(c, fit(sb.toString(), 92, 2.8f), 50, 53.8f, 2.8f, 0xFFFFE58A,
+                Paint.Align.CENTER, true);
+        if (!sessHistory47.isEmpty())
+            text(c, fit("Derniers : " + String.join("  •  ", sessHistory47), 92, 2.3f),
+                    50, 48.9f, 2.3f, 0xFFB9F6CA, Paint.Align.CENTER, false);
     }
 
     private void drawFinish(Canvas c) {
-        rr(c, 24, 18, 52, 28, 0xF217082E);
+        rr(c, 24, 16, 52, 37, 0xF217082E);
         pet(c, won ? 8 : 3, 50, 27, 13, false);
-        text(c, won ? "🏆 RÉUSSI !" : "💫 TERMINÉ", 50, 36.5f, 5f,
+        text(c, won ? "🏆 RÉUSSI !" : "💫 TERMINÉ", 50, 35.5f, 5f,
                 won ? 0xFFFFE58A : Color.WHITE, Paint.Align.CENTER, true);
-        text(c, "Score " + score + " • récompense ajoutée à ton royaume",
-                50, 41f, 3.0f, 0xFF86EFAC, Paint.Align.CENTER, false);
-        btn(c, 27, 42.5f, 21, 7, "🔁 Rejouer", 0xFF2E7D32,
+        text(c, "Score " + finalScore47() + (difficulty47 != 1
+                        ? " (" + difficultyName47() + " x" + scoreFactor47() + ")" : "")
+                        + " • récompense ajoutée à ton royaume",
+                50, 39.8f, 3.0f, 0xFF86EFAC, Paint.Align.CENTER, false);
+        text(c, recordBeaten47() ? "🏅 NOUVEAU RECORD ! (ancien : " + bestAtStart47 + ")"
+                        : bestAtStart47 > 0 ? "🏅 Record à battre : " + bestAtStart47
+                        : "🏅 Premier record posé !",
+                50, 43.2f, 3.0f, 0xFFFFD54F, Paint.Align.CENTER, true);
+        btn(c, 27, 44.5f, 21, 7, "🔁 Rejouer", 0xFF2E7D32,
                 () -> reset(System.currentTimeMillis()));
-        btn(c, 52, 42.5f, 21, 7, "🎮 Jeux", 0xFF6D28D9,
+        btn(c, 52, 44.5f, 21, 7, "🎮 Jeux", 0xFF6D28D9,
                 () -> { screen = "hub"; finished = false; });
     }
 
@@ -408,14 +593,17 @@ public final class Play32 {
     }
 
     private void tick(long now) {
-        if ("hub".equals(screen) || finished) { lastTick = now; return; }
+        if ("hub".equals(screen) || finished || paused47 || help47) { lastTick = now; return; }
         if (lastTick == 0) { lastTick = now; return; }
-        float dt = Math.min(0.05f, Math.max(0f, (now - lastTick) / 1000f));
+        float rawDt47 = Math.min(0.05f, Math.max(0f, (now - lastTick) / 1000f));
         lastTick = now;
-        if (dt <= 0) return;
+        if (rawDt47 <= 0) return;
+        // 47 difficulté centrale : vitesse de jeu (ents, spawns, cooldowns,
+        // avatar, notes, course…) ; minuteurs en durée réelle séparée.
+        float dt = rawDt47 * speedFactor47();
         elapsed += dt;
         if (timer > 0) {
-            timer -= dt;
+            timer -= rawDt47 / timerFactor47();
             if (timer <= 0) { timer = 0; onTimerEnd(); }
         }
         for (int i = 0; i < cd.length; i++) cd[i] = Math.max(0f, cd[i] - dt);

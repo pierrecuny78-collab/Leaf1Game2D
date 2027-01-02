@@ -97,7 +97,7 @@ public class MainActivity extends Activity {
             SCR_PLAY32 = 38, SCR_LEGEND33 = 39, SCR_ATELIER34 = 40, SCR_TITANS35 = 41,
             SCR_WAR36 = 42, SCR_EVO_TREE38 = 43, SCR_DEVELOP38 = 44, SCR_HYBRID42 = 45,
             SCR_DIM43 = 46, SCR_PICK44 = 47, SCR_OPP44 = 48,
-            SCR_BUILD45 = 49, SCR_WILD45 = 50, SCR_SEARCH46 = 51; // 46 recherche universelle
+            SCR_BUILD45 = 49, SCR_WILD45 = 50, SCR_SEARCH46 = 51, SCR_DEFIS47 = 52; // 47 défis/records
     private static final String[] NAV = {"☰ Menu", "🏰 Royaume", "🥚 Œufs (Index)", "⚔️ Combat"};
     private static final int[] NAV_SCREENS = {SCR_MENU, SCR_WORLD3D, SCR_EGGS, SCR_BATTLE};
     private static final String[] DECOR_IDS = {"arbre", "rocher", "fontaine", "chateau",
@@ -210,6 +210,7 @@ public class MainActivity extends Activity {
     private boolean menuSummon43 = false;
     private String pick44Context = "menu"; private int pick44Return = SCR_MENU;
     private String building45Id = ""; private int building45Tab = 0;
+    private boolean arenaRecorded47 = false; // 47 record arène une fois
     private int opp45Tier = -1, opp45Shape = -1; // filtres adversaires 45
     private String pick44Query = ""; private int pick44Filter = 0, pick44Sort = 0;
     // 46 rassemblement : recherche universelle, favoris, récents, hub ouvert.
@@ -323,6 +324,7 @@ public class MainActivity extends Activity {
         {"choisir_pet","2","🐉","Choisir mon pet"},
         {"style_pet","2","🎨","Style du pet"},
         {"elevage_equipes","2","🥚","Élevage & équipes"},
+        {"defis47","3","🏆","Défis, difficultés & records"},
         {"recherche","4","🔍","Recherche universelle"},
         {"favoris","4","⭐","Mes favoris"},
         {"recents","4","🕘","Récents"}};
@@ -377,6 +379,7 @@ public class MainActivity extends Activity {
             case "choisir_pet": openPick44("menu", SCR_MENU); break;
             case "style_pet": openDimensions43(4); break;
             case "elevage_equipes": openDimensions43(3); break;
+            case "defis47": goScreen(SCR_DEFIS47, "Défis, difficultés & records", "Défis du jour, modificateurs, synergies et records…", "🏆"); break;
             case "recherche": search46Show = 0; goScreen(SCR_SEARCH46, "Recherche universelle", "Modes, pets et bâtiments en un seul endroit…", "🔍"); break;
             case "favoris": search46Show = 1; goScreen(SCR_SEARCH46, "Mes favoris", "Tes entrées épinglées, toujours sous le doigt…", "⭐"); break;
             case "recents": search46Show = 2; goScreen(SCR_SEARCH46, "Récents", "Ce que tu as ouvert dernièrement…", "🕘"); break;
@@ -431,6 +434,21 @@ public class MainActivity extends Activity {
                 if (arena27.ownedSprites45[i] == null && arena27.petSprites != null)
                     arena27.ownedSprites45[i] = arena27.petSprites[Math.floorMod(art, arena27.petSprites.length)];
             }
+            // 47 difficulté/modificateurs réels dans l'arène.
+            JSONObject m47 = state == null ? null : state.optJSONObject("modes47");
+            boolean elixir47 = false, tours47 = false; int diff47 = 2;
+            if (m47 != null) {
+                diff47 = Math.max(1, Math.min(3, m47.optInt("difficulty", 2)));
+                JSONArray mods47 = m47.optJSONArray("modifiers");
+                if (mods47 != null) for (int i = 0; i < mods47.length(); i++) {
+                    JSONObject mo = mods47.optJSONObject(i);
+                    if (mo == null || !mo.optBoolean("on")) continue;
+                    if ("elixir_double".equals(mo.optString("id"))) elixir47 = true;
+                    if ("tours_fortes".equals(mo.optString("id"))) tours47 = true;
+                }
+            }
+            arena27.setModifiers47(elixir47, tours47, diff47 - 1); // API arène 0/1/2
+            arenaRecorded47 = false;
         } catch (Throwable ignored) {}
     }
     // 32.0 : hub de tous les jeux jouables visibles + raccourcis existants.
@@ -441,9 +459,16 @@ public class MainActivity extends Activity {
         play32.cardSprites = arena27.cardSprites;
         play32.iconSprites = arena27.iconSprites; play32.bgAnime = arena27.bgAnime == null ? null : play32.bgAnime;
         play32.setState(state == null ? null : state.optJSONObject("modes32"));
+        JSONObject m47p = state == null ? null : state.optJSONObject("modes47");
+        play32.setDifficulty47((m47p == null ? 2 : m47p.optInt("difficulty", 2)) - 1); // API jeux 0/1/2
         play32.setCallback(new Play32.Callback() {
             @Override public void onResult(String id, int score, boolean win, int wave,
                                            String oldId, String oldFeature) {
+                // 47 difficulté choisie dans le hub jeux -> moteur (persistée).
+                JSONObject m47r = state == null ? null : state.optJSONObject("modes47");
+                int engineDiff47 = m47r == null ? 2 : m47r.optInt("difficulty", 2);
+                if (play32.difficulty47() + 1 != engineDiff47)
+                    command("v47_difficulty", extra("level", play32.difficulty47() + 1), false);
                 command("play32_result", extra("id", id, "score", score,
                         "win", win ? 1 : 0, "wave", wave,
                         "old_id", oldId == null ? "" : oldId,
@@ -830,6 +855,12 @@ public class MainActivity extends Activity {
                             "seconds", (int)Math.round(battle.elapsed), "deployed", battle.deployed,
                             "scope", battle.scope);
                     command("raid25_finish", extra, false);
+                    // 47 records/historique raid (transactionnel côté moteur).
+                    command("v47_record", extra("kind", "raid",
+                            "value", battle.destruction(),
+                            "label", "Raid " + battle.targetName + " : "
+                                    + battle.destruction() + "% • " + battle.stars()
+                                    + " étoile(s) • " + Math.round(battle.elapsed) + " s"), false);
                     if (raidAudio != null) {
                         raidAudio.play(battle.stars() > 0 ? "victory" : "defeat");
                         raidAudio.playMusic("menu45");
@@ -867,9 +898,9 @@ public class MainActivity extends Activity {
     }
     private String raidRendererLabel() {
         if (raidUseFilament() && raidFilamentView.isReady())
-            return "Rendu: Filament 3D GLB (" + raidFilamentView.glbUnitCount() + " pets 3D)";
+            return "Rendu: Filament 3D — bâtiments au sol + " + raidFilamentView.glbUnitCount() + " pets GLB";
         if (raid3DView != null && !safeStartup && raid3DView.isReady())
-            return "Rendu: OpenGL 3D + sprites";
+            return "Rendu: OpenGL 3D — bâtiments et pets au sol";
         return "Rendu: Sprites secours";
     }
     // 38 caméra raid Castle Clash : orbite 360°, zoom/pan, boutons secours,
@@ -1244,13 +1275,58 @@ public class MainActivity extends Activity {
             if (wpets != null) for (int pi = 0; pi < wpets.length(); pi++) {
                 JSONObject wp = wpets.optJSONObject(pi); if (wp == null) continue;
                 JSONObject sp = speciesOf(wp.optString("species"));
-                entities.add(new World3DGeometry.Entity(97800 + pi, "pet16",
+                World3DGeometry.Entity we = new World3DGeometry.Entity(97800 + pi, "pet16",
                         wp.optString("species"), wp.optString("name"),
                         (float) (wp.optDouble("fx", 500) / 1000.0 - 0.5) * 44f,
                         (float) (wp.optDouble("fy", 500) / 1000.0 - 0.5) * 38f,
-                        2, sp.optInt("element"), bodyPlanOf(sp)));
+                        2, sp.optInt("element"), bodyPlanOf(sp));
+                we.plan = bodyPlanOf(sp); we.stage = 2; we.seed = wp.optInt("visual_index", pi);
+                entities.add(we);
             }
         }
+        // 47 pets assignés visibles dans/aux alentours de leur habitat 3D,
+        // récolte prête visible quand la banque est bien remplie.
+        try {
+            JSONObject m45 = state.optJSONObject("modes45");
+            JSONArray b45 = m45 == null ? null : m45.optJSONArray("buildings");
+            java.util.Map<String, World3DGeometry.Entity> placed47 = new HashMap<>();
+            for (World3DGeometry.Entity e : entities)
+                if ("habitat".equals(e.kind) || "building".equals(e.kind)
+                        || "tower".equals(e.kind)) placed47.put(e.item, e);
+            if (b45 != null) for (int i = 0; i < b45.length(); i++) {
+                JSONObject b = b45.optJSONObject(i); if (b == null) continue;
+                String bid = b.optString("id");
+                World3DGeometry.Entity host = placed47.get(bid);
+                if (host == null && "habitat".equals(b.optString("kind")))
+                    host = placed47.get("habitat" + b.optInt("element"));
+                if (host == null) continue;
+                JSONArray inside = b.optJSONArray("pets_inside");
+                if (inside != null) for (int k = 0; k < Math.min(4, inside.length()); k++) {
+                    JSONObject pd = inside.optJSONObject(k); if (pd == null) continue;
+                    JSONObject dsp = speciesOf(pd.optString("species"));
+                    double ang = k * 1.7 + i;
+                    World3DGeometry.Entity pe = new World3DGeometry.Entity(
+                            96000 + i * 10 + k, "pet47", pd.optString("species"),
+                            pd.optString("name"),
+                            host.x + (float) Math.cos(ang) * 2.6f,
+                            host.z + (float) Math.sin(ang) * 2.1f,
+                            Math.max(1, pd.optInt("level")), pd.optInt("element"), 0);
+                    pe.plan = pd.optInt("body_plan", bodyPlanOf(dsp));
+                    pe.stage = pd.optInt("stage"); pe.shiny = pd.optBoolean("shiny");
+                    pe.seed = pd.optInt("visual_index", pd.optInt("id"));
+                    entities.add(pe);
+                }
+            }
+            JSONArray habs45 = m45 == null ? null : m45.optJSONArray("habitats");
+            if (habs45 != null) for (int i = 0; i < habs45.length(); i++) {
+                JSONObject h = habs45.optJSONObject(i); if (h == null) continue;
+                long bank = h.optLong("bank"), cap = h.optLong("bank_cap");
+                if (cap <= 0 || bank < cap / 2) continue;
+                for (World3DGeometry.Entity e : entities)
+                    if ("habitat".equals(e.kind) && e.element == h.optInt("element"))
+                        e.ready = true;
+            }
+        } catch (Throwable ignored) {}
         int theme = island == null ? 2 : island.optInt("theme", 2);
         JSONObject kingdom13 = state.optJSONObject("kingdom13");
         int districts = kingdom13 == null ? 1 : kingdom13.optInt("districts_unlocked", 1);
@@ -1297,6 +1373,7 @@ public class MainActivity extends Activity {
             case SCR_BUILD45: return "Bâtiments & habitats";
             case SCR_WILD45: return "Village sauvage 5D";
             case SCR_SEARCH46: return "Recherche & favoris";
+            case SCR_DEFIS47: return "Défis & records";
             default: return "Leaf of Legend";
         }
     }
@@ -3714,19 +3791,209 @@ public class MainActivity extends Activity {
             return null;
         }
         private void drawBuilding45Art(Canvas c, JSONObject b, float cx, float baseY, float size) {
+            // 47 vrai modèle 3D du bâtiment projeté, posé sur son empreinte.
             JSONObject st = b.optJSONObject("stats");
             int vt = st == null ? 0 : Math.max(0, Math.min(2, st.optInt("visual_tier45")));
-            int art = Math.max(0, Math.min(5, b.optInt("art45")));
-            float sc = 0.78f + vt * 0.24f;
-            blob(c, cx, baseY - 0.6f, size * 0.52f * sc, size * 0.10f, 0x55000000);
-            drawAnime45Contain(c, "building" + art + "_t" + vt,
-                    cx, baseY - size * 0.52f * sc, size * 1.25f * sc, size * 1.15f * sc);
+            drawModel47Preview(c, b, cx, baseY, size * (0.92f + vt * 0.10f));
             if (vt >= 2) textCenter(c, "👑", cx, baseY - size * 1.18f, 3.4f, 0xFFFFD54F, true);
         }
         private void openBuilding45(String id) {
             building45Id = id; scroll = 0;
             goScreen(SCR_BUILD45, "Bâtiment", "Identité, stats, compétence et pets…", "🏠");
         }
+        // ===== 47 aperçu 3D projeté du vrai modèle Models47 (fiche bâtiment) =====
+        private final java.util.Map<String, float[]> modelPreviewCache47 = new HashMap<>();
+        private void drawModel47Preview(Canvas c, JSONObject b, float cx, float baseY, float size) {
+            try {
+                String id = b.optString("id");
+                int level = Math.max(0, b.optInt("level"));
+                String key = id + "|" + level;
+                float[] model = modelPreviewCache47.get(key);
+                if (model == null) {
+                    if (modelPreviewCache47.size() > 48) modelPreviewCache47.clear();
+                    model = Models47.building(id, b.optString("kind"),
+                            b.optInt("element", 2), level, 0f, 0f, 0f, 0.6f, 1f, 1, true, 1f);
+                    modelPreviewCache47.put(key, model);
+                }
+                if (model == null || model.length < 33) return;
+                float maxY = 0.1f, maxR = 0.1f;
+                for (int i = 0; i + 10 < model.length; i += 11) {
+                    maxY = Math.max(maxY, model[i + 1]);
+                    maxR = Math.max(maxR, Math.max(Math.abs(model[i]), Math.abs(model[i + 2])));
+                }
+                float sc = size / Math.max(maxY, maxR * 1.15f);
+                // Sol : empreinte + ombre de contact sous le modèle.
+                blob(c, cx, baseY - 0.4f, size * 0.55f, size * 0.11f, 0x66000000);
+                blob(c, cx, baseY - 0.7f, size * 0.48f, size * 0.09f, 0xFF2E7D32);
+                int tris = model.length / 33;
+                final float[] modelF = model;
+        Integer[] order = new Integer[tris];
+                for (int i = 0; i < tris; i++) order[i] = i;
+                java.util.Arrays.sort(order, (t1, t2) -> {
+                    float d1 = 0, d2 = 0;
+                    for (int k = 0; k < 3; k++) {
+                        d1 += modelF[(t1 * 3 + k) * 11] + modelF[(t1 * 3 + k) * 11 + 2];
+                        d2 += modelF[(t2 * 3 + k) * 11] + modelF[(t2 * 3 + k) * 11 + 2];
+                    }
+                    return Float.compare(d1, d2);
+                });
+                Path path = new Path();
+                for (int t : order) {
+                    int o = t * 33;
+                    float shade = 0.62f + 0.38f * Math.max(0f,
+                            -model[o + 3] * 0.45f + model[o + 4] * 0.85f + model[o + 5] * 0.35f);
+                    int r = Math.min(255, (int) (model[o + 6] * shade * 255));
+                    int g = Math.min(255, (int) (model[o + 7] * shade * 255));
+                    int bl = Math.min(255, (int) (model[o + 8] * shade * 255));
+                    int a = Math.max(0, Math.min(255, (int) (model[o + 9] * 255)));
+                    if (a < 12) continue;
+                    paint.setColor((a << 24) | (r << 16) | (g << 8) | bl);
+                    path.reset();
+                    for (int k = 0; k < 3; k++) {
+                        int vo = o + k * 11;
+                        float x = model[vo], yy = model[vo + 1], z = model[vo + 2];
+                        float sx = cx + (x - z) * 0.72f * sc;
+                        float sy = baseY - yy * sc + (x + z) * 0.30f * sc;
+                        if (k == 0) path.moveTo(sx * u(), sy * u());
+                        else path.lineTo(sx * u(), sy * u());
+                    }
+                    path.close();
+                    c.drawPath(path, paint);
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        // ===== 47 Défis, difficultés, modificateurs, synergies, records =====
+        private JSONObject modes47() {
+            JSONObject m = state.optJSONObject("modes47");
+            return m == null ? new JSONObject() : m;
+        }
+        private float drawDefis47(Canvas c, float y) {
+            JSONObject m = modes47();
+            anchor46("Défis & records", y);
+            text(c, "🏆 Défis, difficultés & records", 3, y + 5, 5.0f, Color.WHITE, true); y += 8;
+            text(c, "Défis du jour et de la semaine, difficulté réelle, modificateurs, synergies d'équipe et tes records. Adversaires simulés hors ligne.",
+                    3, y + 4, 3.1f, 0xFFD8B4FE, false); y += 9;
+            anchor46("Difficulté", y);
+            text(c, "⚙️ Difficulté (raid, arène, jeux)", 3, y + 5, 4.2f, Color.WHITE, true); y += 8;
+            int diff = Math.max(1, Math.min(3, m.optInt("difficulty", 2)));
+            String[] diffNames = {"🌱 Facile", "⚔️ Normal", "👑 Héroïque"};
+            for (int i = 0; i < 3; i++) {
+                final int lv = i + 1;
+                button(c, 3 + i * 32, y, 30, 8, diffNames[i] + (diff == lv ? " ✓" : ""),
+                        diff == lv ? 0xFFF59E0B : 0xFF312E81,
+                        () -> { command("v47_difficulty", extra("level", lv), true); invalidate(); });
+            }
+            y += 11;
+            text(c, trunc(m.optString("difficulty_desc",
+                    "Facile : adversaires plus doux. Héroïque : plus forts, plus de butin."), 92),
+                    3, y + 4, 3.0f, 0xFFA7F3D0, false); y += 8;
+            anchor46("Modificateurs", y);
+            text(c, "✦ Modificateurs de partie (effets réels)", 3, y + 5, 4.2f, Color.WHITE, true); y += 8;
+            JSONArray mods = m.optJSONArray("modifiers");
+            if (mods != null) for (int i = 0; i < mods.length(); i++) {
+                JSONObject mo = mods.optJSONObject(i); if (mo == null) continue;
+                float x = 3 + (i % 2) * 48; if (i % 2 == 0 && i > 0) y += 17;
+                boolean on = mo.optBoolean("on");
+                card(c, x, y, 46, 15, on ? 0xE67C2D12 : 0xE61E1B4B);
+                text(c, trunc((on ? "✅ " : "⬜ ") + mo.optString("label"), 34),
+                        x + 2, y + 5, 3.4f, Color.WHITE, true);
+                text(c, trunc(mo.optString("desc"), 40), x + 2, y + 9.6f, 2.8f, 0xFFD8B4FE, false);
+                final String mid = mo.optString("id"); final boolean next = !on;
+                button(c, x + 30, y + 9.5f, 14.5f, 5f, on ? "Couper" : "Activer",
+                        on ? 0xFF78909C : 0xFF2E7D32,
+                        () -> { command("v47_modifier", extra("id", mid, "on", next ? 1 : 0), true); invalidate(); });
+            }
+            if (mods != null && mods.length() > 0) y += 20;
+            anchor46("Défis", y);
+            text(c, "📜 Défis — récompense une seule fois, jamais perdue", 3, y + 5, 4.2f, Color.WHITE, true); y += 8;
+            JSONArray chs = m.optJSONArray("challenges");
+            if (chs == null || chs.length() == 0) {
+                text(c, "Aucun défi chargé pour l'instant.", 3, y + 4, 3.2f, 0xFFD8B4FE, false); y += 8;
+            } else for (int i = 0; i < chs.length(); i++) {
+                JSONObject ch = chs.optJSONObject(i); if (ch == null) continue;
+                int target = Math.max(1, ch.optInt("target", 1));
+                int prog = Math.max(0, ch.optInt("progress"));
+                boolean done = ch.optBoolean("done") || prog >= target;
+                boolean claimed = ch.optBoolean("claimed");
+                card(c, 3, y, 94, 15, claimed ? 0xE61F2937 : done ? 0xE6654D03 : 0xE61E1B4B);
+                text(c, trunc(("weekly".equals(ch.optString("period")) ? "🗓️ Semaine • " : "☀️ Jour • ")
+                                + ch.optString("label"), 58),
+                        5, y + 5, 3.5f, Color.WHITE, true);
+                text(c, trunc(ch.optString("desc") + "  •  " + prog + "/" + target
+                                + "  •  +" + ch.optInt("reward_gold") + " 🪙 +" + ch.optInt("reward_food") + " 🍖", 76),
+                        5, y + 9.8f, 2.9f, 0xFFFFE58A, false);
+                bar(c, 5, y + 11.4f, 58, 2.8f, Math.min(1f, (float) prog / target), 0xFF22C55E);
+                final String cid = ch.optString("id");
+                button(c, 68, y + 4f, 27, 7.5f,
+                        claimed ? "✅ Récupéré" : done ? "🎁 Récupérer" : "En cours…",
+                        claimed ? 0xFF37474F : done ? 0xFFB45309 : 0xFF312E81,
+                        () -> { if (done && !claimed) {
+                            command("v47_challenge_claim", extra("id", cid), true); invalidate();
+                        } });
+                y += 17;
+            }
+            anchor46("Synergies", y);
+            text(c, "🔥 Synergies de ton équipe (bonus réel " + m.optInt("synergy_bonus_pct") + "%)",
+                    3, y + 5, 4.2f, Color.WHITE, true); y += 8;
+            JSONArray syns = m.optJSONArray("synergies");
+            boolean anySyn = false;
+            if (syns != null) for (int i = 0; i < syns.length(); i++) {
+                JSONObject sy = syns.optJSONObject(i);
+                if (sy == null || !sy.optBoolean("active")) continue;
+                anySyn = true;
+                text(c, trunc("✦ " + sy.optString("name") + " — " + sy.optString("desc")
+                                + " (+" + sy.optInt("bonus_pct") + "%)", 92),
+                        3, y + 4.5f, 3.2f, 0xFFA7F3D0, false); y += 7;
+            }
+            if (!anySyn) {
+                text(c, "Aucun combo actif : équipe des pets d'éléments complémentaires (feu+eau, plante+foudre…).",
+                        3, y + 4.5f, 3.1f, 0xFFD8B4FE, false); y += 7;
+            }
+            button(c, 3, y, 30, 7.5f, "🃏 Voir mon équipe", 0xFF3949AB, () -> openRoute37("equipe"));
+            button(c, 35, y, 30, 7.5f, "🏰 Raid", 0xFFB91C1C, () -> openRoute37("raid"));
+            button(c, 67, y, 30, 7.5f, "🃏 Arène Élixir", 0xFF6D28D9, () -> openRoute37("arene"));
+            y += 11;
+            anchor46("Records", y);
+            text(c, "🏅 Tes records", 3, y + 5, 4.2f, Color.WHITE, true); y += 8;
+            JSONObject rec = m.optJSONObject("records");
+            String[][] recRows = {
+                    {"best_destruction", "🏰 Meilleure destruction raid", "%"},
+                    {"fastest_raid_s", "⏱️ Raid le plus rapide", " s"},
+                    {"arena_crowns_best", "👑 Couronnes arène (max)", ""},
+                    {"combo_best", "🔥 Meilleur combo", ""},
+                    {"challenge_claimed_total", "🎁 Défis récupérés", ""}};
+            for (int i = 0; i < recRows.length; i++) {
+                float x = 3 + (i % 2) * 48; if (i % 2 == 0 && i > 0) y += 14;
+                card(c, x, y, 46, 12, 0xE617082E);
+                text(c, trunc(recRows[i][1], 36), x + 2, y + 5, 3.2f, Color.WHITE, true);
+                long v = rec == null ? 0 : rec.optLong(recRows[i][0]);
+                text(c, v <= 0 ? "— pas encore" : v + recRows[i][2],
+                        x + 2, y + 9.8f, 3.4f, 0xFFFFE58A, true);
+            }
+            y += 17;
+            anchor46("Historique", y);
+            text(c, "🕘 Historique récent", 3, y + 5, 4.2f, Color.WHITE, true); y += 8;
+            JSONArray hist = m.optJSONArray("history");
+            if (hist == null || hist.length() == 0) {
+                text(c, "Tes raids et arènes apparaîtront ici.", 3, y + 4, 3.2f, 0xFFD8B4FE, false); y += 8;
+            } else for (int i = 0; i < Math.min(10, hist.length()); i++) {
+                text(c, trunc("• " + hist.optString(i), 94), 3, y + 4.5f, 3.1f, 0xFFD8B4FE, false);
+                y += 6.5f;
+            }
+            anchor46("Tutoriels", y);
+            text(c, "❓ Tutoriels courts", 3, y + 5, 4.2f, Color.WHITE, true); y += 8;
+            String[][] tutos = {{"raid", "🏰 Raid"}, {"arene", "🃏 Arène"},
+                    {"combat", "⚔️ Combat"}, {"capture", "🌌 Capture"}, {"batiments", "🧱 Bâtiments"}};
+            for (int i = 0; i < tutos.length; i++) {
+                final String topic = tutos[i][0];
+                button(c, 3 + i * 19, y, 18, 7.5f, tutos[i][1], 0xFF155E75,
+                        () -> { command("v47_tutorial", extra("topic", topic), true); invalidate(); });
+            }
+            y += 12;
+            return y + 6;
+        }
+
         private float drawBuildings45(Canvas c, float y) {
             JSONObject sel = building45ById(building45Id);
             if (sel != null) return drawBuilding45Detail(c, y, sel);
@@ -5382,6 +5649,12 @@ public class MainActivity extends Activity {
             if (screen == SCR_ARENA27 || screen == SCR_CLAN27 || screen == SCR_SHEET27) {
                 suppressGLFrame = true;
                 arena27.tick(System.currentTimeMillis());
+                if (!arenaRecorded47 && arena27.finished47()) {
+                    arenaRecorded47 = true;
+                    command("v47_record", extra("kind", "arena",
+                            "value", arena27.crowns47(),
+                            "label", "Arène Élixir : " + arena27.resultSummary47()), false);
+                }
                 // 36 arène/clan/fiche : pleine largeur, hauteur utile au-dessus nav,
                 // canvas recentré (avant : décalé de ox() et cartes sous la nav).
                 c.save(); c.translate(-ox(), 0);
@@ -5469,6 +5742,7 @@ public class MainActivity extends Activity {
                 case SCR_BUILD45: y = drawBuildings45(c, y); break;
                 case SCR_WILD45: y = drawWild45(c, y); break;
                 case SCR_SEARCH46: y = drawSearch46(c, y); break;
+                case SCR_DEFIS47: y = drawDefis47(c, y); break;
                 case SCR_MODE26: y = drawMode26(c, y); break;
                 default: y = drawMore(c, y); break;
             }
@@ -9289,12 +9563,8 @@ public class MainActivity extends Activity {
                             * (0.82f + Math.max(0, Math.min(5, b.tier)) * 0.17f))); // 37 palier
                     if (b.kind == 7) size *= 0.62f;
                     if (b.alive) {
-                        // 38 ombre de contact + socle : le bâtiment est posé au sol.
-                        paint.setColor(0x66000000);
-                        c.drawOval(new RectF((sx - size * 0.42f) * u(), (sy - size * 0.10f) * u(),
-                                (sx + size * 0.42f) * u(), (sy + size * 0.10f) * u()), paint);
-                        drawRaidAsset25(c, "buildings", raidBuildingArt28(b.kind, b.name),
-                                sx - size / 2, sy - size * 0.92f, size, size);
+                        // 47 bâtiment 3D Models47 au sol (Filament/OpenGL) :
+                        // overlay = barre de vie, nom, butin seulement.
                         bar(c, sx - size * 0.32f, sy - size * 0.98f, size * 0.64f, 1.1f,
                                 Math.max(0f, b.hp / Math.max(1f, b.maxHp)), 0xFF22C55E);
                         if (b.kind == 2 || b.kind == 8)
@@ -9303,10 +9573,7 @@ public class MainActivity extends Activity {
                         if (b.kind != 7 && size >= 9f)
                             textCenterFit(c, b.name, sx, sy + 2.6f, 2.3f, Color.WHITE, true, size + 6);
                     } else {
-                        paint.setColor(0xAA1A1026);
-                        c.drawOval(new RectF((sx - size * 0.4f) * u(), (sy - size * 0.12f) * u(),
-                                (sx + size * 0.4f) * u(), (sy + size * 0.12f) * u()), paint);
-                        textCenter(c, "💥", sx, sy, 3.2f, Color.WHITE, true);
+                        // 47 décombres 3D au sol, pas d'icône flottante.
                     }
                 } else {
                     Raid25.Unit u = (Raid25.Unit) it[1];
@@ -9319,11 +9586,13 @@ public class MainActivity extends Activity {
                             + Math.hypot(upz[0] - ug[0], upz[1] - ug[1])) * 0.5f / u();
                     float size = Math.max(4f, Math.min(26f, (u.hero ? 5.2f : 3.9f) * uunit));
                     boolean glb3D = filament3D && raidFilamentView != null && raidFilamentView.isUnit3D(u);
-                    if (!glb3D) {
-                        int pet = u.cardArt; // 39 visual_index du pet possédé
-                        // Pet détouré (background eraser), animation du corps seulement.
+                    if (!glb3D && filament3D) {
+                        // 47 pet GLB en chargement : sprite exact en attendant.
+                        int pet = u.cardArt;
                         drawArtCellAnim(c, pet, sx, sy - size * 0.42f, size * 0.52f, !u.friendly,
                                 u.element, u.hero ? 7 : 4, 3, 0.9f);
+                    } else if (!filament3D) {
+                        // 47 repli OpenGL : pet 3D Models47 déjà dessiné au sol.
                     } else {
                         // Barre au-dessus du modèle GLB (hauteur selon vol/héros).
                         float[] top = raidProject(true, u.x, u.flying ? 4.9f : u.hero ? 3.1f : 2.1f, u.z);
@@ -9647,7 +9916,18 @@ public class MainActivity extends Activity {
                         50, y + 5, 4, 0xFFD8B4FE, false);
                 button(c, 30, y + 7, 40, 8, "🐉 Choisir mon pet de combat", 0xFF3949AB,
                         () -> openPick44("combat", SCR_BATTLE)); y += 9;
-                y += 9;
+                // 47 difficulté + synergies + défis, sans bouton doublon.
+                JSONObject m47b = state.optJSONObject("modes47");
+                int diff47b = m47b == null ? 2 : m47b.optInt("difficulty", 2);
+                int syn47b = m47b == null ? 0 : m47b.optInt("synergy_bonus_pct");
+                card(c, 3, y, 94, 10, 0xE617082E);
+                text(c, "⚙️ Difficulté " + (diff47b == 1 ? "Facile" : diff47b == 3 ? "Héroïque" : "Normal")
+                                + " • 🔥 Synergies équipe +" + syn47b + "%"
+                                + " • Vue fixe : attaques et fuite visibles ensemble",
+                        5, y + 6.5f, 3.2f, 0xFFFFE58A, true);
+                button(c, 72, y + 1.5f, 23, 7, "🏆 Défis & records", 0xFF6D28D9,
+                        () -> openRoute37("defis47"));
+                y += 13;
                 List<JSONObject> list = filteredDragons();
                 for (int i = 0; i < Math.min(3, list.size()); i++) {
                     JSONObject d = list.get(i);

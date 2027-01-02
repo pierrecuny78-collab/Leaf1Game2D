@@ -54,9 +54,12 @@ import java.util.Set;
  * projectiles lumineux 3D) et pets GLB animés déployés par les cartes
  * (models/lineages/<lignée>-stage<N>.glb via gltfio, même pattern que
  * FilamentWorldView : AssetLoader + ResourceLoader + UbershaderProvider).
- * Bâtiments/murs : aucun GLB bâtiment dans les assets, donc sprites
- * détourés raid25/buildings posés au sol par l'overlay Canvas de
- * MainActivity, projetés avec la même caméra (project()).
+ * 47 bâtiments/murs/ferme/habitats/tours : modèles 3D détaillés
+ * Models47 posés au sol (fondation y=0, empreinte, ombre de contact)
+ * dans le mesh statique Filament, dégâts par paliers HP et décombres
+ * 3D à la destruction ; parties animées (moulin, drapeaux, fumée)
+ * dans la couche dynamique opaque bornée. L'overlay Canvas ne dessine
+ * plus que barres de vie, noms et pets sans GLB.
  *
  * Animation racine procédurale (les GLB actuels sont mono-nœud sans rig) :
  * marche (bob + pitch + squash selon la vitesse réelle), flottement/vol
@@ -135,7 +138,8 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
         int entity; VertexBuffer vb; IndexBuffer ib;
     }
     private MeshHolder staticOpaque, staticTransparent;
-    private MeshHolder dynTransparent, dynGlow;
+    private MeshHolder dynTransparent, dynGlow, dynOpaque47;
+    private long buildingSig47 = Long.MIN_VALUE; private int staticRebuilds47 = 0;
     private ByteBuffer dynBufA, dynBufB;
     private final MeshBuilder dynTransBuilder = new MeshBuilder();
     private final MeshBuilder dynGlowBuilder = new MeshBuilder();
@@ -347,6 +351,7 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
 
             dynTransparent = createDynamicHolder(instTransparent);
             dynGlow = createDynamicHolder(instGlow);
+            dynOpaque47 = createDynamicHolder(instOpaque); // 47 animés bâtiments
             dynBufA = ByteBuffer.allocateDirect(DYN_MAX_VERTS * 44).order(ByteOrder.nativeOrder());
             dynBufB = ByteBuffer.allocateDirect(DYN_MAX_VERTS * 44).order(ByteOrder.nativeOrder());
 
@@ -412,7 +417,10 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
             smoothCamera38(dt); // 38 orbite/zoom fluides, aucun rebuild au geste
             updateMvp();
             updateClearColor();
-            if (staticDirty) { rebuildStaticGround(); staticDirty = false; }
+            long sig47 = buildingSignature47();
+            if (staticDirty || sig47 != buildingSig47) {
+                buildingSig47 = sig47; rebuildStaticGround(); staticDirty = false;
+            }
             syncUnitSlots();
             updateUnitTransforms(dt);
             uploadDynamic();
@@ -643,12 +651,12 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
                 squash = 1f + (float) Math.sin(t * 4.4f + ph) * 0.025f;
             } else if (moving) {
                 float stride = t * (6f + slot.speedEst * 2.2f) + ph;
-                y = Math.abs((float) Math.sin(stride)) * 0.14f;
+                y = Math.abs((float) Math.sin(stride)) * 0.14f; // pattes au sol, rebond >= 0
                 pitchDeg = (float) Math.sin(stride) * 4.5f;
                 rollDeg = (float) Math.sin(stride * 0.5f) * 3f;
                 squash = 1f + (float) Math.sin(stride * 2f) * 0.035f;
             } else {
-                y = (float) Math.sin(t * 2f + ph) * 0.045f + attack * 0.10f;
+                y = Math.abs((float) Math.sin(t * 2f + ph)) * 0.045f + attack * 0.10f; // 47 jamais sous le sol
                 pitchDeg = attack * 13f; // museau vers la cible pendant le lunging
                 rollDeg = (float) Math.sin(t * 1.6f + ph) * 2f;
                 squash = 1f + (float) Math.sin(t * 2.6f + ph) * 0.03f - attack * 0.06f;
@@ -732,9 +740,62 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
                         dia[e][1] + (dia[e+1][1]-dia[e][1]) * f, 0.34f, 0.22f, 0xCC22D3EE, 10);
             }
         }
+        // 47 bâtiments 3D au sol + décombres + arbres hors enceinte.
+        int towerIdx47 = 0;
+        for (Raid25.Building b : battle.buildings) {
+            if (!b.alive) {
+                opaque.append47(Models47.rubble(b.x, 0f, b.z, b.radius, 1));
+                continue;
+            }
+            String id47; int el47 = Math.floorMod(battle.biome * 2 + towerIdx47, 10);
+            switch (b.kind) {
+                case 0: id47 = "hotel_ville"; break;
+                case 1: id47 = "tower_" + el47; towerIdx47++; break;
+                case 2: id47 = b.name.contains("Mine") ? "entrepot_or" : "entrepot_or"; break;
+                case 3: id47 = "habitat_" + Math.floorMod(battle.biome + 2, 10); break;
+                case 4: id47 = "autel_heros"; break;
+                case 6: id47 = "portail_guilde"; break;
+                case 7: id47 = "murs"; break;
+                case 8: id47 = "ferme"; break;
+                case 9: id47 = "entrepot_nourriture"; break;
+                case 10: id47 = "laboratoire"; break;
+                default: id47 = "boutique"; break;
+            }
+            float sc47 = b.kind == 0 ? 1.55f : b.kind == 7 ? 0.72f
+                    : b.kind == 8 ? 1.2f : 0.95f + b.tier * 0.07f;
+            float hpFrac = Math.max(0f, Math.min(1f, b.hp / Math.max(1f, b.maxHp)));
+            opaque.append47(Models47.building(id47,
+                    b.kind == 1 ? "tower" : b.kind == 3 ? "habitat" : "building",
+                    el47, Math.max(1, b.tier * 3), b.x, 0f, b.z,
+                    b.kind == 7 ? (float) Math.atan2(b.z + 5f, b.x) : 0f,
+                    sc47, 1, b.kind == 8 || b.kind == 3, hpFrac));
+        }
+        for (int i = 0; i < 14; i++) {
+            float x = -30 + hash(battle.seed * 71 + i * 37) * 60;
+            float z = -26 + hash(battle.seed * 97 + i * 53) * 44;
+            if (x > -22 && x < 22 && z > -19 && z < 13) continue;
+            opaque.append47(Models47.decor(i % 4 == 3 ? "rocher" : "arbre",
+                    Math.floorMod(battle.biome + i, 10), x, 0f, z,
+                    hash(i * 31) * 6.28f, 0.9f + hash(i * 17) * 0.6f, 1));
+        }
         staticOpaque = uploadStatic(opaque, instOpaque);
         staticTransparent = uploadStatic(trans, instTransparent);
+        staticRebuilds47++;
     }
+
+    /** 47 signature dégâts : rebuild statique seulement au changement de
+     *  palier HP (quart) ou de destruction, jamais par frame/geste. */
+    private long buildingSignature47() {
+        if (battle == null) return 0;
+        long sig = battle.buildings.size() * 1000003L + battle.biome;
+        for (Raid25.Building b : battle.buildings) {
+            int bucket = !b.alive ? 0
+                    : (int) Math.ceil(4f * Math.max(0f, b.hp) / Math.max(1f, b.maxHp));
+            sig = sig * 31 + bucket + b.kind * 7L;
+        }
+        return sig;
+    }
+    public int staticRebuilds47() { return staticRebuilds47; }
 
     /** Couche dynamique par frame : socles, ombres de contact, anneaux
      *  d'allégeance, décombres, impacts/compétences, projectiles 3D. */
@@ -792,6 +853,33 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
         }
         writeDynamic(dynTransparent, trans);
         writeDynamic(dynGlow, glow);
+        // 47 parties animées des bâtiments vivants (moulin ferme, drapeaux,
+        // fumée, cristaux) : couche opaque bornée DYN_MAX_VERTS.
+        if (dynOpaque47 != null) {
+            MeshBuilder anim47 = new MeshBuilder();
+            int towerIdx47 = 0;
+            for (Raid25.Building b : battle.buildings) {
+                if (!b.alive || b.kind == 7) continue;
+                String id47; int el47 = Math.floorMod(battle.biome * 2 + towerIdx47, 10);
+                switch (b.kind) {
+                    case 0: id47 = "hotel_ville"; break;
+                    case 1: id47 = "tower_" + el47; towerIdx47++; break;
+                    case 3: id47 = "habitat_" + Math.floorMod(battle.biome + 2, 10); break;
+                    case 4: id47 = "autel_heros"; break;
+                    case 6: id47 = "portail_guilde"; break;
+                    case 8: id47 = "ferme"; break;
+                    case 9: id47 = "entrepot_nourriture"; break;
+                    case 10: id47 = "laboratoire"; break;
+                    default: id47 = "entrepot_or"; break;
+                }
+                float sc47 = b.kind == 0 ? 1.55f : b.kind == 8 ? 1.2f : 0.95f + b.tier * 0.07f;
+                anim47.append47(Models47.buildingAnimated(id47,
+                        b.kind == 1 ? "tower" : b.kind == 3 ? "habitat" : "building",
+                        el47, Math.max(1, b.tier * 3), b.x, 0f, b.z, 0f, sc47, 1, t));
+                if (anim47.count > DYN_MAX_VERTS - 3000) break;
+            }
+            writeDynamic(dynOpaque47, anim47);
+        }
     }
 
     // ------------------------------------------------------------ mesh utils
@@ -898,6 +986,19 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
             data[i + 6] = Color.red(color) / 255f; data[i + 7] = Color.green(color) / 255f;
             data[i + 8] = Color.blue(color) / 255f; data[i + 9] = Color.alpha(color) / 255f;
             data[i + 10] = 0;
+        }
+        /** 47 concatène un modèle Models47 (stride 11, couleurs float). */
+        void append47(float[] model) {
+            if (model == null) return;
+            int verts = model.length / 11;
+            int need = (count + verts) * 11;
+            if (need > data.length) {
+                float[] bigger = new float[Math.max(need, data.length * 2)];
+                System.arraycopy(data, 0, bigger, 0, count * 11);
+                data = bigger;
+            }
+            System.arraycopy(model, 0, data, count * 11, verts * 11);
+            count += verts;
         }
         void tri(float ax, float ay, float az, float bx, float by, float bz,
                  float cx, float cy, float cz, int color) {

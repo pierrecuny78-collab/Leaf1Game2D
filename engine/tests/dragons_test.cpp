@@ -2530,9 +2530,10 @@ TEST_CASE("46 rassemblement favoris recents recherche") {
   reset_game();
   REQUIRE(cmd("new_game", 4000)["ok"] == true);
   auto m46 = cmd("state", 4000)["state"]["modes46"];
-  // Registre : ROUTES37 (43) + extras 46 nouveaux (10), arene/batiments sans doublon.
-  REQUIRE(m46["route_count"] == 53);
-  REQUIRE(m46["routes"].size() == 53);
+  // Registre : ROUTES37 (43) + extras 46 nouveaux (10) + defis47 (47),
+  // arene/batiments sans doublon. 53 en 46, 54 depuis la 47.
+  REQUIRE(m46["route_count"] == 54);
+  REQUIRE(m46["routes"].size() == 54);
   REQUIRE(m46["hubs"].size() == 5);
   REQUIRE(m46["hubs"][0]["name"] == "Royaume");
   REQUIRE(m46["hubs"][1]["name"] == "Guerre");
@@ -2541,7 +2542,7 @@ TEST_CASE("46 rassemblement favoris recents recherche") {
   REQUIRE(m46["hubs"][4]["name"] == "Légende");
   int hub_sum = 0;
   for (auto& h : m46["hubs"]) hub_sum += h["count"].get<int>();
-  REQUIRE(hub_sum == 53);
+  REQUIRE(hub_sum == 54); // 53 en 46 + defis47
   std::set<std::string> ids;
   std::map<std::string,int> hub_of;
   for (auto& r : m46["routes"]) {
@@ -2549,7 +2550,7 @@ TEST_CASE("46 rassemblement favoris recents recherche") {
     hub_of[r["id"].get<std::string>()] = r["hub"].get<int>();
     REQUIRE(r["label"].get<std::string>().size() > 0);
   }
-  REQUIRE(ids.size() == 53); // aucun doublon
+  REQUIRE(ids.size() == 54); // aucun doublon (53 en 46 + defis47)
   REQUIRE(hub_of["raid"] == 1);
   REQUIRE(hub_of["oeufs"] == 2);
   for (auto* extra : {"invocation","choisir_pet","recherche","favoris","recents",
@@ -2675,4 +2676,245 @@ TEST_CASE("46 rassemblement favoris recents recherche") {
   REQUIRE(!not_fav.empty());
   REQUIRE(cmd("v46_nav", 4062, {{"action","fav"},{"route",not_fav}})["ok"] == false);
   REQUIRE(cmd("state", 4063)["state"]["modes46"]["favorites"].size() == 24);
+}
+
+TEST_CASE("47 defis difficultes modificateurs synergies records", "[v47]") {
+  reset_game();
+  const int64_t now = 47LL * 86400 + 3600;
+  REQUIRE(cmd("new_game", now)["ok"] == true);
+  auto st = cmd("state", now)["state"];
+  REQUIRE(st.contains("modes47"));
+  auto m = st["modes47"];
+  REQUIRE(m["difficulty"] == 2);
+  REQUIRE(m["difficulty_label"] == "Normal");
+  REQUIRE(m["difficulties"].size() == 3);
+  REQUIRE(m["loot_pct"] == 100);
+  REQUIRE(m["modifiers"].size() == 6);
+  REQUIRE(m["challenges_daily"].size() == 3);
+  REQUIRE(m["challenges_weekly"].size() == 3);
+  REQUIRE(m["challenges"].size() == 6); // combiné lu par l'UI
+  REQUIRE(m["difficulty_desc"].get<std::string>().size() > 0);
+  for (auto& c : m["challenges_daily"]) {
+    REQUIRE(c["period"] == "daily");
+    REQUIRE(c["progress"] == 0); // baseline au premier passage, passé exclu
+    REQUIRE(c["done"] == false);
+    REQUIRE(c["claimed"] == false);
+    REQUIRE(c["target"].get<int>() > 0);
+  }
+  for (auto& c : m["challenges_weekly"]) REQUIRE(c["period"] == "weekly");
+  REQUIRE(m["synergies"].size() == 12);
+  REQUIRE(m["synergy_bonus_pct"].get<int>() <= 20);
+  REQUIRE(m["route"] == "defis47");
+  REQUIRE(m["route_label"] == "Défis, difficultés & records");
+  // Route defis47 dans le registre, hub Jeux (3) : 53 routes 46 + 1 = 54.
+  auto m46 = st["modes46"];
+  REQUIRE(m46["route_count"] == 54);
+  bool found47 = false;
+  for (auto& r : m46["routes"])
+    if (r["id"] == "defis47") {
+      found47 = true;
+      REQUIRE(r["hub"] == 3);
+      REQUIRE(r["label"] == "Défis, difficultés & records");
+    }
+  REQUIRE(found47);
+  REQUIRE(cmd("v46_search", now, {{"query","défis"}})["ok"] == true);
+
+  // Difficulté / modificateurs invalides refusés sans casse.
+  REQUIRE(cmd("v47_difficulty", now, {{"level",0}})["ok"] == false);
+  REQUIRE(cmd("v47_difficulty", now, {{"level",4}})["ok"] == false);
+  REQUIRE(cmd("v47_difficulty", now, {{"level","3"}})["ok"] == false);
+  REQUIRE(cmd("v47_difficulty", now)["ok"] == false);
+  REQUIRE(cmd("v47_modifier", now, {{"id","inconnu"},{"on",true}})["ok"] == false);
+  REQUIRE(cmd("v47_modifier", now, {{"id","butin_double"}})["ok"] == false);
+  REQUIRE(cmd("v47_inconnue", now)["ok"] == false);
+  REQUIRE(cmd("state", now)["state"]["modes47"]["difficulty"] == 2);
+
+  // Effets réels : héroïque + butin double = butin x3, élixir double.
+  REQUIRE(cmd("v47_difficulty", now, {{"level",3}})["ok"] == true);
+  m = cmd("state", now)["state"]["modes47"];
+  REQUIRE(m["enemy_hp_pct"] == 135);
+  REQUIRE(m["loot_pct"] == 150);
+  REQUIRE(cmd("v47_modifier", now, {{"id","butin_double"},{"on",true}})["ok"] == true);
+  REQUIRE(cmd("state", now)["state"]["modes47"]["loot_pct"] == 300);
+  REQUIRE(cmd("v47_modifier", now, {{"id","elixir_double"},{"on",true}})["ok"] == true);
+  REQUIRE(cmd("state", now)["state"]["modes47"]["elixir_pct"] == 180); // 90 x2
+  REQUIRE(cmd("v47_modifier", now, {{"id","tours_fortes"},{"on",true}})["ok"] == true);
+  REQUIRE(cmd("state", now)["state"]["modes47"]["tower_hp_pct"] == 125);
+  // Retour normal sans modificateur butin pour mesurer le raid.
+  REQUIRE(cmd("v47_difficulty", now, {{"level",2}})["ok"] == true);
+  REQUIRE(cmd("v47_modifier", now, {{"id","butin_double"},{"on",false}})["ok"] == true);
+  auto raid1 = cmd("raid25_finish", now, {{"bot_id","lina"},{"destruction",100},
+      {"town_hall",1},{"seconds",90},{"deployed",6},{"target_level",10}});
+  REQUIRE(raid1["ok"] == true);
+  int64_t loot1 = raid1["state"]["raid25"]["loot_gold"].get<int64_t>();
+  REQUIRE(loot1 == 2700); // (900+10*180) x100% destruction x100% butin
+  REQUIRE(raid1["state"]["modes47"]["records"]["best_destruction"] == 100);
+  REQUIRE(raid1["state"]["modes47"]["records"]["fastest_raid_s"] == 90);
+  REQUIRE(cmd("v47_modifier", now, {{"id","butin_double"},{"on",true}})["ok"] == true);
+  auto raid2 = cmd("raid25_finish", now, {{"bot_id","lina"},{"destruction",100},
+      {"town_hall",1},{"seconds",80},{"deployed",6},{"target_level",10}});
+  REQUIRE(raid2["state"]["raid25"]["loot_gold"].get<int64_t>() == loot1 + 5400);
+  REQUIRE(raid2["state"]["modes47"]["records"]["fastest_raid_s"] == 80);
+  REQUIRE(cmd("v47_modifier", now, {{"id","butin_double"},{"on",false}})["ok"] == true);
+
+  // Capture douce : chance affichée (modes45) relevée de 12, plafond 95.
+  int chance_before = cmd("state", now)["state"]["modes45"]["wild_spots"][0]["chance_pct"];
+  REQUIRE(cmd("v47_modifier", now, {{"id","capture_douce"},{"on",true}})["ok"] == true);
+  int chance_after = cmd("state", now)["state"]["modes45"]["wild_spots"][0]["chance_pct"];
+  REQUIRE(chance_after == std::min(95, chance_before + 12));
+  REQUIRE(cmd("state", now)["state"]["modes47"]["capture_bonus_pct"] == 12);
+  REQUIRE(cmd("v47_modifier", now, {{"id","capture_douce"},{"on",false}})["ok"] == true);
+
+  // Claim avant la fin : refusé, rien payé.
+  m = cmd("state", now)["state"]["modes47"];
+  std::string first_id = m["challenges_daily"][0]["id"];
+  int64_t gold0 = cmd("state", now)["state"]["gold"].get<int64_t>();
+  REQUIRE(cmd("v47_challenge_claim", now, {{"id",first_id}})["ok"] == false);
+  REQUIRE(cmd("v47_challenge_claim", now, {{"id","d_inconnu"}})["ok"] == false);
+  REQUIRE(cmd("state", now)["state"]["gold"].get<int64_t>() == gold0);
+
+  // Compteurs réels gonflés en sauvegarde + baselines à 0 : défi fini.
+  { auto sv = json::parse(export_save());
+    sv["v45"]["wild_captures"] = 9; sv["bred"] = 9; sv["battles_won"] = 99;
+    sv["hatched"] = 9; sv["v37"]["feed_evolutions"] = 9;
+    sv["v32"]["arena_wins"] = 99; sv["v25"]["wins"] = 99;
+    sv["v47"]["counts"]["destruction_total"] = 999;
+    sv["v47"]["baselines"] = json::object();
+    for (auto& c : m["challenges_daily"])
+      sv["v47"]["baselines"][c["period_key"].get<std::string>() + ":" +
+                             c["id"].get<std::string>()] = 0;
+    for (auto& c : m["challenges_weekly"])
+      sv["v47"]["baselines"][c["period_key"].get<std::string>() + ":" +
+                             c["id"].get<std::string>()] = 0;
+    REQUIRE(import_save(sv.dump())); }
+  m = cmd("state", now)["state"]["modes47"];
+  REQUIRE(m["challenges_daily"][0]["done"] == true);
+  int reward = m["challenges_daily"][0]["reward_gold"];
+  gold0 = cmd("state", now)["state"]["gold"].get<int64_t>();
+  auto claim = cmd("v47_challenge_claim", now, {{"id",first_id}});
+  REQUIRE(claim["ok"] == true);
+  REQUIRE(claim["state"]["gold"].get<int64_t>() == gold0 + reward);
+  REQUIRE(claim["state"]["modes47"]["records"]["challenge_claimed_total"] == 1);
+  // Double-tap : refusé, pas de second paiement.
+  auto again = cmd("v47_challenge_claim", now, {{"id",first_id}});
+  REQUIRE(again["ok"] == false);
+  REQUIRE(cmd("state", now)["state"]["gold"].get<int64_t>() == gold0 + reward);
+
+  // Records : clamp, minimum pour fastest, inconnu refusé, historique borné.
+  REQUIRE(cmd("v47_record", now, {{"kind","inconnu"},{"value",1}})["ok"] == false);
+  REQUIRE(cmd("v47_record", now, {{"kind","combo_best"}})["ok"] == false);
+  REQUIRE(cmd("v47_record", now, {{"kind","best_destruction"},{"value",250}})["ok"] == true);
+  REQUIRE(cmd("state", now)["state"]["modes47"]["records"]["best_destruction"] == 100);
+  for (int i = 1; i <= 35; ++i)
+    REQUIRE(cmd("v47_record", now, {{"kind","combo_best"},{"value",i},
+        {"label","combo test"}})["ok"] == true);
+  m = cmd("state", now)["state"]["modes47"];
+  REQUIRE(m["records"]["combo_best"] == 35);
+  REQUIRE(m["history"].size() == 30);
+  REQUIRE(cmd("v47_record", now, {{"kind","combo_best"},{"value",3}})["ok"] == true);
+  REQUIRE(cmd("state", now)["state"]["modes47"]["records"]["combo_best"] == 35);
+  REQUIRE(cmd("v47_record", now, {{"kind","fastest_raid_s"},{"value",120}})["ok"] == true);
+  // Alias UI : raid -> best_destruction, arena -> arena_crowns_best.
+  REQUIRE(cmd("v47_record", now, {{"kind","raid"},{"value",77},
+      {"label","Raid test : 77%"}})["ok"] == true);
+  REQUIRE(cmd("v47_record", now, {{"kind","arena"},{"value",2},
+      {"label","Arène test"}})["ok"] == true);
+  REQUIRE(cmd("state", now)["state"]["modes47"]["records"]["arena_crowns_best"] == 2);
+  REQUIRE(cmd("state", now)["state"]["modes47"]["records"]["fastest_raid_s"] == 80);
+
+  // Tutoriels connus / inconnu, synergie en lecture.
+  for (auto* topic : {"raid","arene","combat","capture","batiments"})
+    REQUIRE(cmd("v47_tutorial", now, {{"topic",topic}})["ok"] == true);
+  REQUIRE(cmd("v47_tutorial", now, {{"topic","inconnu"}})["ok"] == false);
+  REQUIRE(cmd("v47_synergy", now)["ok"] == true);
+}
+
+TEST_CASE("47 synergies equipe reelle et cartes raid", "[v47]") {
+  reset_game();
+  const int64_t now = 47LL * 86400 + 7200;
+  REQUIRE(cmd("new_game", now)["ok"] == true);
+  { auto sv = json::parse(export_save());
+    // Équipe Feu + Eau + Nature : Vapeur et Marée verte actives.
+    const char* species[3] = {"feu_0", "eau_0", "nature_0"};
+    for (size_t i = 0; i < sv["dragons"].size(); ++i) {
+      if (i < 3) { sv["dragons"][i]["species"] = species[i];
+                   sv["dragons"][i]["deck_slot"] = int(i); }
+      else sv["dragons"][i]["deck_slot"] = -1;
+    }
+    REQUIRE(import_save(sv.dump())); }
+  auto st = cmd("state", now)["state"];
+  auto m = st["modes47"];
+  REQUIRE(m["team_elements"].size() == 3);
+  int active_sum = 0; bool vapeur = false;
+  for (auto& s : m["synergies"]) if (s["active"] == true) {
+    active_sum += s["bonus_pct"].get<int>();
+    if (s["name"] == "Vapeur") vapeur = true;
+  }
+  REQUIRE(vapeur);
+  REQUIRE(m["synergy_bonus_pct"] == std::min(20, active_sum));
+  REQUIRE(m["synergy_bonus_pct"].get<int>() >= 11); // Vapeur 6 + Marée verte 5
+  // Cartes raid25 : même bonus appliqué et exposé.
+  REQUIRE(st["raid25"]["cards"].size() >= 3);
+  for (auto& card : st["raid25"]["cards"])
+    REQUIRE(card["synergy47_pct"] == m["synergy_bonus_pct"]);
+  auto syn = cmd("v47_synergy", now);
+  REQUIRE(syn["ok"] == true);
+  REQUIRE(syn["msg"].get<std::string>().find("Vapeur") != std::string::npos);
+}
+
+TEST_CASE("47 sauvegarde migration sans v47 round-trip corrompu", "[v47]") {
+  reset_game();
+  const int64_t now = 47LL * 86400 + 10800;
+  REQUIRE(cmd("new_game", now)["ok"] == true);
+  REQUIRE(cmd("v47_difficulty", now, {{"level",1}})["ok"] == true);
+  REQUIRE(cmd("v47_modifier", now, {{"id","nuit_raid"},{"on",true}})["ok"] == true);
+  REQUIRE(cmd("v47_record", now, {{"kind","arena_crowns_best"},{"value",3},
+      {"label","arène test"}})["ok"] == true);
+  std::string save = export_save();
+  REQUIRE(save.find("\"v47\"") != std::string::npos);
+  // Round-trip : tout est conservé.
+  REQUIRE(import_save(save));
+  auto m = cmd("state", now)["state"]["modes47"];
+  REQUIRE(m["difficulty"] == 1);
+  REQUIRE(m["records"]["arena_crowns_best"] == 3);
+  REQUIRE(m["history"].size() >= 1);
+  bool nuit = false;
+  for (auto& mod : m["modifiers"]) if (mod["id"] == "nuit_raid") nuit = mod["on"];
+  REQUIRE(nuit);
+  REQUIRE(m["loot_pct"] == 112); // facile 90 x nuit 125% = 112 (entier)
+  // Sauvegarde 46 sans v47 : partie gardée, défauts v47.
+  { auto sv = json::parse(save); sv.erase("v47");
+    REQUIRE(import_save(sv.dump()));
+    auto st = cmd("state", now)["state"];
+    REQUIRE(st["dragons"].size() > 0);
+    REQUIRE(st["modes47"]["difficulty"] == 2);
+    REQUIRE(st["modes47"]["history"].empty());
+    REQUIRE(st["modes47"]["records"]["arena_crowns_best"] == 0); }
+  // v47 corrompu (types faux) : défauts, reste de la partie intact.
+  { auto sv = json::parse(save);
+    sv["v47"] = {{"difficulty","heroique"},{"modifiers",42},{"records","tout"},
+                 {"history",42},{"challenges_claimed","x"},{"baselines",true},
+                 {"counts",42},{"journal",42}};
+    REQUIRE(import_save(sv.dump()));
+    auto st = cmd("state", now)["state"];
+    REQUIRE(st["dragons"].size() > 0);
+    REQUIRE(st["modes47"]["difficulty"] == 2);
+    REQUIRE(st["modes47"]["history"].empty()); }
+  { auto sv = json::parse(save); sv["v47"] = "corrompu";
+    REQUIRE(import_save(sv.dump()));
+    REQUIRE(cmd("state", now)["state"]["modes47"]["difficulty"] == 2); }
+  // v47 sale : ids inconnus filtrés, valeurs clampées, historique borné.
+  { auto sv = json::parse(save);
+    sv["v47"] = {{"difficulty",9},
+                 {"modifiers",{{"butin_double",1},{"mod_inconnu",1}}},
+                 {"records",{{"best_destruction",999},{"record_inconnu",5}}},
+                 {"history",json::array()},{"counts",{{"record",99999999}}}};
+    for (int i = 0; i < 50; ++i) sv["v47"]["history"].push_back("ligne");
+    REQUIRE(import_save(sv.dump()));
+    auto mm = cmd("state", now)["state"]["modes47"];
+    REQUIRE(mm["difficulty"] == 2);
+    REQUIRE(mm["records"]["best_destruction"] == 100);
+    REQUIRE(mm["history"].size() == 30);
+    REQUIRE(mm["counts"]["record"] == 1000000);
+    REQUIRE(mm["loot_pct"] == 200); }
 }

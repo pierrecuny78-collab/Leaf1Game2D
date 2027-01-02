@@ -4,18 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Leaf of Legend — sol 3D du royaume + descripteurs de sprites, sans Android.
- * 29.0 : AUCUN volume géométrique visible (ni cube, ni prisme, ni sphère).
- * Bâtiments, tours, habitats, murs, héros, dresseurs et pets sont les
- * sprites détourés existants (raid25/buildings, raid25/pets_hd,
- * raid25/cards) dessinés en billboards texturés par World3DView, aux
- * emplacements exacts des entités (placement conservé). Ce fichier ne
- * produit plus que le sol : terrain, eau, place, allées, socles, ombres de
- * contact et anneaux de sélection (disques plats), plus fillSprites() qui
- * décrit chaque sprite (groupe/art/position/taille/phase) dans le même
- * ordre de profondeur que le sol. Mesh statique en chunks quadrants
- * cullables, mesh dynamique = ombres joueur/suiveurs déplacées par uniform ;
- * aucun rebuild sur geste (orbite/pan/zoom = caméra seulement).
+ * Leaf of Legend — sol 3D du royaume + modèles 47, sans Android.
+ * 47.0 : bâtiments, habitats, tours, décors et arbres sont de vrais
+ * modèles 3D détaillés Models47 posés au sol (fondation y=terrain,
+ * empreinte, ombre de contact, chemin), intégrés au mesh statique ;
+ * pets 3D animés dans le mesh dynamique de World3DView. Plus aucun
+ * sprite billboard bâtiment/pet dans le royaume. Mesh statique en
+ * chunks quadrants cullables ; aucun rebuild sur geste.
  * Sommets : x,y,z, nx,ny,nz, r,g,b,a, part.
  */
 public final class World3DGeometry {
@@ -24,6 +19,9 @@ public final class World3DGeometry {
 
     public static final class Entity {
         public int uid, level = 1, element = 2, seed = 1, rot = 0;
+        // 47 pets 3D / récolte prête / dégâts (additif, défauts sûrs).
+        public int plan = 0, stage = 0; public boolean shiny = false, ready = false;
+        public float hpFrac = 1f;
         public String kind = "decor", item = "arbre", label = "";
         public float x, z; // monde -30..30
         public Entity() {}
@@ -162,6 +160,11 @@ public final class World3DGeometry {
         float[] build(){ float[] o=new float[n]; System.arraycopy(v,0,o,0,n); return o; }
     }
 
+    /** 47 concatène un modèle Models47 (même stride 11) au builder. */
+    static void append47(Builder b, float[] model) {
+        if (model == null) return;
+        for (float f : model) b.push(f);
+    }
     private static float[] p(float x,float y,float z){return new float[]{x,y,z};}
     private static float[] col(float r,float g,float b){return new float[]{r,g,b,1f};}
     private static float[] cola(float r,float g,float b,float a){return new float[]{r,g,b,a};}
@@ -356,9 +359,10 @@ public final class World3DGeometry {
                 boolean blocked=false;
                 for (Entity e:entities) if (Math.hypot(e.x-x,e.z-z)<e.radius()+1.6f){blocked=true;break;}
                 if (blocked) continue;
-                // 29.0 bosquet = parterre plat + ombre douce (pas d'arbre-cône).
+                // 47 arbre/rocher 3D posé au sol (décor nature, hors placements).
                 float y = terrainHeight(x, z, theme);
-                disc(b, x, y + 0.05f, z, 1.7f, 1.3f, cola(0, 0, 0, 0.16f), 0, 12);
+                append47(b, Models47.decor(i % 4 == 3 ? "rocher" : "arbre", theme,
+                        x, y, z, hash(i * 91 + theme) * 6.28f, 0.9f + hash(i * 57) * 0.5f, q));
             }
             for (Entity e : entities) {
                 if ((e.x < 0) != (qx < 0) || (e.z < 0) != (qz < 0)) continue;
@@ -371,6 +375,19 @@ public final class World3DGeometry {
                 float x=(float)Math.cos(a)*10.5f, z=(float)Math.sin(a)*9f;
                 if ((x < 0) == (qx < 0) && (z < 0) == (qz < 0)) shadow(b, x, z, 0.85f, theme);
             }
+        }
+        // 47 modèles 3D bâtiments/habitats/tours/décors, base au terrain.
+        for (Entity e : entities) {
+            if ("pet16".equals(e.kind) || "boss16".equals(e.kind)
+                    || "pet47".equals(e.kind)) continue; // pets = dynamique animé
+            b.mark(e.x, e.z);
+            float y = terrainHeight(e.x, e.z, theme);
+            float sc = "habitat".equals(e.kind) ? 1.25f
+                    : "tower".equals(e.kind) ? 1.05f
+                    : "decor".equals(e.kind) ? 0.8f : 1.12f;
+            append47(b, Models47.building(e.item, e.kind, e.element,
+                    Math.max(0, e.level), e.x, y, e.z,
+                    e.rot * (float) (Math.PI / 2), sc, q, e.ready, e.hpFrac));
         }
         if (weather > 0) {
             b.mark(0, 0);
@@ -406,8 +423,15 @@ public final class World3DGeometry {
                 cola(ac[0], ac[1], ac[2], "habitat".equals(e.kind) ? 0.34f : 0.24f), 0, 20);
         disc(b, e.x, y + 0.11f, e.z, r * 0.92f, r * 0.68f,
                 mix(CREAM, ac, 0.30f), 0, 18);
-        if (selected)
+        if (selected) {
             disc(b, e.x, y + 0.14f, e.z, r * 1.45f, r * 1.08f, cola(1f, 0.85f, 0.2f, 0.34f), 5f, 24);
+            // 47 portée de la tour sélectionnée, lisible au sol.
+            if ("tower".equals(e.kind) || e.item.contains("tour")) {
+                float range = 6f + Math.min(6f, Math.max(0, e.level) / 2f);
+                disc(b, e.x, y + 0.10f, e.z, range, range * 0.78f,
+                        cola(1f, 0.45f, 0.25f, 0.13f), 5f, 28);
+            }
+        }
     }
 
     /** 29.0 place centrale au sol : parterres et pastilles, aucun volume. */
@@ -501,51 +525,10 @@ public final class World3DGeometry {
                                    int theme, int quality, int districtsUnlocked,
                                    int islandRing) {
         int idx = 0;
-        int q = Math.max(0, Math.min(2, quality));
-        if (entities != null) for (Entity e : entities) {
-            float y = terrainHeight(e.x, e.z, theme);
-            float sc = tierScale(Math.max(1, e.level));
-            if ("pet16".equals(e.kind)) {
-                float w = 3.1f + Math.max(0, e.level - 1) * 0.38f;
-                idx = put(out, idx, 1, petArt(e.seed, Math.max(0, e.level - 1)), e.x, y, e.z,
-                        w, w, hash(e.seed) * 6.28f, 0.16f, (e.seed & 1) == 0);
-            } else if ("boss16".equals(e.kind)) {
-                idx = put(out, idx, 1, petArt(e.seed, 9), e.x, y, e.z,
-                        8.6f, 8.6f, 0f, 0.10f, false);
-            } else if ("tower".equals(e.kind)) {
-                float w = 6.0f * sc;
-                idx = put(out, idx, 0, buildingArt(e), e.x, y, e.z, w, w * tierHeight(Math.max(1,e.level)) / 1.14f * 1.12f, 0f, 0f, false);
-            } else if ("habitat".equals(e.kind)) {
-                float w = 7.6f * sc;
-                idx = put(out, idx, 0, buildingArt(e), e.x, y, e.z, w, w * 0.92f, 0f, 0f, false);
-            } else if ("decor".equals(e.kind)) {
-                idx = put(out, idx, 0, buildingArt(e), e.x, y, e.z, 4.4f, 4.4f, 0f, 0f,
-                        (e.seed & 1) == 0);
-            } else {
-                String it = e.item == null ? "" : e.item;
-                float w = 6.8f * sc, h = w * tierHeight(Math.max(1, e.level)) / 1.14f; // 37 palier rendu
-                if (it.contains("hotel_ville")) { w = 9.6f * sc / 1.16f; h = w * tierHeight(Math.max(1,e.level)) / 1.14f; }
-                else if (it.contains("murs")) { w = 10.5f * sc / 1.16f; h = 5.6f * tierHeight(Math.max(1,e.level)) / 1.14f; }
-                else if (it.contains("portes")) { w = 8.2f * sc / 1.16f; h = 6.8f * tierHeight(Math.max(1,e.level)) / 1.14f; }
-                idx = put(out, idx, 0, buildingArt(e), e.x, y, e.z, w, h, 0f, 0f, false);
-            }
-        }
-        // 39 royaume vide : aucun district, anneau ni dresseur préplacé.
+        // 47 bâtiments/pets/décors = modèles 3D (statique + dynamique).
+        // Seul le marqueur joueur reste un effet détouré au sol.
         idx = put(out, idx, 3, 15, avatarX, terrainHeight(avatarX, avatarZ, theme), avatarZ,
-                3.7f, 3.7f, 0f, 0.12f, false); // effet IA animé = marqueur joueur
-        int maxPets = q == 0 ? 4 : q == 1 ? 6 : 8;
-        int n = Math.min(maxPets, followers == null ? 0 : followers.size());
-        for (int i = 0; i < n; i++) {
-            Pet pet = followers.get(i);
-            double a = i * 2.399963 + 2.6;
-            float ox = (float) Math.cos(a) * (3.0f + (i % 3) * 1.3f);
-            float oz = (float) Math.sin(a) * (2.6f + (i % 2) * 1.2f);
-            float x = avatarX + ox, z = avatarZ + oz;
-            float w = (3.0f + pet.stage * 0.30f) * (pet.shiny ? 1.1f : 1f);
-            idx = put(out, idx, 1, petArt(pet.seed, pet.stage), x,
-                    terrainHeight(x, z, theme) + (pet.flying ? 1.6f : 0f), z,
-                    w, w, hash(pet.seed) * 6.28f, pet.flying ? 0.30f : 0.16f, (i & 1) == 0);
-        }
+                3.7f, 3.7f, 0f, 0.12f, false);
         while (out.size() > idx) out.remove(out.size() - 1);
     }
 

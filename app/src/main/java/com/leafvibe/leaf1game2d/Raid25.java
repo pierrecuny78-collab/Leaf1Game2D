@@ -56,7 +56,7 @@ public final class Raid25 {
     }
 
     public static final class Building {
-        public int kind; // 0 mairie 1 tour 2 coffre 3 habitat 4 autel 5 labo 6 portail 7 mur 8 mine
+        public int kind; // 0 mairie 1 tour 2 coffre/mine 3 habitat 4 autel 5 labo 6 portail 7 mur 8 ferme 9 grenier 10 laboratoire47
         public String name;
         public float x, z, radius, hp, maxHp, dps, range, cooldown;
         public boolean alive = true, townHall; public int tier = 1;
@@ -115,6 +115,9 @@ public final class Raid25 {
         public final List<Effect> effects = new ArrayList<>();
         public final List<String> replay = new ArrayList<>();
         public float mana = 5f, elapsed = 0f, duration = 180f, speedMul = 1f;
+        // 47 difficulté/modificateurs (moteur modes47, défauts sûrs).
+        public int difficulty47 = 2;
+        public boolean modToursFortes47, modPetsRapides47, modNuit47, modElixir47;
         public int selected = 0, deployed = 0, initialBuildings = 1;
         public boolean started = false, finished = false, paused = false, resultSent = false;
         public String message = "Choisis une carte puis touche le périmètre cyan autour de la base pour déployer.";
@@ -131,6 +134,20 @@ public final class Raid25 {
             biome = Math.floorMod(this.target.optInt("biome", 0), 4);
             seed = this.target.optInt("seed", 2500);
             rng = new Random(seed * 1000003L + 25L);
+            JSONObject m47 = state == null ? null : state.optJSONObject("modes47");
+            if (m47 != null) {
+                difficulty47 = Math.max(1, Math.min(3, m47.optInt("difficulty", 2)));
+                org.json.JSONArray mods = m47.optJSONArray("modifiers");
+                if (mods != null) for (int i = 0; i < mods.length(); i++) {
+                    JSONObject mo = mods.optJSONObject(i);
+                    if (mo == null || !mo.optBoolean("on")) continue;
+                    String mid = mo.optString("id");
+                    if ("tours_fortes".equals(mid)) modToursFortes47 = true;
+                    else if ("pets_rapides".equals(mid)) modPetsRapides47 = true;
+                    else if ("nuit_raid".equals(mid)) modNuit47 = true;
+                    else if ("elixir_double".equals(mid)) modElixir47 = true;
+                }
+            }
             JSONObject raid = state == null ? null : state.optJSONObject("raid25");
             deck = raid == null ? 0 : Math.floorMod(raid.optInt("deck", 0), 4);
             JSONArray cards = raid == null ? null : raid.optJSONArray("cards");
@@ -156,7 +173,10 @@ public final class Raid25 {
 
         private void addBuilding(int kind, String name, float x, float z, float r, float hp, float dps, float range) {
             float lv = 1f + Math.max(0, target.optInt("level", 5) - 5) * 0.08f;
-            buildings.add(new Building(kind, name, x, z, r, hp * lv, dps * lv, range));
+            // 47 difficulté réelle : PV/DPS adverses, tours fortes en plus.
+            float diff = difficulty47 == 1 ? 0.8f : difficulty47 == 3 ? 1.35f : 1f;
+            float dpsMul = diff * (modToursFortes47 && kind == 1 ? 1.3f : 1f);
+            buildings.add(new Building(kind, name, x, z, r, hp * lv * diff, dps * lv * dpsMul, range));
         }
 
         private void buildBase() {
@@ -172,6 +192,10 @@ public final class Raid25 {
             addBuilding(3, "Habitat des pets gardiens", -10.5f, 5.5f, 2.1f, 1800, 0, 0);
             addBuilding(4, "Autel des héros ennemis", -4.5f, -11.5f, 1.7f, 1800, 35, 6.5f);
             addBuilding(6, "Portail de guilde", 0, -15f, 2.0f, 2100, 45, 7f);
+            // 47 base représentative : ferme, grenier, laboratoire en 3D au sol.
+            addBuilding(8, "Ferme du royaume", 10.5f, 5.5f, 2.2f, 1500, 0, 0);
+            addBuilding(9, "Grenier des récoltes", -13.5f, -6f, 1.8f, 1600, 0, 0);
+            addBuilding(10, "Laboratoire runique", 13.5f, -6f, 1.8f, 1700, 30, 6f);
             // 45 murs selon la forme du royaume (12 formes, pas que losange).
             int wallCount = Math.max(16, Math.min(28, target.optInt("walls", 20)));
             for (int i = 0; i < wallCount; i++) {
@@ -250,7 +274,7 @@ public final class Raid25 {
         public float lootFraction() {
             float got = 0f, total = 0f;
             for (Building b : buildings) {
-                float wgt = b.kind == 2 || b.kind == 8 ? 3f : b.townHall ? 2f : 0f;
+                float wgt = b.kind == 2 || b.kind == 9 ? 3f : b.kind == 8 ? 2f : b.townHall ? 2f : 0f; // 47 ferme/grenier = butin
                 if (wgt <= 0f) continue;
                 total += wgt; if (!b.alive) got += wgt;
             }
@@ -304,10 +328,11 @@ public final class Raid25 {
                     u.x = x + (float)Math.cos(a) * (card.count > 1 ? 1.15f : 0);
                     u.z = z + (float)Math.sin(a) * (card.count > 1 ? 0.8f : 0);
                     u.maxHp = u.hp = card.hp; u.dps = card.dps;
-                    u.speed = card.siege ? 1.05f : card.flying ? 2.55f : card.hero ? 1.85f : 2.05f;
+                    u.speed = (card.siege ? 1.05f : card.flying ? 2.55f : card.hero ? 1.85f : 2.05f)
+                            * (modPetsRapides47 ? 1.15f : 1f); // 47 modificateur réel
                     u.range = card.siege ? 6.8f : card.flying ? 3.4f : 1.45f;
                     u.phase = rng.nextFloat() * 6.28f;
-                    u.deployDelay45 = card.deployDelay45;
+                    u.deployDelay45 = card.deployDelay45 * (modPetsRapides47 ? 0.7f : 1f);
                     u.skill45 = card.skill45; u.skillPower45 = card.skillPower45;
                     u.skillKind45 = card.skillKind45; u.skillCooldown45 = 4f;
                     units.add(u);
@@ -409,7 +434,7 @@ public final class Raid25 {
             if (finished || paused) return;
             float dt = Math.min(0.05f, Math.max(0f, rawDt)) * speedMul;
             if (started) elapsed += dt;
-            mana = Math.min(10f, mana + dt * (elapsed > 120 ? 0.72f : 0.48f));
+            mana = Math.min(10f, mana + dt * (elapsed > 120 ? 0.72f : 0.48f) * (modElixir47 ? 1.6f : 1f)); // 47 élixir double (borné)
             defenderTimer -= dt;
             if (started && defenderTimer <= 0 && elapsed < 150) {
                 defenderTimer = 24f;

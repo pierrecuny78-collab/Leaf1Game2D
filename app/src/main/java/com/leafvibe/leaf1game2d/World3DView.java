@@ -21,11 +21,12 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 /**
- * Leaf of Legend 29.0 — royaume 3D OpenGL ES 2.0 sans aucun cube/forme :
- * le sol (terrain/eau/allées/ombres de contact) vient de World3DGeometry,
- * bâtiments/tours/habitats/murs/héros/pets sont les sprites détourés
- * raid25/buildings + pets_hd + cards en billboards texturés triés par
- * profondeur, aux emplacements exacts. Caméra orbite/zoom/pan inchangée.
+ * Leaf of Legend 47.0 — royaume 3D OpenGL ES 2.0 : sol World3DGeometry,
+ * bâtiments/habitats/tours/décors = modèles 3D détaillés Models47 posés
+ * au sol dans le mesh statique, pets = modèles 3D animés (marche, ailes,
+ * queue) dans un mesh dynamique borné reconstruit au plus toutes les
+ * 90 ms (500 ms en mode calme) ; gestes = caméra seulement, zéro rebuild
+ * statique sous le doigt. Caméra orbite/zoom/pan inchangée.
  * (Historique 13.0 : vraie 3D OpenGL ES 2.0 fluide.)
  * Correctif saccades 12.0 : le monde entier n'est plus reconstruit à chaque
  * frame pendant déplacement/zoom. Mesh statique (terrain/bâtiments/districts)
@@ -84,6 +85,7 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
     // Compteurs perf (HUD/diagnostic).
     private volatile float fpsEma = 60f, frameMsEma = 16f;
     private volatile int drawnTriangles = 0, drawCalls = 0, staticRebuilds = 0, dynamicRebuilds = 0;
+    private volatile int dyn47Rebuilds = 0; // 47 pets/animations, borné
     private volatile int effectiveQuality = 1;
 
     public World3DView(Context context) {
@@ -156,7 +158,8 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
     public String stats() {
         return Math.round(fpsEma) + " fps • " + drawnTriangles + " tris • "
                 + drawCalls + " draws • Q" + effectiveQuality
-                + (quality == 3 ? " auto" : "");
+                + (quality == 3 ? " auto" : "")
+                + " • 3D47 statique x" + staticRebuilds + " animé x" + dyn47Rebuilds;
     }
     private static float clamp(float v, float a, float b) { return Math.max(a, Math.min(b, v)); }
 
@@ -198,6 +201,57 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         return best;
     }
 
+    /** 47 pets 3D animés + parties animées des bâtiments (moulin, drapeaux,
+     *  fumée, eau, cristaux), coordonnées monde absolues, base au terrain. */
+    float[] buildDyn47(float time, int q) {
+        java.util.List<float[]> parts47 = new ArrayList<>();
+        int maxPets = q == 0 ? 4 : q == 1 ? 6 : 8;
+        int n = Math.min(maxPets, pets == null ? 0 : pets.size());
+        for (int i = 0; i < n; i++) {
+            World3DGeometry.Pet pet = pets.get(i);
+            double a = i * 2.399963 + 2.6 + Math.sin(time * 0.35f + i * 1.7f) * 0.35f;
+            float ox = (float) Math.cos(a) * (3.0f + (i % 3) * 1.3f);
+            float oz = (float) Math.sin(a) * (2.6f + (i % 2) * 1.2f);
+            float x = avatarX + ox, z = avatarZ + oz;
+            float y = World3DGeometry.terrainHeight(x, z, theme);
+            float walk = calm ? 0f : time * 6f + i * 1.3f;
+            parts47.add(Models47.pet(pet.plan, pet.element, pet.stage, pet.seed,
+                    pet.shiny, x, y, z, (float) (a + Math.PI / 2),
+                    (1.05f + pet.stage * 0.11f) * (pet.shiny ? 1.08f : 1f),
+                    walk, pet.flying, q));
+        }
+        if (entities != null) for (World3DGeometry.Entity e : entities) {
+            float y = World3DGeometry.terrainHeight(e.x, e.z, theme);
+            if ("pet16".equals(e.kind) || "pet47".equals(e.kind) || "boss16".equals(e.kind)) {
+                float ph = e.seed * 0.37f;
+                float wx = calm ? e.x : e.x + (float) Math.sin(time * 0.45f + ph) * 1.1f;
+                float wz = calm ? e.z : e.z + (float) Math.cos(time * 0.38f + ph) * 0.9f;
+                float wy = World3DGeometry.terrainHeight(wx, wz, theme);
+                float sc = "boss16".equals(e.kind) ? 2.7f
+                        : 0.95f + Math.max(0, e.stage) * 0.09f;
+                parts47.add(Models47.pet(e.plan, e.element,
+                        Math.max(0, e.stage), e.seed, e.shiny, wx, wy, wz,
+                        (float) Math.atan2(Math.cos(time * 0.45f + ph),
+                                -Math.sin(time * 0.38f + ph)),
+                        sc, calm ? 0f : time * 5.5f + ph, false, q));
+            } else if (q > 0 || "ferme".equals(e.item)) {
+                float sc = "habitat".equals(e.kind) ? 1.25f
+                        : "tower".equals(e.kind) ? 1.05f
+                        : "decor".equals(e.kind) ? 0.8f : 1.12f;
+                parts47.add(Models47.buildingAnimated(e.item, e.kind, e.element,
+                        Math.max(0, e.level), e.x, y, e.z,
+                        e.rot * (float) (Math.PI / 2), sc, q, calm ? 0f : time));
+            }
+        }
+        int total = 0;
+        for (float[] m : parts47) if (m != null) total += m.length;
+        float[] out = new float[total]; int o = 0;
+        for (float[] m : parts47) if (m != null) {
+            System.arraycopy(m, 0, out, o, m.length); o += m.length;
+        }
+        return out;
+    }
+
     /** Joueur : accélération/freinage doux, delta-time, collision, aucun rebuild. */
     private void stepAvatar(float dt) {
         float dx = joyX, dz = joyZ;
@@ -230,8 +284,9 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
 
     private final class Renderer3D implements Renderer {
         private int program, aPos, aNormal, aColor, aPart, uMvp, uTime, uCalm, uLight, uFog, uAmbient, uOffset;
-        private int vboStatic = 0, vboDynamic = 0, vboMarker = 0;
-        private int capStatic = 0, capDynamic = 0, capMarker = 0;
+        private int vboStatic = 0, vboDynamic = 0, vboMarker = 0, vboDyn47 = 0;
+        private int capStatic = 0, capDynamic = 0, capMarker = 0, capDyn47 = 0;
+        private float[] dyn47Data; private long lastDyn47 = 0;
         private World3DGeometry.Mesh staticMesh, dynamicMesh, markerMesh;
         private long builtStatic = -1, builtDynamic = -1;
         private int builtQuality = -1, surfaceW = 1, surfaceH = 1;
@@ -288,8 +343,8 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                     spTint = GLES20.glGetUniformLocation(spriteProgram, "uTint");
                 }
                 for (int[] group : spriteTex) java.util.Arrays.fill(group, -1);
-                vboStatic = vboDynamic = vboMarker = 0;
-                capStatic = capDynamic = capMarker = 0;
+                vboStatic = vboDynamic = vboMarker = vboDyn47 = 0;
+                capStatic = capDynamic = capMarker = capDyn47 = 0; dyn47Data = null; lastDyn47 = 0;
                 builtStatic = builtDynamic = -1; builtQuality = -1;
                 GLES20.glEnable(GLES20.GL_DEPTH_TEST);
                 GLES20.glDepthFunc(GLES20.GL_LEQUAL);
@@ -421,6 +476,25 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                     GLES20.glUniform3f(uOffset, avatarX,
                             World3DGeometry.terrainHeight(avatarX, avatarZ, theme), avatarZ);
                     int count = dynamicMesh.data.length / World3DGeometry.STRIDE;
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count);
+                    tris += count / 3; draws++;
+                }
+                // 47 pets/animations 3D : rebuild borné, jamais le statique.
+                long dynInterval = calm ? 500 : 90;
+                if (now - lastDyn47 >= dynInterval || dyn47Data == null) {
+                    lastDyn47 = now;
+                    float[] data47 = buildDyn47((now - start) / 1000f, q);
+                    if (World3DGeometry.finite(data47) && data47.length > 0) {
+                        int oldCap = capDyn47;
+                        vboDyn47 = upload(vboDyn47, capDyn47, data47);
+                        capDyn47 = Math.max(oldCap, data47.length);
+                        dyn47Data = data47; dyn47Rebuilds++;
+                    }
+                }
+                if (vboDyn47 != 0 && dyn47Data != null) {
+                    bindAttribs(vboDyn47);
+                    GLES20.glUniform3f(uOffset, 0, 0, 0);
+                    int count = dyn47Data.length / World3DGeometry.STRIDE;
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, count);
                     tris += count / 3; draws++;
                 }

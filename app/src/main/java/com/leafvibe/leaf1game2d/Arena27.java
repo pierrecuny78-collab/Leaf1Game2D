@@ -90,6 +90,7 @@ public final class Arena27 {
 
     private static final class Unit {
         int card, team; float x, y, hp, maxHp, cool, stun, phase, nova;
+        float buff47 = 1f; // 47 combo élémentaire : multiplicateur de dégâts borné
         boolean alive = true;
         Unit(int c, int t, float x, float y, float hpMul) {
             card = c; team = t; this.x = x; this.y = y;
@@ -100,6 +101,7 @@ public final class Arena27 {
     private static final class Tower {
         int team; boolean king, alive = true, active;
         float x, y, hp, maxHp, cool, flash;
+        Unit target47; // 47 cible actuelle (portée visualisée)
         Tower(int t, boolean k, float x, float y, float hp) {
             team = t; king = k; this.x = x; this.y = y; this.hp = maxHp = hp;
             active = !k;
@@ -111,6 +113,7 @@ public final class Arena27 {
 
     private static final class Proj {
         float x, y, dmg, splash; int team, color; Unit tu; Tower tt;
+        float vx47, vy47; // 47 direction pour la traînée
         Proj(float x, float y, Unit u, Tower t, int team, float dmg, float splash, int color) {
             this.x = x; this.y = y; tu = u; tt = t; this.team = team;
             this.dmg = dmg; this.splash = splash; this.color = color;
@@ -165,6 +168,48 @@ public final class Arena27 {
     public boolean resultClan() { return clanBattle32; }
     public String resultBattleId() { return battleId32; }
     public boolean resultFinished() { return finished; }
+    // ---- 47.0 : modificateurs, pause/vitesse, combo élémentaire, records ----
+    private boolean modElixirDouble47 = false, modTowersStrong47 = false;
+    private int difficulty47 = 1; // 0 Facile, 1 Normal, 2 Héroïque
+    private boolean paused47 = false, help47 = false, logOpen47 = false, pausedBeforePanel47 = false;
+    private int speed47 = 1; // x1 / x2
+    private float elapsed47 = 0f;
+    private int lastDeployCard47 = -1; private float lastDeployAt47 = -99f;
+    private int comboCount47 = 0, deployments47 = 0;
+    private String comboName47 = "", bestMoment47 = "";
+    private long comboUntil47 = 0L;
+    private static final String[] ELEMENT47 = {"Nature","Ombre","Nature","Feu","Lumière","Cristal","Feu","Glace"};
+    private float diffHp47() { return difficulty47 == 0 ? 0.85f : difficulty47 == 2 ? 1.20f : 1f; }
+    private float diffAi47() { return difficulty47 == 0 ? 0.80f : difficulty47 == 2 ? 1.30f : 1f; }
+    private float diffElixir47() { return difficulty47 == 0 ? 0.85f : difficulty47 == 2 ? 1.15f : 1f; }
+    private float towerHpMul47() { return modTowersStrong47 ? 1.30f : 1f; }
+    private float towerDps47(Tower t) { return t.dps() * (modTowersStrong47 ? 1.25f : 1f); }
+    private String difficultyName47() { return difficulty47 == 0 ? "Facile" : difficulty47 == 2 ? "Héroïque" : "Normal"; }
+    /** 47 : à appeler avant reset() (ou en partie : les PV des tours sont rescalés
+     *  proportionnellement). elixirDouble = élixir x2 dès le début pour les deux
+     *  camps ; toursFortes = tours +30% PV et +25% DPS (deux camps) ;
+     *  difficulty 0/1/2 = PV/dégâts, réactivité IA et élixir de l'adversaire simulé. */
+    public void setModifiers47(boolean elixirDouble, boolean toursFortes, int difficulty) {
+        float oldMul = towerHpMul47();
+        modElixirDouble47 = elixirDouble; modTowersStrong47 = toursFortes;
+        difficulty47 = Math.max(0, Math.min(2, difficulty));
+        float ratio = towerHpMul47() / oldMul;
+        if (ratio != 1f && started && !towers.isEmpty())
+            for (Tower t : towers) { t.maxHp *= ratio; if (t.alive) t.hp *= ratio; }
+    }
+    /** 47 : couronnes du joueur (records côté MainActivity). */
+    public int crowns47() { return playerCrowns; }
+    /** 47 : partie terminée (équivalent resultFinished, nom court 47). */
+    public boolean finished47() { return finished; }
+    /** 47 : résumé texte pour records/historique côté MainActivity. */
+    public String resultSummary47() {
+        String issue = !finished ? "En cours" : winner32 == 0 ? "Victoire" : winner32 == 1 ? "Défaite" : "Match nul";
+        return issue + " " + playerCrowns + "-" + enemyCrowns + " contre " + enemyName
+                + " • " + difficultyName47()
+                + (modElixirDouble47 ? " • élixir x2" : "") + (modTowersStrong47 ? " • tours fortes" : "")
+                + " • combos " + comboCount47 + " • déploiements " + deployments47
+                + (bestMoment47.isEmpty() ? "" : " • meilleur moment : " + bestMoment47);
+    }
     public void setClanBattle(boolean clan) { clanBattle32 = clan; }
     private long lastTick = 0L;
 
@@ -196,12 +241,13 @@ public final class Arena27 {
     public void reset(long now) {
         mode = MODE_ARENA;
         units.clear(); projs.clear(); fxs.clear(); towers.clear(); log.clear();
-        towers.add(new Tower(1, false, 3.6f, 6.2f, 2600));
-        towers.add(new Tower(1, false, 14.4f, 6.2f, 2600));
-        towers.add(new Tower(1, true, 9f, 3.1f, 4200));
-        towers.add(new Tower(0, false, 3.6f, 25.8f, 2600));
-        towers.add(new Tower(0, false, 14.4f, 25.8f, 2600));
-        towers.add(new Tower(0, true, 9f, 28.9f, 4200));
+        float thp47 = towerHpMul47();
+        towers.add(new Tower(1, false, 3.6f, 6.2f, 2600 * thp47));
+        towers.add(new Tower(1, false, 14.4f, 6.2f, 2600 * thp47));
+        towers.add(new Tower(1, true, 9f, 3.1f, 4200 * thp47));
+        towers.add(new Tower(0, false, 3.6f, 25.8f, 2600 * thp47));
+        towers.add(new Tower(0, false, 14.4f, 25.8f, 2600 * thp47));
+        towers.add(new Tower(0, true, 9f, 28.9f, 4200 * thp47));
         queue.clear(); enemyQueue.clear();
         int[] order = {0, 1, 2, 6, 4, 3, 5, 7};
         int[] eorder = {2, 4, 1, 7, 0, 5, 3, 6};
@@ -215,6 +261,9 @@ public final class Arena27 {
         battleId32 = "arena32-" + now + "-" + (++battleSeq32);
         rewardGold = 0; rewardBonus = 0; chestTier = 0;
         message = "Choisis une carte, puis touche ta moitié d'arène !";
+        paused47 = false; help47 = false; logOpen47 = false;
+        elapsed47 = 0f; lastDeployCard47 = -1; lastDeployAt47 = -99f;
+        comboCount47 = 0; deployments47 = 0; comboName47 = ""; bestMoment47 = "";
         lastTick = now;
         addLog("Début du duel contre " + enemyName);
     }
@@ -240,6 +289,10 @@ public final class Arena27 {
         float dt = Math.min(0.1f, Math.max(0f, (now - lastTick) / 1000f));
         lastTick = now;
         if (dt <= 0f) return;
+        if (paused47 && mode == MODE_ARENA && !finished) return; // 47 pause : tout est gelé
+        for (int s47 = 0; s47 < speed47; s47++) step47(dt); // 47 vitesse x1/x2 en sous-pas
+    }
+    private void step47(float dt) {
         for (int i = fxs.size() - 1; i >= 0; i--) {
             Fx f = fxs.get(i); f.ttl -= dt; if (f.ttl <= 0f) fxs.remove(i);
         }
@@ -247,10 +300,11 @@ public final class Arena27 {
         if (mode != MODE_ARENA || !started || finished) return;
         if (countdown > 0f) { countdown -= dt; return; }
 
-        boolean doubleElixir = timeLeft <= 60f || suddenDeath > 0f;
+        elapsed47 += dt;
+        boolean doubleElixir = modElixirDouble47 || timeLeft <= 60f || suddenDeath > 0f;
         float regen = dt / 2.8f * (doubleElixir ? 2f : 1f);
         elixir = Math.min(10f, elixir + regen);
-        enemyElixir = Math.min(10f, enemyElixir + regen);
+        enemyElixir = Math.min(10f, enemyElixir + regen * diffElixir47());
 
         if (suddenDeath > 0f) {
             suddenDeath -= dt;
@@ -292,6 +346,7 @@ public final class Arena27 {
         if (t.team == 1) playerCrowns = t.king ? 3 : Math.min(2, playerCrowns + 1);
         else enemyCrowns = t.king ? 3 : Math.min(2, enemyCrowns + 1);
         addLog((t.team == 1 ? "Tu détruis" : enemyName + " détruit") + (t.king ? " la tour du Roi !" : " une tour de Princesse !"));
+        if (t.team == 1) bestMoment47 = t.king ? "Tour du Roi détruite !" : "Tour de Princesse détruite";
         fxs.add(new Fx(t.x, t.y, 3.2f, 1.1f, 0xFFFFD54F, "★ COURONNE ★"));
         if (t.king) finish(t.team == 1 ? 0 : 1);
         else if (suddenDeath > 0f) finish(t.team == 1 ? 0 : 1);
@@ -349,13 +404,36 @@ public final class Arena27 {
             addLog((team == 0 ? "Tu lances " : enemyName + " lance ") + c.name);
             return true;
         }
-        float mul = team == 1 ? enemyHpMul : 1f;
+        float mul = team == 1 ? enemyHpMul * diffHp47() : 1f;
+        // 47 combo élémentaire : 2 pets d'éléments complémentaires en < 8 s
+        String combo47 = null; String comboPair47 = "";
+        if (team == 0) {
+            deployments47++;
+            if (lastDeployCard47 >= 0 && lastDeployCard47 != played
+                    && elapsed47 - lastDeployAt47 < 8f) {
+                combo47 = comboName47(ELEMENT47[lastDeployCard47], ELEMENT47[played]);
+                comboPair47 = ELEMENT47[lastDeployCard47] + "+" + ELEMENT47[played];
+            }
+            lastDeployCard47 = played; lastDeployAt47 = elapsed47;
+        }
         for (int i = 0; i < c.count; i++) {
             float a = i * 6.283f / Math.max(1, c.count);
             float r = c.count > 1 ? 0.85f : 0f;
             float ux = clamp(x + (float) Math.cos(a) * r, 0.8f, 17.2f);
             float uy = clamp(y + (float) Math.sin(a) * r, 0.8f, 31.2f);
-            units.add(new Unit(played, team, ux, uy, mul));
+            Unit nu47 = new Unit(played, team, ux, uy, mul);
+            if (combo47 != null) { // bonus réel borné : +15% PV, +12% dégâts
+                nu47.maxHp *= 1.15f; nu47.hp = nu47.maxHp; nu47.buff47 = 1.12f;
+            }
+            units.add(nu47);
+        }
+        if (combo47 != null) {
+            comboCount47++; comboName47 = combo47;
+            comboUntil47 = System.currentTimeMillis() + 2600L;
+            message = "COMBO " + combo47 + " ! +15% PV, +12% dégâts";
+            addLog("Combo " + combo47 + " (" + comboPair47 + ") !");
+            fxs.add(new Fx(x, y, 2.4f, 1.1f, 0xFFFFD54F, "COMBO " + combo47));
+            if (bestMoment47.isEmpty()) bestMoment47 = "Combo " + combo47;
         }
         fxs.add(new Fx(x, y, 1.4f, 0.6f, c.color, null));
         addLog((team == 0 ? "Tu déploies " : enemyName + " déploie ") + c.name);
@@ -366,10 +444,25 @@ public final class Arena27 {
         return Math.max(lo, Math.min(hi, v));
     }
 
+    private static String comboName47(String e1, String e2) {
+        String pair = e1.compareTo(e2) <= 0 ? e1 + "+" + e2 : e2 + "+" + e1;
+        switch (pair) {
+            case "Feu+Glace": return "Vapeur Royale";
+            case "Lumière+Nature": return "Floraison";
+            case "Lumière+Ombre": return "Éclipse";
+            case "Cristal+Feu": return "Magma";
+            case "Feu+Nature": return "Brasier Verdoyant";
+            case "Glace+Ombre": return "Givre Noir";
+            case "Cristal+Glace": return "Prisme Gelé";
+            case "Cristal+Lumière": return "Arc-en-ciel";
+            case "Nature+Ombre": return "Forêt Sombre";
+            default: return null;
+        }
+    }
     private void ai(float dt) {
         aiThink -= dt;
         if (aiThink > 0f) return;
-        aiThink = (0.85f + rng.nextFloat() * 0.7f) / aiRate;
+        aiThink = (0.85f + rng.nextFloat() * 0.7f) / (aiRate * diffAi47());
         // find best affordable card in hand
         int best = -1;
         for (int i = 0; i < 4; i++) {
@@ -442,7 +535,7 @@ public final class Arena27 {
             if (d <= reach) {
                 if (u.cool <= 0f) {
                     u.cool = 1f;
-                    float dmg = c.dps * (u.team == 1 ? enemyHpMul : 1f);
+                    float dmg = c.dps * u.buff47 * (u.team == 1 ? enemyHpMul * diffHp47() : 1f);
                     if (c.range > 1.7f) projs.add(new Proj(u.x, u.y, tu, tt, u.team, dmg, c.splash, c.color));
                     else if (tu != null) {
                         if (c.splash > 0f) splashDamage(tx, ty, c.splash, u.team, dmg, 0f, 0.5f);
@@ -486,10 +579,11 @@ public final class Arena27 {
                 float d = dist(t.x, t.y, u.x, u.y);
                 if (d < bd) { bd = d; best = u; }
             }
+            t.target47 = best;
             if (best != null) {
                 t.cool = 0.8f;
                 projs.add(new Proj(t.x, t.y - 0.8f, best, null, t.team,
-                        t.dps() * 0.8f * (t.team == 1 ? enemyHpMul : 1f), 0f,
+                        towerDps47(t) * 0.8f * (t.team == 1 ? enemyHpMul * diffHp47() : 1f), 0f,
                         t.team == 0 ? 0xFF4FC3F7 : 0xFFEF5350));
             }
         }
@@ -512,8 +606,9 @@ public final class Arena27 {
                 }
                 projs.remove(i);
             } else {
-                pr.x += (tx - pr.x) / d * step;
-                pr.y += (ty - pr.y) / d * step;
+                pr.vx47 = (tx - pr.x) / d; pr.vy47 = (ty - pr.y) / d;
+                pr.x += pr.vx47 * step;
+                pr.y += pr.vy47 * step;
             }
         }
     }
@@ -537,6 +632,14 @@ public final class Arena27 {
     private static RectF closeBtn(float w, float h) {
         float s = Math.min(w, h) * 0.085f;
         return new RectF(w - s - w * 0.015f, h * 0.008f, w - w * 0.015f, h * 0.008f + s);
+    }
+    private static RectF toolBtn47(int i, float w, float h) { // 0 pause 1 vitesse 2 aide 3 historique
+        float s = Math.min(w, h) * 0.085f;
+        float x = w - s - w * 0.015f, y = h * 0.082f + i * (s + h * 0.012f);
+        return new RectF(x, y, x + s, y + s);
+    }
+    private static RectF panelBtn47(float w, float h) {
+        return new RectF(w * 0.30f, h * 0.80f, w * 0.70f, h * 0.865f);
     }
     private static RectF endBtn(int i, float w, float h) { // 0 claim 1 replay 2 close
         float bw = w * 0.62f, bh = h * 0.062f, x = (w - bw) / 2f;
@@ -579,7 +682,27 @@ public final class Arena27 {
             }
             return true; // modal overlay swallows touches
         }
+        if (help47 || logOpen47) {
+            if (in(panelBtn47(w, h), x, y) || in(toolBtn47(2, w, h), x, y) || in(toolBtn47(3, w, h), x, y)) {
+                help47 = false; logOpen47 = false; paused47 = pausedBeforePanel47;
+            }
+            return true;
+        }
         if (in(closeBtn(w, h), x, y)) { queueAction("close"); return true; }
+        if (in(toolBtn47(0, w, h), x, y)) {
+            paused47 = !paused47; message = paused47 ? "Pause — touche ▶ pour reprendre" : "C'est reparti !";
+            return true;
+        }
+        if (in(toolBtn47(1, w, h), x, y)) {
+            speed47 = speed47 == 1 ? 2 : 1; message = "Vitesse x" + speed47; return true;
+        }
+        if (in(toolBtn47(2, w, h), x, y)) {
+            pausedBeforePanel47 = paused47; paused47 = true; help47 = true; return true;
+        }
+        if (in(toolBtn47(3, w, h), x, y)) {
+            pausedBeforePanel47 = paused47; paused47 = true; logOpen47 = true; return true;
+        }
+        if (paused47) return true; // gelé : seuls les boutons ci-dessus répondent
         for (int i = 0; i < 4; i++) {
             if (in(cardRect(i, w, h), x, y)) {
                 Card c = DECK[queue.get(i)];
@@ -756,7 +879,76 @@ public final class Arena27 {
             text(c, s, w / 2f, h * 0.46f, u * 0.30f * scale, 0xFFFFD54F, Paint.Align.CENTER, true);
             text(c, "Prépare tes cartes !", w / 2f, h * 0.52f, u * 0.055f, 0xFFFFFFFF, Paint.Align.CENTER, true);
         }
+        drawTools47(c, w, h, u, now);
         if (finished) drawEndOverlay(c, w, h, u, now);
+        else if (help47) drawHelp47(c, w, h, u);
+        else if (logOpen47) drawLog47(c, w, h, u);
+        else if (paused47) {
+            fill(0x66000000); c.drawRect(0, h * 0.30f, w, h * 0.52f, p);
+            text(c, "⏸ PAUSE", w / 2f, h * 0.42f, u * 0.11f, 0xFFFFFFFF, Paint.Align.CENTER, true);
+            text(c, "Touche ▶ à droite pour reprendre", w / 2f, h * 0.475f, u * 0.045f,
+                    0xFFFFE58A, Paint.Align.CENTER, true);
+        }
+    }
+    private void drawTools47(Canvas c, float w, float h, float u, long now) {
+        String[] labels = {paused47 ? "▶" : "⏸", "x" + speed47, "?", "≡"};
+        int[] colors = {paused47 ? 0xFF43A047 : 0xFF37474F, speed47 == 2 ? 0xFFFB8C00 : 0xFF37474F,
+                0xFF00897B, 0xFF5E35B1};
+        for (int i = 0; i < 4; i++) {
+            RectF r = toolBtn47(i, w, h);
+            rr(c, r, u * 0.028f, colors[i]);
+            rrOutline(c, r, u * 0.028f, 0xFF263238, Math.max(2f, u * 0.007f));
+            text(c, labels[i], r.centerX(), r.centerY() + u * 0.030f, u * 0.055f,
+                    0xFFFFFFFF, Paint.Align.CENTER, true);
+        }
+        if (now < comboUntil47 && !comboName47.isEmpty()) {
+            RectF b = new RectF(w * 0.18f, h * 0.085f, w * 0.82f, h * 0.145f);
+            rr(c, b, u * 0.03f, 0xEE6A1B9A);
+            rrOutline(c, b, u * 0.03f, 0xFFFFD54F, Math.max(2.5f, u * 0.009f));
+            text(c, "✦ COMBO " + comboName47 + " ✦", b.centerX(), b.centerY() + u * 0.024f,
+                    u * 0.052f, 0xFFFFD54F, Paint.Align.CENTER, true);
+        }
+        String mods = (modElixirDouble47 ? "Élixir x2  " : "")
+                + (modTowersStrong47 ? "Tours fortes  " : "")
+                + (difficulty47 != 1 ? difficultyName47() : "");
+        if (!mods.trim().isEmpty())
+            text(c, mods.trim(), w * 0.045f, h * 0.105f, u * 0.036f, 0xFFFFE58A, Paint.Align.LEFT, true);
+    }
+    private void drawHelp47(Canvas c, float w, float h, float u) {
+        fill(0xB3101026); c.drawRect(0, 0, w, h, p);
+        RectF panel = new RectF(w * 0.06f, h * 0.10f, w * 0.94f, h * 0.90f);
+        rr(c, panel, u * 0.05f, 0xFFFFF8E1);
+        rrOutline(c, panel, u * 0.05f, 0xFF00897B, Math.max(3f, u * 0.012f));
+        text(c, "❓ Comment jouer", w / 2f, h * 0.185f, u * 0.070f, 0xFF00695C, Paint.Align.CENTER, true);
+        String[] lines = {
+            "1. Touche une carte en bas, puis ta moitié d'arène (zone cyan).",
+            "2. L'élixir se remplit tout seul ; les sorts visent partout.",
+            "3. Détruis ses tours de Princesse, puis le Roi = 3 couronnes.",
+            "4. Combo : 2 pets d'éléments complémentaires en moins de 8 s",
+            "    (Feu+Glace, Nature+Lumière, Ombre+Lumière…) = bonus réel.",
+            "5. ⏸ pause, x1/x2 vitesse, ≡ historique de la partie.",
+            "6. Dernière minute : élixir x2. Égalité : mort subite.",
+            "Adversaire simulé hors ligne, cartes = tes pets possédés.",
+        };
+        for (int i = 0; i < lines.length; i++)
+            text(c, lines[i], w * 0.11f, h * 0.265f + i * h * 0.058f, u * 0.040f,
+                    0xFF37474F, Paint.Align.LEFT, false);
+        button(c, panelBtn47(w, h), "▶ REPRENDRE", 0xFF00897B, u, true);
+    }
+    private void drawLog47(Canvas c, float w, float h, float u) {
+        fill(0xB3101026); c.drawRect(0, 0, w, h, p);
+        RectF panel = new RectF(w * 0.06f, h * 0.10f, w * 0.94f, h * 0.90f);
+        rr(c, panel, u * 0.05f, 0xFF1A1A2E);
+        rrOutline(c, panel, u * 0.05f, 0xFF7E57C2, Math.max(3f, u * 0.012f));
+        text(c, "≡ Historique de la partie", w / 2f, h * 0.185f, u * 0.062f,
+                0xFFCE93D8, Paint.Align.CENTER, true);
+        int maxLines = 10, from = Math.max(0, log.size() - maxLines);
+        if (log.isEmpty()) text(c, "Rien pour l'instant…", w / 2f, h * 0.40f, u * 0.045f,
+                0xFFEDE7F6, Paint.Align.CENTER, false);
+        for (int i = from; i < log.size(); i++)
+            text(c, log.get(i), w * 0.12f, h * 0.265f + (i - from) * h * 0.047f, u * 0.040f,
+                    0xFFEDE7F6, Paint.Align.LEFT, false);
+        button(c, panelBtn47(w, h), "▶ REPRENDRE", 0xFF5E35B1, u, true);
     }
 
     private void drawHeader(Canvas c, float w, float h, float u, long now) {
@@ -776,7 +968,7 @@ public final class Arena27 {
         rrOutline(c, pill, h * 0.026f, 0xFFFFFFFF, Math.max(2f, u * 0.006f));
         text(c, String.format("%d:%02d", sec / 60, sec % 60), pill.centerX(),
                 pill.centerY() + u * 0.026f, u * 0.062f, 0xFFFFFFFF, Paint.Align.CENTER, true);
-        if (timeLeft <= 60f || suddenDeath > 0f)
+        if (modElixirDouble47 || timeLeft <= 60f || suddenDeath > 0f)
             text(c, "ÉLIXIR ×2", w * 0.68f, h * 0.070f - h * 0.004f, u * 0.032f,
                     0xFFF48FB1, Paint.Align.CENTER, true);
         RectF cb = closeBtn(w, h);
@@ -808,6 +1000,23 @@ public final class Arena27 {
                 c.drawRect(fx(f, laneX - 0.85f), f.top + i * f.height() / 16f,
                         fx(f, laneX + 0.85f), f.top + i * f.height() / 16f + 2f, p);
         }
+        // 47 voies lisibles : bordures, pointillés centraux, chevrons de sens
+        for (float laneX : new float[]{3.6f, 14.4f}) {
+            line(c, fx(f, laneX - 0.85f), f.top, fx(f, laneX - 0.85f), f.bottom, 0xFF8D6E63, Math.max(2f, cell * 0.10f));
+            line(c, fx(f, laneX + 0.85f), f.top, fx(f, laneX + 0.85f), f.bottom, 0xFF8D6E63, Math.max(2f, cell * 0.10f));
+            for (int i = 0; i < 16; i++) {
+                float cy47 = f.top + (i + 0.5f) * f.height() / 16f;
+                if (i >= 7 && i <= 8) continue; // rivière/pont
+                line(c, fx(f, laneX), cy47 - cell * 0.35f, fx(f, laneX), cy47 + cell * 0.35f,
+                        0xAAFFFFFF, Math.max(2f, cell * 0.12f));
+                boolean up47 = i >= 8; // ton camp : flèches vers le haut, camp adverse vers le bas
+                float dir47 = up47 ? -1f : 1f;
+                line(c, fx(f, laneX - 0.45f), cy47 - dir47 * cell * 0.28f, fx(f, laneX), cy47 + dir47 * cell * 0.28f,
+                        0x665D4037, Math.max(2f, cell * 0.10f));
+                line(c, fx(f, laneX + 0.45f), cy47 - dir47 * cell * 0.28f, fx(f, laneX), cy47 + dir47 * cell * 0.28f,
+                        0x665D4037, Math.max(2f, cell * 0.10f));
+            }
+        }
         // deploy zone tint
         if (selected >= 0 && !DECK[queue.get(selected)].spell && !finished) {
             fill(0x5533E5FF);
@@ -817,6 +1026,10 @@ public final class Arena27 {
             if (!towers.get(1).alive)
                 c.drawRect(fx(f, 9f), fy(f, 11.5f), f.right, fy(f, 16.7f), p);
         }
+        // 47 berges sableuses de la rivière
+        fill(0xFFE6CE9E);
+        c.drawRect(f.left, fy(f, 15.05f), f.right, fy(f, 15.38f), p);
+        c.drawRect(f.left, fy(f, 16.62f), f.right, fy(f, 16.95f), p);
         // river
         RectF river = new RectF(f.left, fy(f, 15.35f), f.right, fy(f, 16.65f));
         p.setStyle(Paint.Style.FILL);
@@ -839,15 +1052,44 @@ public final class Arena27 {
             }
             line(c, b.left + cell * 0.18f, b.top, b.left + cell * 0.18f, b.bottom, 0xFF4E342E, Math.max(3f, cell * 0.16f));
             line(c, b.right - cell * 0.18f, b.top, b.right - cell * 0.18f, b.bottom, 0xFF4E342E, Math.max(3f, cell * 0.16f));
+            // 47 poteaux du pont posés dans l'eau + ombre portée
+            fill(0x33000000);
+            c.drawOval(new RectF(b.left, b.bottom - cell * 0.25f, b.right, b.bottom + cell * 0.35f), p);
+            for (float px47 : new float[]{b.left + cell * 0.18f, b.right - cell * 0.18f})
+                for (float py47 : new float[]{b.top + cell * 0.2f, b.centerY(), b.bottom - cell * 0.2f}) {
+                    circle(c, px47, py47, cell * 0.20f, 0xFF6D4C41);
+                    circleOutline(c, px47, py47, cell * 0.20f, 0xFF3E2723, Math.max(1.5f, cell * 0.07f));
+                    circle(c, px47, py47, cell * 0.08f, 0xFFBCAAA4);
+                }
         }
         rrOutline(c, f, u * 0.02f, 0xFF263238, Math.max(3f, u * 0.010f));
 
+        // 47 portée visualisée des tours qui ciblent (ellipse au sol + ligne de visée)
+        for (Tower t : towers) {
+            if (!t.alive || !t.active || t.target47 == null || !t.target47.alive) continue;
+            if (dist(t.x, t.y, t.target47.x, t.target47.y) > t.range() * 1.05f) continue;
+            float rcx = fx(f, t.x), rcy = fy(f, t.y) + cell * 0.9f;
+            float rw = t.range() * sx, rh = t.range() * sy;
+            fill(t.team == 0 ? 0x2233E5FF : 0x22FF5252);
+            c.drawOval(new RectF(rcx - rw, rcy - rh, rcx + rw, rcy + rh), p);
+            stroke(t.team == 0 ? 0x8833E5FF : 0x88FF5252, Math.max(2f, cell * 0.09f));
+            c.drawOval(new RectF(rcx - rw, rcy - rh, rcx + rw, rcy + rh), p);
+            line(c, rcx, fy(f, t.y) - cell * 1.6f, fx(f, t.target47.x), fy(f, t.target47.y),
+                    t.team == 0 ? 0x6633E5FF : 0x66FF5252, Math.max(1.5f, cell * 0.07f));
+        }
         // towers, then units sorted by y, projectiles, effects
         for (Tower t : towers) drawTower(c, f, t, cell, u, now);
         List<Unit> sorted = new ArrayList<>(units);
         sorted.sort((a, b) -> Float.compare(a.y, b.y));
         for (Unit un : sorted) if (un.alive) drawUnit(c, f, un, cell, u, now);
         for (Proj pr : projs) {
+            // 47 traînée du projectile (segments de plus en plus transparents)
+            for (int i47 = 4; i47 >= 1; i47--) {
+                float tx47 = pr.x - pr.vx47 * i47 * 0.42f, ty47 = pr.y - pr.vy47 * i47 * 0.42f;
+                int al47 = 150 - i47 * 30;
+                circle(c, fx(f, tx47), fy(f, ty47), cell * (0.30f - i47 * 0.045f),
+                        (al47 << 24) | (pr.color & 0xFFFFFF));
+            }
             circle(c, fx(f, pr.x), fy(f, pr.y), cell * 0.30f, pr.color);
             circle(c, fx(f, pr.x), fy(f, pr.y), cell * 0.15f, 0xFFFFFFFF);
         }
@@ -865,86 +1107,225 @@ public final class Arena27 {
         text(c, message, mx, h * 0.798f, u * 0.040f, 0xFFFFFFFF, Paint.Align.CENTER, true);
     }
 
+    // 47 tours pseudo-3D isométriques détaillées, posées au sol (Canvas) :
+    // fondation/socle, ombre de contact, face avant + face latérale ombrée,
+    // créneaux, toit conique (princesse) ou cristal (roi), porte, fenêtres,
+    // bannière d'équipe, dégâts visibles par paliers HP.
+    private void poly47(Canvas c, float[] xs, float[] ys, int color) {
+        Path path = new Path();
+        path.moveTo(xs[0], ys[0]);
+        for (int i = 1; i < xs.length; i++) path.lineTo(xs[i], ys[i]);
+        path.close(); fill(color); c.drawPath(path, p);
+    }
+    private void polyOutline47(Canvas c, float[] xs, float[] ys, int color, float width) {
+        Path path = new Path();
+        path.moveTo(xs[0], ys[0]);
+        for (int i = 1; i < xs.length; i++) path.lineTo(xs[i], ys[i]);
+        path.close(); stroke(color, width); c.drawPath(path, p);
+    }
     private void drawTower(Canvas c, RectF f, Tower t, float cell, float u, long now) {
         float cx = fx(f, t.x), cy = fy(f, t.y);
-        float tw = cell * (t.king ? 3.4f : 2.7f), th = cell * (t.king ? 3.6f : 3.0f);
+        float tw = cell * (t.king ? 3.3f : 2.6f), th = cell * (t.king ? 3.9f : 3.3f);
         int teamColor = t.team == 0 ? 0xFF1E88E5 : 0xFFE53935;
-        if (!t.alive) { // rubble + crown
-            rr(c, new RectF(cx - tw / 2f, cy + th * 0.18f, cx + tw / 2f, cy + th * 0.48f),
-                    cell * 0.3f, 0xFF78909C);
-            rrOutline(c, new RectF(cx - tw / 2f, cy + th * 0.18f, cx + tw / 2f, cy + th * 0.48f),
-                    cell * 0.3f, 0xFF37474F, Math.max(2f, cell * 0.10f));
-            crown(c, cx, cy - cell * 0.2f, cell * 0.75f, 0xFFFFD54F);
-            return;
-        }
-        Bitmap towerSprite = sprite(buildingSprites, t.king ? 0 : 2);
-        if (towerSprite != null) {
-            fill(0x44000000);
-            c.drawOval(new RectF(cx - tw * 0.55f, cy + th * 0.34f, cx + tw * 0.55f, cy + th * 0.58f), p);
-            drawSprite(c, towerSprite, cx, cy - th * 0.18f, Math.max(tw, th) * 1.25f, false);
-            if (t.king) crown(c, cx, cy - th * 0.92f, cell * 0.55f, 0xFFFFD54F);
-            if (t.king && !t.active) text(c, "Zzz", cx + tw * 0.55f, cy - th * 0.75f, cell * 0.55f,
-                    0xFFBBDEFB, Paint.Align.CENTER, true);
-            hpBar(c, cx, cy + th * 0.56f, tw * 1.05f, t.hp / t.maxHp, teamColor, u);
-            text(c, String.valueOf((int) Math.ceil(t.hp)), cx, cy + th * 0.56f - cell * 0.12f,
-                    u * 0.034f, 0xFFFFFFFF, Paint.Align.CENTER, true);
-            return;
-        }
-        // shadow + stone body
+        int teamDark = t.team == 0 ? 0xFF0D47A1 : 0xFFB71C1C;
+        float ground = cy + th * 0.50f;              // ligne de sol de la tour
+        float dx = tw * 0.24f, dy = th * 0.13f;      // décalage isométrique
+        float x0 = cx - tw / 2f - dx / 2f;           // bord gauche face avant
+        float x1 = x0 + tw;                          // bord droit face avant
+        float topY = ground - th;                    // haut du corps
+        // ombre de contact au sol (deux couches, la tour touche le sol)
+        fill(0x38000000);
+        c.drawOval(new RectF(x0 - cell * 0.35f, ground - cell * 0.28f,
+                x1 + dx + cell * 0.35f, ground + cell * 0.42f), p);
         fill(0x44000000);
-        c.drawOval(new RectF(cx - tw * 0.55f, cy + th * 0.34f, cx + tw * 0.55f, cy + th * 0.58f), p);
-        RectF body = new RectF(cx - tw / 2f, cy - th * 0.28f, cx + tw / 2f, cy + th * 0.48f);
-        rr(c, body, cell * 0.35f, t.flash > 0f ? 0xFFFFECB3 : 0xFFECEFF1);
-        rrOutline(c, body, cell * 0.35f, 0xFF37474F, Math.max(2.5f, cell * 0.13f));
-        // bricks
-        for (int i = 1; i < 4; i++)
-            line(c, body.left + cell * 0.2f, body.top + body.height() * i / 4f,
-                    body.right - cell * 0.2f, body.top + body.height() * i / 4f,
-                    0xFFB0BEC5, Math.max(1.5f, cell * 0.07f));
-        // battlements
+        c.drawOval(new RectF(x0 - cell * 0.10f, ground - cell * 0.16f,
+                x1 + dx + cell * 0.10f, ground + cell * 0.26f), p);
+        if (!t.alive) { // ruines posées sur la fondation + couronne
+            poly47(c, new float[]{x0 - cell * 0.2f, x1 + cell * 0.2f, x1 + dx + cell * 0.2f, x0 + dx - cell * 0.2f},
+                    new float[]{ground - cell * 0.35f, ground - cell * 0.35f, ground - cell * 0.35f - dy, ground - cell * 0.35f - dy},
+                    0xFF90A4AE);
+            rr(c, new RectF(x0, ground - cell * 0.75f, x1, ground), cell * 0.25f, 0xFF78909C);
+            rrOutline(c, new RectF(x0, ground - cell * 0.75f, x1, ground), cell * 0.25f,
+                    0xFF37474F, Math.max(2f, cell * 0.10f));
+            for (int i = 0; i < 5; i++) { // gravats
+                float gx = x0 + tw * (0.12f + i * 0.19f);
+                poly47(c, new float[]{gx, gx + cell * 0.55f, gx + cell * 0.28f},
+                        new float[]{ground - cell * 0.55f, ground - cell * 0.55f,
+                                ground - cell * (0.95f + (i % 3) * 0.28f)}, 0xFF607D8B);
+            }
+            crown(c, cx, ground - cell * 1.75f, cell * 0.75f, 0xFFFFD54F);
+            return;
+        }
+        float frac = clamp(t.hp / Math.max(1f, t.maxHp), 0f, 1f);
+        // ---- fondation / socle en pierre (dalle iso + marche avant)
+        float fndH = cell * 0.42f;
+        poly47(c, new float[]{x1 - cell * 0.18f, x1 + dx + cell * 0.18f, x1 + dx + cell * 0.18f, x1 - cell * 0.18f},
+                new float[]{ground, ground - dy, ground - dy - fndH, ground - fndH}, 0xFF78909C); // côté socle
+        rr(c, new RectF(x0 - cell * 0.18f, ground - fndH, x1 + cell * 0.18f, ground),
+                cell * 0.12f, 0xFF90A4AE); // face socle
+        poly47(c, new float[]{x0 - cell * 0.18f, x1 + cell * 0.18f, x1 + dx + cell * 0.18f, x0 + dx - cell * 0.18f},
+                new float[]{ground - fndH, ground - fndH, ground - fndH - dy, ground - fndH - dy},
+                0xFFB0BEC5); // dessus socle
+        rrOutline(c, new RectF(x0 - cell * 0.18f, ground - fndH, x1 + cell * 0.18f, ground),
+                cell * 0.12f, 0xFF37474F, Math.max(2f, cell * 0.09f));
+        // ---- corps : face latérale ombrée puis face avant
+        float bodyBot = ground - fndH, bodyTop = topY + cell * 0.55f;
+        poly47(c, new float[]{x1, x1 + dx, x1 + dx, x1},
+                new float[]{bodyBot, bodyBot - dy, bodyTop - dy, bodyTop},
+                t.flash > 0f ? 0xFFFFCC80 : 0xFFB0BEC5);
+        polyOutline47(c, new float[]{x1, x1 + dx, x1 + dx, x1},
+                new float[]{bodyBot, bodyBot - dy, bodyTop - dy, bodyTop},
+                0xFF37474F, Math.max(2f, cell * 0.10f));
+        RectF body = new RectF(x0, bodyTop, x1, bodyBot);
+        rr(c, body, cell * 0.16f, t.flash > 0f ? 0xFFFFECB3 : 0xFFECEFF1);
+        rrOutline(c, body, cell * 0.16f, 0xFF37474F, Math.max(2.5f, cell * 0.12f));
+        // assises de pierre (avant + côté)
+        for (int i = 1; i < 5; i++) {
+            float yy = bodyTop + (bodyBot - bodyTop) * i / 5f;
+            line(c, x0 + cell * 0.15f, yy, x1 - cell * 0.15f, yy, 0xFFB0BEC5, Math.max(1.5f, cell * 0.07f));
+            line(c, x1, yy, x1 + dx, yy - dy, 0xFF90A4AE, Math.max(1.5f, cell * 0.07f));
+            float jx = x0 + tw * (i % 2 == 0 ? 0.33f : 0.66f);
+            line(c, jx, yy, jx, yy + (bodyBot - bodyTop) / 5f, 0xFFCFD8DC, Math.max(1.5f, cell * 0.06f));
+        }
+        // pierres d'angle
         for (int i = 0; i < 4; i++) {
-            float bx = body.left + body.width() * i / 4f;
-            RectF merlon = new RectF(bx + cell * 0.08f, body.top - cell * 0.55f,
-                    bx + body.width() / 4f - cell * 0.08f, body.top + cell * 0.1f);
-            rr(c, merlon, cell * 0.12f, 0xFFCFD8DC);
-            rrOutline(c, merlon, cell * 0.12f, 0xFF37474F, Math.max(2f, cell * 0.09f));
+            float yy = bodyTop + (bodyBot - bodyTop) * i / 4f;
+            rr(c, new RectF(x0, yy, x0 + cell * 0.34f, yy + (bodyBot - bodyTop) / 4f - 2f), cell * 0.06f, 0xFFCFD8DC);
+            rr(c, new RectF(x1 - cell * 0.34f, yy, x1, yy + (bodyBot - bodyTop) / 4f - 2f), cell * 0.06f, 0xFFCFD8DC);
         }
-        // banner
-        RectF banner = new RectF(cx - tw * 0.20f, body.top + cell * 0.15f,
-                cx + tw * 0.20f, body.top + th * 0.42f);
-        rr(c, banner, cell * 0.15f, teamColor);
-        rrOutline(c, banner, cell * 0.15f, 0xFF263238, Math.max(2f, cell * 0.09f));
-        if (t.king) crown(c, cx, banner.centerY(), cell * 0.42f, 0xFFFFD54F);
-        else text(c, "★", cx, banner.centerY() + cell * 0.32f, cell * 0.85f,
-                0xFFFFFFFF, Paint.Align.CENTER, true);
-        // face: princess / king
-        float faceY = body.top - cell * 0.95f;
-        circle(c, cx, faceY, cell * 0.62f, 0xFFFFCCBC);
-        circleOutline(c, cx, faceY, cell * 0.62f, 0xFF37474F, Math.max(2f, cell * 0.10f));
+        // ---- plateforme sommitale iso + créneaux avant et latéraux
+        poly47(c, new float[]{x0 - cell * 0.14f, x1 + cell * 0.14f, x1 + dx + cell * 0.14f, x0 + dx - cell * 0.14f},
+                new float[]{bodyTop, bodyTop, bodyTop - dy, bodyTop - dy}, 0xFFCFD8DC);
+        polyOutline47(c, new float[]{x0 - cell * 0.14f, x1 + cell * 0.14f, x1 + dx + cell * 0.14f, x0 + dx - cell * 0.14f},
+                new float[]{bodyTop, bodyTop, bodyTop - dy, bodyTop - dy}, 0xFF37474F, Math.max(2f, cell * 0.09f));
+        int merlons = t.king ? 5 : 4;
+        for (int i = 0; i < merlons; i++) {
+            if (frac < 0.25f && i == merlons - 1) continue; // créneau cassé quand très abîmée
+            float bx = x0 + tw * i / merlons;
+            RectF m = new RectF(bx + cell * 0.07f, bodyTop - cell * 0.52f,
+                    bx + tw / merlons - cell * 0.07f, bodyTop + cell * 0.06f);
+            rr(c, m, cell * 0.10f, 0xFFECEFF1);
+            rrOutline(c, m, cell * 0.10f, 0xFF37474F, Math.max(2f, cell * 0.08f));
+        }
+        for (int i = 0; i < 2; i++) { // créneaux du côté iso
+            float t0 = i / 2f, t1 = (i + 0.72f) / 2f;
+            poly47(c, new float[]{x1 + dx * t0, x1 + dx * t1, x1 + dx * t1, x1 + dx * t0},
+                    new float[]{bodyTop - dy * t0, bodyTop - dy * t1,
+                            bodyTop - dy * t1 - cell * 0.52f, bodyTop - dy * t0 - cell * 0.52f}, 0xFFB0BEC5);
+        }
+        // ---- toit / cristal selon roi ou princesse
+        float roofBase = bodyTop - cell * 0.45f;
         if (t.king) {
-            crown(c, cx, faceY - cell * 0.72f, cell * 0.62f, 0xFFFFD54F);
-            fill(0xFFEFEBE9); // beard
-            Path beard = new Path();
-            beard.moveTo(cx - cell * 0.5f, faceY + cell * 0.15f);
-            beard.lineTo(cx + cell * 0.5f, faceY + cell * 0.15f);
-            beard.lineTo(cx, faceY + cell * 1.05f);
-            beard.close(); c.drawPath(beard, p);
-            if (!t.active)
-                text(c, "Zzz", cx + cell * 0.95f, faceY - cell * 0.5f, cell * 0.55f,
-                        0xFFBBDEFB, Paint.Align.CENTER, true);
+            // socle du cristal + cristal flottant qui pulse (dimé et fissuré si abîmé)
+            float ccx = cx + dx / 4f, ccy = roofBase - cell * (0.82f + 0.08f * (float) Math.sin(now * 0.004f));
+            float cr = cell * 0.78f;
+            fill(0x3329B6F6); c.drawCircle(ccx, ccy, cr * 1.45f, p);
+            poly47(c, new float[]{ccx, ccx + cr * 0.62f, ccx, ccx - cr * 0.62f},
+                    new float[]{ccy - cr, ccy, ccy + cr, ccy},
+                    frac < 0.25f ? 0xFF78909C : teamColor);
+            poly47(c, new float[]{ccx, ccx + cr * 0.62f, ccx, ccx},
+                    new float[]{ccy - cr, ccy, ccy + cr, ccy}, teamDark); // facette ombrée
+            polyOutline47(c, new float[]{ccx, ccx + cr * 0.62f, ccx, ccx - cr * 0.62f},
+                    new float[]{ccy - cr, ccy, ccy + cr, ccy}, 0xFF263238, Math.max(2f, cell * 0.09f));
+            circle(c, ccx - cr * 0.18f, ccy - cr * 0.35f, cr * 0.14f, 0xCCFFFFFF);
+            if (frac < 0.5f) { // fissure du cristal
+                line(c, ccx - cr * 0.3f, ccy - cr * 0.6f, ccx + cr * 0.1f, ccy, 0xFF263238, Math.max(1.5f, cell * 0.07f));
+                line(c, ccx + cr * 0.1f, ccy, ccx - cr * 0.15f, ccy + cr * 0.55f, 0xFF263238, Math.max(1.5f, cell * 0.07f));
+            }
+            crown(c, ccx, ccy - cr - cell * 0.42f, cell * 0.50f, 0xFFFFD54F);
+            if (!t.active) text(c, "Zzz", x1 + dx + cell * 0.55f, roofBase - cell * 0.9f, cell * 0.55f,
+                    0xFFBBDEFB, Paint.Align.CENTER, true);
         } else {
-            // hair + tiara
-            stroke(0xFF6D4C41, cell * 0.42f);
-            c.drawArc(new RectF(cx - cell * 0.62f, faceY - cell * 0.62f,
-                    cx + cell * 0.62f, faceY + cell * 0.62f), 180f, 180f, false, p);
-            crown(c, cx, faceY - cell * 0.78f, cell * 0.38f, 0xFFFFD54F);
+            // toit conique aux couleurs d'équipe, tuiles, faîte et fanion
+            float apexX = cx + dx / 4f, apexY = roofBase - cell * 1.02f;
+            if (frac < 0.25f) apexX += cell * 0.30f; // toit cassé/penché
+            poly47(c, new float[]{x0 - cell * 0.22f, cx + dx / 4f, apexX},
+                    new float[]{roofBase, roofBase, apexY}, teamColor);
+            poly47(c, new float[]{cx + dx / 4f, x1 + dx + cell * 0.10f, apexX},
+                    new float[]{roofBase, roofBase - dy, apexY}, teamDark);
+            polyOutline47(c, new float[]{x0 - cell * 0.22f, x1 + dx + cell * 0.10f, apexX},
+                    new float[]{roofBase, roofBase - dy, apexY}, 0xFF263238, Math.max(2f, cell * 0.09f));
+            for (int i = 1; i < 3; i++) { // rangs de tuiles
+                float tt = i / 3f;
+                line(c, x0 - cell * 0.22f + (apexX - x0) * tt, roofBase + (apexY - roofBase) * tt,
+                        x1 + dx + cell * 0.10f + (apexX - x1 - dx) * tt,
+                        roofBase - dy + (apexY - roofBase + dy) * tt,
+                        0x55000000, Math.max(1.5f, cell * 0.07f));
+            }
+            if (frac < 0.25f) // brèche dans le toit
+                poly47(c, new float[]{cx - cell * 0.5f, cx + cell * 0.15f, cx - cell * 0.2f},
+                        new float[]{roofBase - cell * 0.15f, roofBase - cell * 0.15f, roofBase - cell * 0.75f},
+                        0xFF37474F);
+            line(c, apexX, apexY, apexX, apexY - cell * 0.62f, 0xFF4E342E, Math.max(2.5f, cell * 0.10f));
+            float wave = (float) Math.sin(now * 0.008f + t.x) * cell * 0.10f;
+            poly47(c, new float[]{apexX, apexX + cell * 0.78f, apexX},
+                    new float[]{apexY - cell * 0.62f, apexY - cell * 0.38f + wave, apexY - cell * 0.14f},
+                    0xFFFFD54F);
         }
-        // eyes
-        circle(c, cx - cell * 0.22f, faceY - cell * 0.05f, cell * 0.09f, 0xFF263238);
-        circle(c, cx + cell * 0.22f, faceY - cell * 0.05f, cell * 0.09f, 0xFF263238);
-        // hp
-        hpBar(c, cx, cy + th * 0.56f, tw * 1.05f, t.hp / t.maxHp, teamColor, u);
-        text(c, String.valueOf((int) Math.ceil(t.hp)), cx, cy + th * 0.56f - cell * 0.12f,
+        // ---- porte voûtée + fenêtres éclairées
+        float doorW = tw * 0.34f, doorH = th * 0.34f;
+        RectF door = new RectF(cx - doorW / 2f, bodyBot - doorH, cx + doorW / 2f, bodyBot);
+        rr(c, door, doorW * 0.45f, 0xFF5D4037);
+        rrOutline(c, door, doorW * 0.45f, 0xFF3E2723, Math.max(2f, cell * 0.09f));
+        line(c, cx, door.top + cell * 0.15f, cx, door.bottom, 0xFF3E2723, Math.max(2f, cell * 0.08f));
+        circle(c, cx - doorW * 0.14f, door.centerY(), cell * 0.09f, 0xFFFFD54F);
+        circle(c, cx + doorW * 0.14f, door.centerY(), cell * 0.09f, 0xFFFFD54F);
+        for (float wx : new float[]{x0 + tw * 0.16f, x0 + tw * 0.84f}) {
+            RectF win = new RectF(wx - cell * 0.30f, bodyTop + th * 0.20f,
+                    wx + cell * 0.30f, bodyTop + th * 0.20f + cell * 0.78f);
+            rr(c, win, cell * 0.22f, frac < 0.4f ? 0xFF546E7A : 0xFFFFE082);
+            rrOutline(c, win, cell * 0.22f, 0xFF37474F, Math.max(2f, cell * 0.08f));
+            line(c, wx, win.top, wx, win.bottom, 0xFF37474F, Math.max(1.5f, cell * 0.06f));
+            line(c, win.left, win.centerY(), win.right, win.centerY(), 0xFF37474F, Math.max(1.5f, cell * 0.06f));
+        }
+        // fenêtre latérale iso
+        poly47(c, new float[]{x1 + dx * 0.30f, x1 + dx * 0.72f, x1 + dx * 0.72f, x1 + dx * 0.30f},
+                new float[]{bodyTop + th * 0.24f - dy * 0.3f, bodyTop + th * 0.24f - dy * 0.72f,
+                        bodyTop + th * 0.24f - dy * 0.72f + cell * 0.72f,
+                        bodyTop + th * 0.24f - dy * 0.3f + cell * 0.72f},
+                frac < 0.4f ? 0xFF546E7A : 0xFFFFECB3);
+        // ---- bannière d'équipe à pointe, emblème
+        float banW = tw * 0.36f, banTop = bodyTop + cell * 0.10f, banH = th * 0.25f;
+        poly47(c, new float[]{cx - banW / 2f, cx + banW / 2f, cx + banW / 2f, cx, cx - banW / 2f},
+                new float[]{banTop, banTop, banTop + banH, banTop + banH + cell * 0.42f, banTop + banH},
+                teamColor);
+        polyOutline47(c, new float[]{cx - banW / 2f, cx + banW / 2f, cx + banW / 2f, cx, cx - banW / 2f},
+                new float[]{banTop, banTop, banTop + banH, banTop + banH + cell * 0.42f, banTop + banH},
+                0xFF263238, Math.max(2f, cell * 0.08f));
+        line(c, cx - banW / 2f - cell * 0.12f, banTop, cx + banW / 2f + cell * 0.12f, banTop,
+                0xFF4E342E, Math.max(2.5f, cell * 0.11f));
+        if (t.king) crown(c, cx, banTop + banH * 0.48f, cell * 0.42f, 0xFFFFD54F);
+        else text(c, "★", cx, banTop + banH * 0.72f, cell * 0.85f, 0xFFFFFFFF, Paint.Align.CENTER, true);
+        // ---- dégâts visibles par paliers HP : fissures puis fumée
+        if (frac < 0.66f) {
+            stroke(0xFF455A64, Math.max(1.5f, cell * 0.08f));
+            Path crack = new Path();
+            crack.moveTo(x0 + tw * 0.18f, bodyTop + th * 0.12f);
+            crack.lineTo(x0 + tw * 0.30f, bodyTop + th * 0.30f);
+            crack.lineTo(x0 + tw * 0.22f, bodyTop + th * 0.48f);
+            crack.lineTo(x0 + tw * 0.36f, bodyTop + th * 0.62f);
+            c.drawPath(crack, p);
+        }
+        if (frac < 0.40f) {
+            stroke(0xFF37474F, Math.max(2f, cell * 0.10f));
+            Path crack2 = new Path();
+            crack2.moveTo(x1 - tw * 0.14f, bodyTop + th * 0.08f);
+            crack2.lineTo(x1 - tw * 0.30f, bodyTop + th * 0.34f);
+            crack2.lineTo(x1 - tw * 0.18f, bodyTop + th * 0.58f);
+            crack2.lineTo(x1 - tw * 0.34f, bodyTop + th * 0.78f);
+            c.drawPath(crack2, p);
+            // fumée animée qui monte du sommet
+            for (int i = 0; i < 4; i++) {
+                float ph = ((now * 0.00045f) + i * 0.25f + t.x * 0.07f) % 1f;
+                float sxp = cx + dx / 4f + (float) Math.sin(ph * 9f + i) * cell * 0.35f;
+                float syp = roofBase - cell * 0.6f - ph * cell * 2.0f;
+                fill(Color.argb((int) (120 * (1f - ph)), 69, 90, 100));
+                c.drawCircle(sxp, syp, cell * (0.28f + ph * 0.45f), p);
+            }
+        }
+        // PV
+        hpBar(c, cx + dx / 4f, ground + cell * 0.30f, tw * 1.05f, frac, teamColor, u);
+        text(c, String.valueOf((int) Math.ceil(t.hp)), cx + dx / 4f, ground + cell * 0.30f - cell * 0.12f,
                 u * 0.034f, 0xFFFFFFFF, Paint.Align.CENTER, true);
     }
 
@@ -955,11 +1336,22 @@ public final class Arena27 {
         float cx = fx(f, un.x), cy = fy(f, un.y) - bob - flyLift;
         float r = cell * (card.hero ? 0.85f : un.card == 5 || un.card == 0 ? 0.80f : 0.58f);
         int teamColor = un.team == 0 ? 0xFF29B6F6 : 0xFFEF5350;
-        // shadow + team ring
-        fill(0x44000000);
-        c.drawOval(new RectF(cx - r * 0.8f, fy(f, un.y) + r * 0.55f,
-                cx + r * 0.8f, fy(f, un.y) + r * 0.95f), p);
-        circleOutline(c, cx, fy(f, un.y) + r * 0.72f, r * 0.85f, teamColor, Math.max(2.5f, cell * 0.14f));
+        // 47 ombre de contact au sol (le pet touche le sol, pas flottant) + anneau d'équipe
+        float groundY47 = fy(f, un.y) + r * 0.78f;
+        float shW47 = card.flying ? r * 0.62f : r * 0.92f;
+        fill(card.flying ? 0x2A000000 : 0x55000000);
+        c.drawOval(new RectF(cx - shW47, groundY47 - r * 0.20f, cx + shW47, groundY47 + r * 0.20f), p);
+        fill(0x33000000);
+        c.drawOval(new RectF(cx - shW47 * 0.6f, groundY47 - r * 0.12f, cx + shW47 * 0.6f, groundY47 + r * 0.12f), p);
+        if (!card.flying) { // empreintes alternées au sol
+            float step47 = (float) Math.sin(un.phase) * r * 0.45f;
+            fill(0x38000000);
+            c.drawOval(new RectF(cx - r * 0.42f - r * 0.20f, groundY47 + step47 * 0.35f - r * 0.10f,
+                    cx - r * 0.42f + r * 0.20f, groundY47 + step47 * 0.35f + r * 0.10f), p);
+            c.drawOval(new RectF(cx + r * 0.42f - r * 0.20f, groundY47 - step47 * 0.35f - r * 0.10f,
+                    cx + r * 0.42f + r * 0.20f, groundY47 - step47 * 0.35f + r * 0.10f), p);
+        }
+        circleOutline(c, cx, groundY47, r * 0.85f, teamColor, Math.max(2.5f, cell * 0.14f));
         Bitmap petSprite = un.team == 0 && owned45(un.card)
                 ? sprite(ownedSprites45, un.card)
                 : sprite(petSprites, un.card * 4 + (un.team == 0 ? 1 : 17));
@@ -1081,7 +1473,7 @@ public final class Arena27 {
                 : sprite(cardSprites, deckIdx * 2);
         if (cardSprite != null) {
             c.save(); c.clipRect(art);
-            drawSprite(c, cardSprite, art.centerX(), art.centerY(), Math.max(art.width(), art.height()) * 1.05f, false);
+            drawSprite(c, cardSprite, art.centerX(), art.centerY(), Math.min(art.width(), art.height()) * 1.08f, false); // 47 ratio fixe, jamais étirée ni coupée
             c.restore();
         }
         float cx = art.centerX(), cy = art.centerY();
@@ -1112,7 +1504,12 @@ public final class Arena27 {
                 dr * 1.25f, 0xFFFFFFFF, Paint.Align.CENTER, true);
         // name + kind
         float nameSize = u * (mini ? 0.026f : 0.034f);
-        text(c, owned45(deckIdx) ? ownedName45(deckIdx) : card.name,
+        String cardName47 = owned45(deckIdx) ? ownedName45(deckIdx) : card.name;
+        p.setTextSize(nameSize); p.setTypeface(Typeface.DEFAULT_BOLD);
+        while (nameSize > u * 0.018f && p.measureText(cardName47) > r.width() * 0.92f) {
+            nameSize *= 0.92f; p.setTextSize(nameSize);
+        }
+        text(c, cardName47,
                 r.centerX(), r.top + r.height() * 0.78f, nameSize,
                 0xFF263238, Paint.Align.CENTER, true);
         text(c, owned45(deckIdx)
@@ -1138,7 +1535,7 @@ public final class Arena27 {
         text(c, playerCrowns + "  —  " + enemyCrowns + "   contre " + enemyName,
                 w / 2f, h * 0.385f, u * 0.048f, 0xFF37474F, Paint.Align.CENTER, true);
         // chest
-        float cx = w / 2f, cy = h * 0.475f, cw = u * 0.30f, ch = u * 0.20f;
+        float cx = w / 2f, cy = h * 0.445f, cw = u * 0.30f, ch = u * 0.20f;
         float bounce = claimed ? 0f : (float) Math.abs(Math.sin(now * 0.005f)) * u * 0.02f;
         cy -= bounce;
         rr(c, new RectF(cx - cw / 2f, cy - ch * 0.1f, cx + cw / 2f, cy + ch * 0.75f),
@@ -1152,7 +1549,13 @@ public final class Arena27 {
         String chestName = chestTier >= 3 ? "Coffre Légendaire" : chestTier == 2 ? "Coffre Doré"
                 : chestTier == 1 ? "Coffre d'Argent" : "Coffre de Bois";
         text(c, chestName + "   •   " + rewardGold + " or   •   bonus +" + rewardBonus,
-                w / 2f, h * 0.575f, u * 0.046f, 0xFF4E342E, Paint.Align.CENTER, true);
+                w / 2f, h * 0.540f, u * 0.046f, 0xFF4E342E, Paint.Align.CENTER, true);
+        // 47 meilleur moment + stats de partie
+        text(c, "★ Meilleur moment : " + (bestMoment47.isEmpty() ? "duel tenu jusqu'au bout" : bestMoment47),
+                w / 2f, h * 0.572f, u * 0.040f, 0xFF6A1B9A, Paint.Align.CENTER, true);
+        text(c, "Combos " + comboCount47 + " • déploiements " + deployments47 + " • " + difficultyName47()
+                        + (modElixirDouble47 ? " • élixir x2" : "") + (modTowersStrong47 ? " • tours fortes" : ""),
+                w / 2f, h * 0.592f, u * 0.036f, 0xFF78909C, Paint.Align.CENTER, false);
         button(c, endBtn(0, w, h), claimed ? "✓ RÉCUPÉRÉ" : "RÉCUPÉRER COFFRE + OR",
                 0xFF43A047, u, !claimed);
         button(c, endBtn(1, w, h), "↻ REJOUER", 0xFF1E88E5, u, true);

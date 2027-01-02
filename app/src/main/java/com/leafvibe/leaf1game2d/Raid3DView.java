@@ -36,7 +36,8 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
     private static float clamp38(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
     private int width = 1, height = 1;
     private long lastFrame = 0;
-    private final Mesh mesh = new Mesh(90000);
+    private final Mesh mesh = new Mesh(240000); // 47 modèles 3D bâtiments+pets
+    private float[] buildingCache47; private long buildingSig47 = Long.MIN_VALUE;
 
     public Raid3DView(Context context) {
         super(context);
@@ -173,10 +174,10 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
     }
 
     /**
-     * 29.0 — royaume ennemi réel plein écran, SANS aucun volume géométrique :
-     * bâtiments, murs, héros et pets sont les sprites détourés dessinés par
-     * MainActivity.drawRaidSprites28 (raid25/buildings + pets_hd), projetés
-     * au sol via project(). Ici uniquement le sol propre au défenseur :
+     * 47 royaume ennemi réel plein écran : bâtiments/ferme/tours/habitats
+     * et pets en modèles 3D Models47 posés au sol (cache bâtiments par
+     * palier HP, pets animés chaque frame), overlay Canvas = barres/noms.
+     * Sol propre au défenseur :
      * tablier du biome jusqu'aux bords (pas de fond générique), plateforme
      * compartimentée selon battle.layout, allées, socles et ombres de
      * contact sous chaque sprite (profondeur lisible), zone de déploiement,
@@ -255,6 +256,56 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
             mesh.disc(e.x, 0.09f, e.z, e.radius * 0.55f, e.radius * 0.38f,
                     (e.color & 0x00FFFFFF) | ((int) (a * 70) << 24), 14);
         }
+        // 47 bâtiments 3D (cache par palier HP) + animés + pets 3D au sol.
+        long sig47 = battle.buildings.size() * 1000003L + battle.biome;
+        for (Raid25.Building b : battle.buildings) {
+            int bucket = !b.alive ? 0
+                    : (int) Math.ceil(4f * Math.max(0f, b.hp) / Math.max(1f, b.maxHp));
+            sig47 = sig47 * 31 + bucket + b.kind * 7L;
+        }
+        if (sig47 != buildingSig47 || buildingCache47 == null) {
+            buildingSig47 = sig47;
+            java.util.List<float[]> parts = new java.util.ArrayList<>();
+            int towerIdx = 0;
+            for (Raid25.Building b : battle.buildings) {
+                if (!b.alive) { parts.add(Models47.rubble(b.x, 0f, b.z, b.radius, 0)); continue; }
+                String id47; int el47 = Math.floorMod(battle.biome * 2 + towerIdx, 10);
+                switch (b.kind) {
+                    case 0: id47 = "hotel_ville"; break;
+                    case 1: id47 = "tower_" + el47; towerIdx++; break;
+                    case 3: id47 = "habitat_" + Math.floorMod(battle.biome + 2, 10); break;
+                    case 4: id47 = "autel_heros"; break;
+                    case 6: id47 = "portail_guilde"; break;
+                    case 7: id47 = "murs"; break;
+                    case 8: id47 = "ferme"; break;
+                    case 9: id47 = "entrepot_nourriture"; break;
+                    case 10: id47 = "laboratoire"; break;
+                    default: id47 = "entrepot_or"; break;
+                }
+                float sc47 = b.kind == 0 ? 1.55f : b.kind == 7 ? 0.72f
+                        : b.kind == 8 ? 1.2f : 0.95f + b.tier * 0.07f;
+                parts.add(Models47.building(id47,
+                        b.kind == 1 ? "tower" : b.kind == 3 ? "habitat" : "building",
+                        el47, Math.max(1, b.tier * 3), b.x, 0f, b.z,
+                        b.kind == 7 ? (float) Math.atan2(b.z + 5f, b.x) : 0f, sc47, 0,
+                        b.kind == 8 || b.kind == 3,
+                        Math.max(0f, Math.min(1f, b.hp / Math.max(1f, b.maxHp)))));
+            }
+            int total = 0; for (float[] m : parts) if (m != null) total += m.length;
+            buildingCache47 = new float[total]; int o = 0;
+            for (float[] m : parts) if (m != null) {
+                System.arraycopy(m, 0, buildingCache47, o, m.length); o += m.length;
+            }
+        }
+        mesh.append47(buildingCache47);
+        for (Raid25.Unit u : battle.units) {
+            if (!u.alive) continue;
+            float sc = u.hero ? 1.45f : u.siege ? 1.25f : 1.0f;
+            mesh.append47(Models47.pet(Math.floorMod(u.cardArt, 16), u.element,
+                    Math.max(0, u.petStage), u.petId * 131 + u.cardArt, false,
+                    u.x, 0f, u.z, u.friendly ? (float) Math.PI : 0f, sc,
+                    t * 6f + u.phase, u.flying, 0));
+        }
     }
 
     private static int withAlpha(int color, int alpha) {
@@ -274,6 +325,21 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
             buffer = ByteBuffer.allocateDirect(data.length * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
         }
         void clear() { count = 0; }
+        /** 47 modèle Models47 stride 11 -> stride 7, cel-shading par normale. */
+        void append47(float[] model) {
+            if (model == null) return;
+            for (int i = 0; i + 10 < model.length; i += 11) {
+                if (count >= data.length / 7) return;
+                float shade = 0.62f + 0.38f * Math.max(0f,
+                        -model[i + 3] * 0.45f + model[i + 4] * 0.85f + model[i + 5] * 0.35f);
+                int o = count++ * 7;
+                data[o] = model[i]; data[o + 1] = model[i + 1]; data[o + 2] = model[i + 2];
+                data[o + 3] = Math.min(1f, model[i + 6] * shade);
+                data[o + 4] = Math.min(1f, model[i + 7] * shade);
+                data[o + 5] = Math.min(1f, model[i + 8] * shade);
+                data[o + 6] = model[i + 9];
+            }
+        }
         private void v(float x, float y, float z, int color) {
             if (count >= data.length / 7) return;
             int i = count++ * 7;
