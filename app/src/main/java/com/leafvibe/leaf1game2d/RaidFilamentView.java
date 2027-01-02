@@ -193,6 +193,15 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
     public int glbUnitCount() { return hasRendered() ? slotByUnit.size() : 0; }
     /** Vrai si ce pet est dessiné en GLB 3D (sinon l'overlay le dessine en sprite). */
     public boolean isUnit3D(Raid25.Unit u) { return hasRendered() && slotByUnit.containsKey(u); }
+    private volatile boolean petModeIA49 = true;
+    /** 49 : mode IA = pets turnaround dessinés par l'overlay Canvas (même
+     *  artwork que la fiche), aucun GLB procédural ; mode procédural = GLB 48. */
+    public void setPetMode49(boolean ia) {
+        if (petModeIA49 == ia) return;
+        petModeIA49 = ia;
+        if (ia) releaseAllSlots();
+        staticDirty = true;
+    }
     public float[] cameraState() { return new float[]{tYaw, tPitch, tDistance, tPanX, tPanZ}; }
 
     public void setBattle(Raid25.Battle battle) {
@@ -472,6 +481,10 @@ public final class RaidFilamentView extends SurfaceView implements Choreographer
         return u.hero ? 3.4f : u.siege ? 2.7f : 2.05f;
     }
     private void syncUnitSlots() {
+        if (petModeIA49) { // 49 pets IA turnaround par l'overlay, aucun GLB
+            if (!slotByUnit.isEmpty()) releaseAllSlots();
+            return;
+        }
         // Libère les pets morts/partis : l'instance retourne au pool.
         List<Raid25.Unit> gone = new ArrayList<>();
         for (Map.Entry<Raid25.Unit, Slot> e : slotByUnit.entrySet())

@@ -713,6 +713,12 @@ struct Game {
   int64_t expedition48_done=0;
   std::map<std::string,int> counts48;
   std::vector<std::string> journal48;      // borné 40
+  // Leaf of Legend 49.0 (schéma 17, bloc additif "v49") : pets IA de
+  // toutes les facettes (turnaround 8 vues) dans le royaume/raid/fiche,
+  // même artwork que Menu/Index ; repli 3D procédural 48 au choix.
+  std::string pet_mode49="ia"; // "ia" | "procedural"
+  std::map<std::string,int> counts49;
+  std::vector<std::string> journal49;      // borné 40
 };
 
 Game g;
@@ -4337,6 +4343,21 @@ json v48_json(int64_t now){
     {"note","48 : récolte pleine qui clignote, équipes de tes pets possédés pour chaque jeu, expédition d'équipe, boutique unique et météo du jour à bonus réel. Tout est simulé hors ligne."}};
 }
 
+void journal49_push(const std::string& msg){
+  g.journal49.push_back(clean47_label(msg,200));
+  if(g.journal49.size()>40) g.journal49.erase(g.journal49.begin(),g.journal49.end()-40);
+}
+json v49_json(int64_t now){
+  (void)now;
+  return {{"pet_mode",g.pet_mode49},
+    {"views",8},
+    {"view_names",json::array({"Face","Trois-quarts droit","Profil droit",
+      "Arrière droit","Dos","Arrière gauche","Profil gauche","Trois-quarts gauche"})},
+    {"atlas",{{"baby",16},{"mid",16},{"titan",64},{"total",96},{"views_total",768}}},
+    {"counts",g.counts49},{"journal",g.journal49},
+    {"note","49 : tes pets IA de toutes les facettes — 8 vues par pet, la vue suit l'angle de la caméra dans le royaume et le raid, même artwork que le Menu et la fiche. Vues IA détourées dans la scène 3D, pas encore un vrai modèle 3D articulé généré par IA."}};
+}
+
 // ---------------------------------------------------------------- save
 json save_json() {
   json j;
@@ -4584,6 +4605,8 @@ json save_json() {
     {"harvest_full_count",g.harvest48_full_count},
     {"expedition_done",g.expedition48_done},
     {"counts",g.counts48},{"journal",g.journal48}};
+  j["v49"]={{"pet_mode",g.pet_mode49},
+    {"counts",g.counts49},{"journal",g.journal49}};
   j["trade_session"]={{"active",g.trade_active},{"bot",g.trade_bot},{"my_dragons",g.trade_my_dragons},
     {"my_items",g.trade_my_items},{"bot_items",g.trade_bot_items},{"bot_species",g.trade_bot_species},
     {"my_accept",g.trade_my_accept},{"bot_accept",g.trade_bot_accept},{"deadline",g.trade_deadline},{"round",g.trade_round}};
@@ -5332,6 +5355,21 @@ bool load_json(const json& j) {
         if(ng.journal48.size()>40) ng.journal48.erase(ng.journal48.begin(),ng.journal48.end()-40);
       }catch(...){ ng.journal48.clear(); }
     }catch(...){ /* v48 absent/corrompu : défauts, sauvegarde gardée */ }
+    try{ auto v=j.value("v49",json::object()); // 49 additif schéma 17
+      if(!v.is_object()) v=json::object();
+      try{ std::string m=v.value("pet_mode",std::string("ia"));
+        ng.pet_mode49=(m=="procedural")?"procedural":"ia";
+      }catch(...){ ng.pet_mode49="ia"; }
+      try{ ng.counts49=v.value("counts",std::map<std::string,int>{});
+        for(auto it=ng.counts49.begin();it!=ng.counts49.end();)
+          if(!route46_id_ok(it->first)) it=ng.counts49.erase(it);
+          else { it->second=std::clamp(it->second,0,1000000); ++it; }
+      }catch(...){ ng.counts49.clear(); }
+      try{ ng.journal49=v.value("journal",std::vector<std::string>{});
+        for(auto& h:ng.journal49) h=clean47_label(h,200);
+        if(ng.journal49.size()>40) ng.journal49.erase(ng.journal49.begin(),ng.journal49.end()-40);
+      }catch(...){ ng.journal49.clear(); }
+    }catch(...){ /* v49 absent/corrompu : défaut IA, sauvegarde gardée */ }
     ng.schema=17; ng.schema_v2=17;
     if(ng.inventory.empty()){ ng.inventory["carte_soin"]=2; ng.inventory["carte_bouclier"]=1; }
     if(ng.discovered_nodes.empty()) ng.discovered_nodes.push_back("0,0");
@@ -6717,7 +6755,7 @@ json snapshot(int64_t now, bool full=false) {
         {"owned",owned},{"discovered",discovered},{"species_count",2}}); }
   }
   s["island14"]=island14_json(); s["idle14"]=idle14_json(now);
-  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now); s["modes45"]=modes45_json(now); s["modes46"]=modes46_json(now); s["modes47"]=modes47_json(now); s["v48"]=v48_json(now);
+  s["village14"]=village14_json(now); s["modes14"]=modes14_json(now); s["modes30"]=modes30_json(now); s["modes31"]=modes31_json(now); s["modes32"]=modes32_json(now); s["legend33"]=legend33_json(now); s["modes34"]=modes34_json(now); s["modes35"]=modes35_json(now); s["modes36"]=modes36_json(now); s["modes37"]=modes37_json(now); s["modes38"]=modes38_json(now); s["modes39"]={{"kingdom_empty",true},{"raid_owned_pets_only",true},{"direction","Castle Clash + Yo-kai Watch + Pokemon"},{"assets","IA originaux anime39"}}; s["modes40"]={{"interactions",g.interact40_count},{"kinds",g.interact40_kinds},{"duel_wins",g.duel40_wins},{"duel_played",g.duel40_played},{"assets","IA originaux anime40"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes41"]={{"simple",true},{"combat_fixed_view",true},{"raid_chosen_pets_only",true},{"assets","IA originaux anime41"},{"direction","Castle Clash + Yo-kai Watch + Pokemon"}}; s["modes42"]=modes42_json(now); s["modes43"]=modes43_json(now); s["modes44"]=modes44_json(now); s["modes45"]=modes45_json(now); s["modes46"]=modes46_json(now); s["modes47"]=modes47_json(now); s["v48"]=v48_json(now); s["v49"]=v49_json(now);
   s["bubble13"]=bubble13_json(now);
   s["kingdom13"]=kingdom13_json(now);
   s["diagnostic"]={{"log",g.diagnostic_log},{"schema",17},
@@ -9790,6 +9828,23 @@ std::string handle_command_inner33(const std::string& command_json) {
           {"pet_ids",ids},{"active",false}});
       }
       return respond48(false,"Opération 48 inconnue",json::object());
+    }
+    if(op.rfind("v49_",0)==0){ // 49 pets IA toutes les facettes
+      auto respond49=[&](bool ok,const std::string& msg,const json& result){
+        json r=respond(ok,msg,now); r["v49_result"]=result; return r.dump(); };
+      if(op=="v49_pet_mode"){
+        std::string mode=cmd.value("mode",std::string(""));
+        if(mode!="ia"&&mode!="procedural")
+          return respond49(false,"Mode pets : \"ia\" ou \"procedural\" requis",
+            {{"pet_mode",g.pet_mode49}});
+        g.pet_mode49=mode; g.counts49["pet_mode"]++;
+        std::string m=mode=="ia"
+          ?"🐉 Pets du royaume : IA toutes les vues — tes pets de la fiche, de tous les côtés"
+          :"🐉 Pets du royaume : 3D procédural 48";
+        journal49_push(m);
+        return respond49(true,m,{{"pet_mode",g.pet_mode49},{"views",8}});
+      }
+      return respond49(false,"Opération 49 inconnue",json::object());
     }
     if(op.rfind("dim43_",0)==0){ // 43 dimensions : menu 2D, MMO 4D, sauvage 5D, jeux, style
       auto bump43=[&](const std::string& k){ g.counts43[k]++; };

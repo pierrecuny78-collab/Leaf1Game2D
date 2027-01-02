@@ -75,6 +75,7 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
     private volatile List<World3DGeometry.Pet> pets = new ArrayList<>();
     private volatile int selectedUid = -1, theme = 2, quality = 3, weather = 0, districts = 1, islandRing = 0;
     private volatile boolean calm = false, night = false;
+    private volatile boolean petModeIA49 = true; // 49 pets IA toutes les vues (défaut)
     private volatile float avatarX = 0, avatarZ = 8, targetX = -999, targetZ = -999;
     private volatile float velX = 0, velZ = 0, joyX = 0, joyZ = 0;
     // Caméra : cibles (gestes) et valeurs courantes interpolées.
@@ -123,6 +124,14 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                     + pet.variant * 19L + (pet.shiny ? 23 : 0) + (int) (pet.bubbleSize * 10);
         if (sig != petsSignature) { petsSignature = sig; pets = np; dynamicVersion++; }
     }
+    /** 49 : true = pets IA turnaround (même artwork que Menu/fiche, vue
+     *  selon l'angle caméra), false = modèles 3D procéduraux 48. */
+    public void setPetMode49(boolean ia) {
+        if (petModeIA49 == ia) return;
+        petModeIA49 = ia; dynamicVersion++;
+        try { requestRender(); } catch (Throwable ignored) {}
+    }
+    public boolean petModeIA49() { return petModeIA49; }
     public void setAvatar(float x, float z) { avatarX = x; avatarZ = z; velX = 0; velZ = 0; }
     public float avatarX() { return avatarX; }
     public float avatarZ() { return avatarZ; }
@@ -159,7 +168,8 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         return Math.round(fpsEma) + " fps • " + drawnTriangles + " tris • "
                 + drawCalls + " draws • Q" + effectiveQuality
                 + (quality == 3 ? " auto" : "")
-                + " • 3D47 statique x" + staticRebuilds + " animé x" + dyn47Rebuilds;
+                + " • 3D47 statique x" + staticRebuilds + " animé x" + dyn47Rebuilds
+                + (petModeIA49 ? " • pets IA 8 vues" : " • pets 3D procéduraux");
     }
     private static float clamp(float v, float a, float b) { return Math.max(a, Math.min(b, v)); }
 
@@ -205,36 +215,29 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
      *  fumée, eau, cristaux), coordonnées monde absolues, base au terrain. */
     float[] buildDyn47(float time, int q) {
         java.util.List<float[]> parts47 = new ArrayList<>();
-        int maxPets = q == 0 ? 4 : q == 1 ? 6 : 8;
-        int n = Math.min(maxPets, pets == null ? 0 : pets.size());
-        for (int i = 0; i < n; i++) {
-            World3DGeometry.Pet pet = pets.get(i);
-            double a = i * 2.399963 + 2.6 + Math.sin(time * 0.35f + i * 1.7f) * 0.35f;
-            float ox = (float) Math.cos(a) * (3.0f + (i % 3) * 1.3f);
-            float oz = (float) Math.sin(a) * (2.6f + (i % 2) * 1.2f);
-            float x = avatarX + ox, z = avatarZ + oz;
-            float y = World3DGeometry.terrainHeight(x, z, theme);
-            float walk = calm ? 0f : time * 6f + i * 1.3f;
-            parts47.add(Models47.pet(pet.plan, pet.element, pet.stage, pet.seed,
-                    pet.shiny, x, y, z, (float) (a + Math.PI / 2),
-                    (1.05f + pet.stage * 0.11f) * (pet.shiny ? 1.08f : 1f),
-                    walk, pet.flying, q));
+        // 49 placements partagés : modèle procédural 48 ou sprite IA 49,
+        // même position/direction/échelle. En mode IA, ici seulement
+        // l'ombre de contact au sol (le pet est dessiné en billboard
+        // turnaround par drawSprites, vue selon l'angle caméra).
+        for (World3DGeometry.PetPlace pl : World3DGeometry.petPlacements(
+                entities, pets, avatarX, avatarZ, time, calm, q)) {
+            float y = World3DGeometry.terrainHeight(pl.x, pl.z, theme);
+            if (petModeIA49) {
+                if (!pl.follower) // suiveurs : ombre déjà dans buildDynamic
+                    parts47.add(Models47.groundShadow49(pl.x, y, pl.z,
+                            0.85f * pl.scale, pl.flying));
+            } else {
+                parts47.add(Models47.pet(pl.plan, pl.element, pl.stage, pl.seed,
+                        pl.shiny, pl.x, y, pl.z, pl.heading, pl.scale,
+                        calm ? 0f : time * (pl.follower ? 6f : 5.5f) + pl.phase,
+                        pl.flying, q));
+            }
         }
         if (entities != null) for (World3DGeometry.Entity e : entities) {
-            float y = World3DGeometry.terrainHeight(e.x, e.z, theme);
-            if ("pet16".equals(e.kind) || "pet47".equals(e.kind) || "boss16".equals(e.kind)) {
-                float ph = e.seed * 0.37f;
-                float wx = calm ? e.x : e.x + (float) Math.sin(time * 0.45f + ph) * 1.1f;
-                float wz = calm ? e.z : e.z + (float) Math.cos(time * 0.38f + ph) * 0.9f;
-                float wy = World3DGeometry.terrainHeight(wx, wz, theme);
-                float sc = "boss16".equals(e.kind) ? 2.7f
-                        : 0.95f + Math.max(0, e.stage) * 0.09f;
-                parts47.add(Models47.pet(e.plan, e.element,
-                        Math.max(0, e.stage), e.seed, e.shiny, wx, wy, wz,
-                        (float) Math.atan2(Math.cos(time * 0.45f + ph),
-                                -Math.sin(time * 0.38f + ph)),
-                        sc, calm ? 0f : time * 5.5f + ph, false, q));
-            } else if (q > 0 || "ferme".equals(e.item)) {
+            if ("pet16".equals(e.kind) || "pet47".equals(e.kind)
+                    || "boss16".equals(e.kind)) continue;
+            if (q > 0 || "ferme".equals(e.item)) {
+                float y = World3DGeometry.terrainHeight(e.x, e.z, theme);
                 float sc = "habitat".equals(e.kind) ? 1.25f
                         : "tower".equals(e.kind) ? 1.05f
                         : "decor".equals(e.kind) ? 0.8f : 1.12f;
@@ -297,8 +300,10 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         private FloatBuffer uploadBuf;
         // 29.0 billboards sprites détourés.
         private int spriteProgram, spPos, spUv, spMvp, spTex, spTint;
-        private final int[][] spriteTex = {new int[16], new int[192], new int[16], new int[16]};
+        private final int[][] spriteTex = {new int[16], new int[192], new int[16], new int[16], new int[264]}; // 49 groupe 4 = atlas turnaround Turn49.key
         private final List<World3DGeometry.Sprite> sprites = new ArrayList<>();
+        private final java.util.Map<Integer, Integer> prevView49 =
+                new java.util.HashMap<>(); // 49 hystérésis de vue par pet
         private float[] spriteVerts = new float[128 * 30];
         private FloatBuffer spriteBuf;
         private float eyeXf, eyeYf, eyeZf;
@@ -565,12 +570,18 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
         /** Texture d'un sprite détouré, décodée à la demande (1024 -> 256)
          *  sur le fil GL ; 0 = échec définitif pour cet art. */
         private int spriteTexture(int group, int art) {
-            if (group < 0 || group > 3) return 0;
+            if (group < 0 || group > 4) return 0;
             int[] ids = spriteTex[group];
             art = Math.floorMod(art, ids.length);
             if (ids[art] >= 0) return ids[art];
             String path;
-            if (group == 0) path = String.format("anime39/building%02d.webp", art % 16);
+            if (group == 4) { // 49 atlas IA 8 vues : art = bande*100 + index
+                int band = Math.max(0, Math.min(2, art / 100));
+                int idx = art % 100;
+                path = "turn49/" + Turn49.BAND_NAMES[band] + "/pet"
+                        + String.format("%02d", idx) + ".webp";
+            }
+            else if (group == 0) path = String.format("anime39/building%02d.webp", art % 16);
             else if (group == 3) path = String.format("anime39/effect%02d.webp", art % 16);
             else if (group == 2) path = String.format("anime39/effect%02d.webp", art % 16);
             else {
@@ -609,7 +620,8 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
          *  test de profondeur contre le sol, écriture profondeur coupée. */
         private int[] drawSprites(float time) {
             World3DGeometry.fillSprites(sprites, entities, pets, avatarX, avatarZ,
-                    theme, effectiveQuality, districts, islandRing);
+                    theme, effectiveQuality, districts, islandRing,
+                    time, calm, petModeIA49);
             int n = sprites.size();
             if (n == 0) return new int[]{0, 0};
             // Tri insertion par distance œil décroissante (n ~ 90, zéro alloc).
@@ -634,11 +646,25 @@ public final class World3DView extends GLSurfaceView implements World3DRenderer 
                 World3DGeometry.Sprite sp = sprites.get(i);
                 texOf[i] = spriteTexture(sp.group, sp.art);
                 float bobY = calm ? 0f : (float) Math.sin(time * 2.2f + sp.phase) * sp.bob;
-                float baseY = sp.y + 0.05f + bobY;
+                // 49 pieds de l'atlas à 308/320 : base du quad sous le sol de
+                // 12/320 de hauteur pour que les pieds touchent exactement.
+                float baseY = sp.group == 4
+                        ? sp.y - sp.h * (12f / 320f) + Math.abs(bobY)
+                                + (sp.flying ? 0.85f : 0f)
+                        : sp.y + 0.05f + bobY;
                 float hw = sp.w / 2f;
                 float lx = sp.x - rx * hw, lz = sp.z - rz * hw;
                 float rgtx = sp.x + rx * hw, rgtz = sp.z + rz * hw;
                 float u0 = sp.flip ? 1f : 0f, u1 = sp.flip ? 0f : 1f;
+                if (sp.group == 4) {
+                    // 49 vue IA selon l'angle caméra/direction, hystérésis
+                    // par identité de pet ; cellule UV de l'atlas 8 vues.
+                    int prev = prevView49.getOrDefault(sp.key, -1);
+                    int view49 = Turn49.viewFor(Turn49.relAngle(
+                            eyeXf, eyeZf, sp.x, sp.z, sp.heading), prev);
+                    prevView49.put(sp.key, view49);
+                    u0 = view49 / 8f; u1 = (view49 + 1) / 8f;
+                }
                 // Deux triangles ; v=0 en haut (lignes Bitmap haut -> bas).
                 vi = putVert(vi, lx, baseY, lz, u0, 1f);
                 vi = putVert(vi, rgtx, baseY, rgtz, u1, 1f);

@@ -255,6 +255,14 @@ public class MainActivity extends Activity {
     private int loadingMode() { return prefs.getInt("loading_mode", 1); } // 0 rapide, 1 normal, 2 réduit
     private int glQuality() { return calmMode() ? 0 : prefs.getInt("gl_quality", 3); } // 0 Calme 1 Équilibré 2 Élevé 3 Auto LOD FPS
     private boolean glEnabled() { return !safeStartup && prefs != null && prefs.getBoolean("gl_enabled", true); }
+    /** 49 pets du royaume : IA toutes les vues (défaut, même artwork que
+     *  Menu/fiche) ou 3D procédural 48. Persisté moteur v49 + prefs miroir. */
+    private boolean petModeIA49() {
+        JSONObject v49 = state == null ? null : state.optJSONObject("v49");
+        if (v49 != null && v49.has("pet_mode"))
+            return !"procedural".equals(v49.optString("pet_mode"));
+        return prefs == null || prefs.getBoolean("pet_mode49_ia", true);
+    }
     private void cancelTransition() {
         if (transitionClear != null) { handler.removeCallbacks(transitionClear); transitionClear = null; }
         transitionUntil = 0; transitionDuration = 0;
@@ -1220,9 +1228,9 @@ public class MainActivity extends Activity {
                 if (raidAudio != null) raidAudio.play(name);
             }
         });
-        if (raid3DView != null) raid3DView.setBattle(raidBattle);
+        if (raid3DView != null) { raid3DView.setPetMode49(petModeIA49()); raid3DView.setBattle(raidBattle); }
         preloadRaidDeck37();
-        if (raidFilamentView != null) raidFilamentView.setBattle(raidBattle);
+        if (raidFilamentView != null) { raidFilamentView.setPetMode49(petModeIA49()); raidFilamentView.setBattle(raidBattle); }
         restoreRaidCamera38(); // 38 angle/zoom retrouvés, défaut isométrique -35°
         if (raidAssets != null) {
             raidAssets.preload("biomes", raidBattle.biome, 1400, () -> { if (view != null) view.postInvalidate(); });
@@ -1246,7 +1254,9 @@ public class MainActivity extends Activity {
     }
     private String raidRendererLabel() {
         if (raidUseFilament() && raidFilamentView.isReady())
-            return "Rendu: Filament 3D — bâtiments au sol + " + raidFilamentView.glbUnitCount() + " pets GLB";
+            return petModeIA49()
+                    ? "Rendu: Filament 3D — bâtiments au sol + tes pets IA de toutes les vues"
+                    : "Rendu: Filament 3D — bâtiments au sol + " + raidFilamentView.glbUnitCount() + " pets GLB";
         if (raid3DView != null && !safeStartup && raid3DView.isReady())
             return "Rendu: OpenGL 3D — bâtiments et pets au sol";
         return "Rendu: Sprites secours";
@@ -1605,6 +1615,7 @@ public class MainActivity extends Activity {
             World3DGeometry.Pet pet = new World3DGeometry.Pet(
                     Math.floorMod(sp.optInt("visual_seed", sp.optInt("seed", i + 1)) * 31 + bodyPlanOf(sp) * 7 + sp.optInt("element") * 13, 64),
                     sp.optInt("element"), d.optInt("stage"), bodyPlanOf(sp), 0, 0);
+            pet.visual = petArt48(d); // 49 même artwork IA que Menu/fiche
             pet.bubble = false; // 15.0 : taps à bulles supprimés, pets animaux normaux
             pet.shiny = d.optBoolean("shiny");
             pet.variant = d.optInt("size_tier") >= 2 ? 4 : d.optInt("form") > 0 ? 3
@@ -1629,6 +1640,7 @@ public class MainActivity extends Activity {
                         (float) (wp.optDouble("fy", 500) / 1000.0 - 0.5) * 38f,
                         2, sp.optInt("element"), bodyPlanOf(sp));
                 we.plan = bodyPlanOf(sp); we.stage = 2; we.seed = wp.optInt("visual_index", pi);
+                we.visual = we.seed; // 49
                 entities.add(we);
             }
         }
@@ -1662,6 +1674,7 @@ public class MainActivity extends Activity {
                     pe.plan = pd.optInt("body_plan", bodyPlanOf(dsp));
                     pe.stage = pd.optInt("stage"); pe.shiny = pd.optBoolean("shiny");
                     pe.seed = pd.optInt("visual_index", pd.optInt("id"));
+                    pe.visual = pe.seed; // 49 même artwork IA que la fiche
                     entities.add(pe);
                 }
             }
@@ -1678,6 +1691,8 @@ public class MainActivity extends Activity {
         int theme = island == null ? 2 : island.optInt("theme", 2);
         JSONObject kingdom13 = state.optJSONObject("kingdom13");
         int districts = kingdom13 == null ? 1 : kingdom13.optInt("districts_unlocked", 1);
+        if (world3DView instanceof World3DView)
+            ((World3DView) world3DView).setPetMode49(petModeIA49());
         world3DView.setScene(entities, pets, selectedWorldUid >= 0 ? selectedWorldUid : selectedPlacementUid, theme, glQuality(), calmMode(), districts, islandRing);
         if (world3dIsland != islandId) {
             world3dIsland = islandId;
@@ -2389,6 +2404,36 @@ public class MainActivity extends Activity {
             String path = "anime41/" + name + ".webp"; Bitmap b = artCache.get(path);
             if (b == null) { b = decodeSampledAsset(path, 1280); if (b != null) artCache.put(path, b); }
             return b;
+        }
+        /** 49 atlas turnaround IA 8 vues d'un pet (visual_index + stade),
+         *  cache borné partagé avec les artworks. */
+        private Bitmap turn49Bitmap(int visual, int stage) {
+            String path = Turn49.path(visual, stage);
+            Bitmap b = artCache.get(path);
+            if (b == null) {
+                b = decodeSampledAsset(path, 2048);
+                if (b != null) artCache.put(path, b);
+            }
+            return b;
+        }
+        /** 49 dessine une vue IA du pet, pieds sur groundY, ratio natif. */
+        private boolean drawTurn49(Canvas c, int visual, int stage, int view,
+                                   float cx, float groundY, float height,
+                                   boolean shiny) {
+            Bitmap b = turn49Bitmap(visual, stage);
+            if (b == null) return false;
+            int cellW = b.getWidth() / 8;
+            int v = Math.max(0, Math.min(7, view));
+            float w = height * (Turn49.CELL_W / (float) Turn49.CELL_H);
+            float top = groundY - height * (Turn49.FEET_Y / (float) Turn49.CELL_H);
+            paint.setShader(null); paint.setAlpha(255);
+            if (shiny) paint.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                    0xFFFFD54F, android.graphics.PorterDuff.Mode.MULTIPLY));
+            c.drawBitmap(b, new android.graphics.Rect(v * cellW, 0, (v + 1) * cellW, b.getHeight()),
+                    new RectF((cx - w / 2) * u(), top * u(),
+                            (cx + w / 2) * u(), (top + height) * u()), paint);
+            paint.setColorFilter(null);
+            return true;
         }
         private void drawAnime41Cover(Canvas c, String name, float x, float y, float w, float h) {
             Bitmap b = anime41Bitmap(name); if (b == null) { drawAnime40Cover(c, "menu", x, y, w, h); return; }
@@ -3673,19 +3718,29 @@ public class MainActivity extends Activity {
             nextSilhouette = mystery || (!sp.optBoolean("discovered") && d == null);
             // Taille croissante par palier : le pet grandit vraiment à l'écran.
             float petSize37 = 13f + stage * 1.55f;
-            c.save(); c.scale((float) Math.cos(petYaw37), 1f, (2 + artW / 2f) * u(), (y + artH / 2f) * u());
-            drawDragonEx(c, 2 + artW / 2f, y + artH / 2f + 1, petSize37, sp, stage, false, d);
-            c.restore();
+            // 49 rotation réelle : les 8 vues IA du même pet défilent au
+            // toucher/glisser, plus d'écrasement horizontal simulé.
+            int view49 = Math.floorMod(Math.round(petYaw37 / (float) (Math.PI / 4)), 8);
+            int visual49 = d != null ? petArt48(d)
+                    : Math.floorMod(sp.optInt("visual_seed", sp.optInt("seed", 1)) * 31
+                            + bodyPlanOf(sp) * 7 + sp.optInt("element") * 13, 64);
+            boolean turnOk49 = !mystery && drawTurn49(c, visual49, stage, view49,
+                    2 + artW / 2f, y + artH - 4.5f, petSize37 * 1.55f,
+                    d != null && d.optBoolean("shiny"));
+            if (!turnOk49)
+                drawDragonEx(c, 2 + artW / 2f, y + artH / 2f + 1, petSize37, sp, stage, false, d);
             // 41 aucun héros/armure géométrique par-dessus le pet.
             popGLClip();
-            touch(2, y, artW, artH - 5, () -> { petYaw37 += (float) (Math.PI / 2);
-                if (petYaw37 > Math.PI * 1.5f) petYaw37 = 0f; invalidate(); });
+            touch(2, y, artW, artH - 5, () -> { petYaw37 += (float) (Math.PI / 4);
+                if (petYaw37 >= Math.PI * 2f) petYaw37 -= (float) (Math.PI * 2);
+                invalidate(); }); // 49 vue suivante des 8 facettes
             if (mystery) textCenter(c, "?", 2 + artW / 2f, y + artH / 2f + 3, 9f, 0xFFFFE58A, true);
             textCenterFit(c, mystery
                             ? "Forme mystère ? • nourris-le pour l'atteindre"
                             : "Forme " + (stage + 1) + "/9 • " + stageNames[Math.min(9, stage + 1)]
-                              + " • vue " + (Math.abs(Math.cos(petYaw37)) > 0.7f ? (Math.cos(petYaw37) > 0 ? "Face" : "Dos") : "Profil")
-                              + " (touche le pet pour tourner)"
+                              + " • vue " + Turn49.VIEW_NAMES[Math.floorMod(
+                                    Math.round(petYaw37 / (float) (Math.PI / 4)), 8)]
+                              + " (touche le pet : 8 vues de tous les côtés)"
                               + " • " + stageSkill10(sp, stage),
                     2 + artW / 2f, y + artH - 2.2f, 3.4f, 0xFFFFE58A, true, artW - 4);
             // Panneau identité à droite
@@ -10439,7 +10494,25 @@ public class MainActivity extends Activity {
                             + Math.hypot(upz[0] - ug[0], upz[1] - ug[1])) * 0.5f / u();
                     float size = Math.max(4f, Math.min(26f, (u.hero ? 5.2f : 3.9f) * uunit));
                     boolean glb3D = filament3D && raidFilamentView != null && raidFilamentView.isUnit3D(u);
-                    if (!glb3D && filament3D) {
+                    if (petModeIA49()) {
+                        // 49 raid : même pet IA que la fiche, vue selon
+                        // l'angle caméra raid / direction de l'unité.
+                        float yaw49 = raidCameraState38()[0];
+                        float eyeX49 = (float) Math.sin(yaw49), eyeZ49 = (float) Math.cos(yaw49);
+                        float head49 = u.friendly ? (float) Math.PI : 0f;
+                        if (u.targetBuilding != null)
+                            head49 = (float) Math.atan2(u.targetBuilding.x - u.x,
+                                    u.targetBuilding.z - u.z);
+                        else if (u.targetUnit != null)
+                            head49 = (float) Math.atan2(u.targetUnit.x - u.x,
+                                    u.targetUnit.z - u.z);
+                        int view49 = Turn49.viewFor(Math.atan2(eyeX49, eyeZ49) - head49, -1);
+                        int stage49 = u.petStage >= 0 ? u.petStage : (u.hero ? 7 : 4);
+                        if (!drawTurn49(c, u.cardArt, stage49, view49, sx,
+                                sy + (u.flying ? size * 0.30f : 0f), size * 1.02f, false))
+                            drawArtCellAnim(c, u.cardArt, sx, sy - size * 0.42f,
+                                    size * 0.52f, !u.friendly, u.element, stage49, 3, 0.9f);
+                    } else if (!glb3D && filament3D) {
                         // 47 pet GLB en chargement : sprite exact en attendant.
                         int pet = u.cardArt;
                         drawArtCellAnim(c, pet, sx, sy - size * 0.42f, size * 0.52f, !u.friendly,
@@ -13418,6 +13491,19 @@ public class MainActivity extends Activity {
             button(c, 67, y, 30, 10, calmMode() ? "🌙 Mode calme oui" : "✨ Animations oui", 0xFF312E81,
                     () -> { prefs.edit().putBoolean("calm", !calmMode()).apply(); invalidate(); });
             y += 13;
+            // 49 pets du royaume : IA toutes les vues (défaut) / 3D procédural 48.
+            button(c, 3, y, 94, 10, petModeIA49()
+                            ? "🐉 Pets du royaume : IA toutes les vues (8 facettes) — toucher pour 3D procédural"
+                            : "🐉 Pets du royaume : 3D procédural 48 — toucher pour IA toutes les vues",
+                    0xFF6D28D9, () -> {
+                        boolean next = !petModeIA49();
+                        prefs.edit().putBoolean("pet_mode49_ia", next).apply();
+                        command("v49_pet_mode", extra("mode", next ? "ia" : "procedural"), true);
+                        if (world3DView instanceof World3DView)
+                            ((World3DView) world3DView).setPetMode49(next);
+                        invalidate();
+                    });
+            y += 13;
             button(c, 3, y, 45, 10, "🔤 Texte : " + Math.round(textScale() * 100) + " %", 0xFF312E81,
                     () -> {
                         float next = textScale() >= 1.3f ? 0.9f : textScale() + 0.2f;
@@ -13459,7 +13545,7 @@ public class MainActivity extends Activity {
                 }
             }
             y += 4;
-            textCenter(c, "Leaf of Legend 24.0.0 — gacha japonais strict, pets individuels détourés, Lobby, Citadelle dragon manipulable, Œufs (Index), Combat, aucun achat réel, aucune pub.",
+            textCenter(c, "Leaf of Legend 49.0.0 — pets IA de toutes les facettes, gacha japonais strict, pets individuels détourés, Lobby, Citadelle dragon manipulable, Œufs (Index), Combat, aucun achat réel, aucune pub.",
                     50, y + 4, 3.4f, 0xFF81C784, false);
             return y + 9;
         }

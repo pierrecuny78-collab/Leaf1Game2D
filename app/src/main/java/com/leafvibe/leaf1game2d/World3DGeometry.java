@@ -21,6 +21,7 @@ public final class World3DGeometry {
         public int uid, level = 1, element = 2, seed = 1, rot = 0;
         // 47 pets 3D / récolte prête / dégâts (additif, défauts sûrs).
         public int plan = 0, stage = 0; public boolean shiny = false, ready = false;
+        public int visual = -1; // 49 visual_index canonique (artwork IA)
         public float hpFrac = 1f;
         public String kind = "decor", item = "arbre", label = "";
         public float x, z; // monde -30..30
@@ -42,6 +43,7 @@ public final class World3DGeometry {
 
     public static final class Pet {
         public int seed, element, stage, plan;
+        public int visual = -1; // 49 visual_index canonique (artwork IA)
         public float x, z, scale = 1f;
         public boolean shiny, flying;
         public boolean bubble; public int variant; public float bubbleSize = 1f;
@@ -60,6 +62,63 @@ public final class World3DGeometry {
         public int group, art;
         public float x, y, z, w, h, phase, bob;
         public boolean flip;
+        // 49 pet IA turnaround : group=4, art=Turn49.key, heading = direction
+        // du pet (sin,cos), key = identité stable pour l'hystérésis de vue.
+        public float heading = 0f;
+        public int key = -1;
+        public boolean shiny = false, flying = false;
+    }
+
+    /** 49 placement d'un pet du royaume (suiveur, habitat, errant, boss) :
+     *  source unique partagée par le modèle procédural 48 (buildDyn47) et
+     *  le sprite IA turnaround 49 (fillSprites) — même position, même
+     *  direction, même échelle, seul le dessin change. */
+    public static final class PetPlace {
+        public float x, z, heading, scale, phase;
+        public int visual, stage, plan, element, seed, key;
+        public boolean shiny, flying, follower;
+    }
+
+    public static java.util.List<PetPlace> petPlacements(
+            List<Entity> entities, List<Pet> followers,
+            float avatarX, float avatarZ, float time, boolean calm, int quality) {
+        java.util.List<PetPlace> out = new ArrayList<>();
+        int maxPets = quality == 0 ? 4 : quality == 1 ? 6 : 8;
+        int n = Math.min(maxPets, followers == null ? 0 : followers.size());
+        for (int i = 0; i < n; i++) {
+            Pet pet = followers.get(i);
+            double a = i * 2.399963 + 2.6 + Math.sin(time * 0.35f + i * 1.7f) * 0.35f;
+            PetPlace pl = new PetPlace();
+            pl.x = avatarX + (float) Math.cos(a) * (3.0f + (i % 3) * 1.3f);
+            pl.z = avatarZ + (float) Math.sin(a) * (2.6f + (i % 2) * 1.2f);
+            pl.heading = (float) (a + Math.PI / 2);
+            pl.scale = (1.05f + pet.stage * 0.11f) * (pet.shiny ? 1.08f : 1f);
+            pl.phase = i * 1.3f;
+            pl.visual = pet.visual >= 0 ? pet.visual : pet.seed;
+            pl.stage = pet.stage; pl.plan = pet.plan; pl.element = pet.element;
+            pl.seed = pet.seed; pl.shiny = pet.shiny; pl.flying = pet.flying;
+            pl.follower = true; pl.key = 1000 + i;
+            out.add(pl);
+        }
+        if (entities != null) for (Entity e : entities) {
+            if (!"pet16".equals(e.kind) && !"pet47".equals(e.kind)
+                    && !"boss16".equals(e.kind)) continue;
+            float ph = e.seed * 0.37f;
+            PetPlace pl = new PetPlace();
+            pl.x = calm ? e.x : e.x + (float) Math.sin(time * 0.45f + ph) * 1.1f;
+            pl.z = calm ? e.z : e.z + (float) Math.cos(time * 0.38f + ph) * 0.9f;
+            pl.heading = (float) Math.atan2(Math.cos(time * 0.45f + ph),
+                    -Math.sin(time * 0.38f + ph));
+            pl.scale = "boss16".equals(e.kind) ? 2.7f
+                    : 0.95f + Math.max(0, e.stage) * 0.09f;
+            pl.phase = ph;
+            pl.visual = e.visual >= 0 ? e.visual : e.seed;
+            pl.stage = Math.max(0, e.stage); pl.plan = e.plan;
+            pl.element = e.element; pl.seed = e.seed; pl.shiny = e.shiny;
+            pl.flying = false; pl.follower = false; pl.key = 2000 + e.uid;
+            out.add(pl);
+        }
+        return out;
     }
 
     public static int tier(int level) {
@@ -524,11 +583,37 @@ public final class World3DGeometry {
                                    List<Pet> followers, float avatarX, float avatarZ,
                                    int theme, int quality, int districtsUnlocked,
                                    int islandRing) {
+        fillSprites(out, entities, followers, avatarX, avatarZ, theme, quality,
+                districtsUnlocked, islandRing, 0f, false, false);
+    }
+
+    /** 49 : marqueur joueur + (mode IA) pets turnaround détourés posés au
+     *  sol, vue choisie côté vue selon l'angle caméra/direction du pet. */
+    public static void fillSprites(List<Sprite> out, List<Entity> entities,
+                                   List<Pet> followers, float avatarX, float avatarZ,
+                                   int theme, int quality, int districtsUnlocked,
+                                   int islandRing, float time, boolean calm,
+                                   boolean petModeIA) {
         int idx = 0;
-        // 47 bâtiments/pets/décors = modèles 3D (statique + dynamique).
+        // 47 bâtiments/décors = modèles 3D (statique + dynamique).
         // Seul le marqueur joueur reste un effet détouré au sol.
         idx = put(out, idx, 3, 15, avatarX, terrainHeight(avatarX, avatarZ, theme), avatarZ,
                 3.7f, 3.7f, 0f, 0.12f, false);
+        if (petModeIA) {
+            for (PetPlace pl : petPlacements(entities, followers, avatarX, avatarZ,
+                    time, calm, quality)) {
+                float y = terrainHeight(pl.x, pl.z, theme);
+                float h = 2.05f * pl.scale;
+                float w = h * (Turn49.CELL_W / (float) Turn49.CELL_H);
+                Sprite sp = nextSprite(out, idx);
+                sp.group = 4; sp.art = Turn49.key(pl.visual, pl.stage);
+                sp.x = pl.x; sp.y = y; sp.z = pl.z; sp.w = w; sp.h = h;
+                sp.phase = pl.phase; sp.bob = pl.flying ? 0.30f : 0.05f;
+                sp.flip = false; sp.heading = pl.heading; sp.key = pl.key;
+                sp.shiny = pl.shiny; sp.flying = pl.flying;
+                idx++;
+            }
+        }
         while (out.size() > idx) out.remove(out.size() - 1);
     }
 

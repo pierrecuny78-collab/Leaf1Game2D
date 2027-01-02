@@ -3236,3 +3236,56 @@ TEST_CASE("48 sauvegarde migration v47 round-trip corrompu", "[v48]") {
     REQUIRE(st["dragons"].size() == 3);
     REQUIRE(st["v48"]["expedition"]["active"] == false); }
 }
+
+TEST_CASE("49 pets IA toutes les facettes mode migration", "[v49]") {
+  reset_game();
+  const int64_t now = 49LL * 86400 + 3600;
+  REQUIRE(cmd("new_game", now)["ok"] == true);
+  auto st = cmd("state", now)["state"];
+  REQUIRE(st.contains("v49"));
+  REQUIRE(st["v49"]["pet_mode"] == "ia"); // défaut : IA toutes les vues
+  REQUIRE(st["v49"]["views"] == 8);
+  REQUIRE(st["v49"]["view_names"].size() == 8);
+  REQUIRE(st["v49"]["atlas"]["baby"] == 16);
+  REQUIRE(st["v49"]["atlas"]["mid"] == 16);
+  REQUIRE(st["v49"]["atlas"]["titan"] == 64);
+  REQUIRE(st["v49"]["atlas"]["total"] == 96);
+  REQUIRE(st["v49"]["atlas"]["views_total"] == 768);
+  // Bascule procédural puis retour IA, payload exact de l'interface.
+  auto r1 = cmd("v49_pet_mode", now, {{"mode", "procedural"}});
+  REQUIRE(r1["ok"] == true);
+  REQUIRE(r1["v49_result"]["pet_mode"] == "procedural");
+  REQUIRE(cmd("state", now)["state"]["v49"]["pet_mode"] == "procedural");
+  auto r2 = cmd("v49_pet_mode", now, {{"mode", "ia"}});
+  REQUIRE(r2["ok"] == true);
+  REQUIRE(cmd("state", now)["state"]["v49"]["pet_mode"] == "ia");
+  // Mode invalide refusé sans changer le réglage.
+  auto r3 = cmd("v49_pet_mode", now, {{"mode", "3d"}});
+  REQUIRE(r3["ok"] == false);
+  REQUIRE(cmd("state", now)["state"]["v49"]["pet_mode"] == "ia");
+  REQUIRE(cmd("v49_inconnu", now)["ok"] == false);
+  // Sauvegarde : bloc v49 présent, round-trip, migration 48 sans v49,
+  // v49 corrompu par champ = défaut IA sans perte du reste.
+  REQUIRE(cmd("v49_pet_mode", now, {{"mode", "procedural"}})["ok"] == true);
+  std::string save = export_save();
+  REQUIRE(save.find("\"v49\"") != std::string::npos);
+  int64_t gold = cmd("state", now)["state"]["gold"].get<int64_t>();
+  size_t dragons = cmd("state", now)["state"]["dragons"].size();
+  REQUIRE(import_save(save));
+  REQUIRE(cmd("state", now)["state"]["v49"]["pet_mode"] == "procedural");
+  { auto sv = json::parse(save); sv.erase("v49"); // sauvegarde 48
+    REQUIRE(import_save(sv.dump()));
+    st = cmd("state", now)["state"];
+    REQUIRE(st["v49"]["pet_mode"] == "ia");
+    REQUIRE(st["dragons"].size() == dragons);
+    REQUIRE(st["gold"].get<int64_t>() == gold); }
+  { auto sv = json::parse(save);
+    sv["v49"] = {{"pet_mode", 42}, {"counts", "x"}, {"journal", 42}};
+    REQUIRE(import_save(sv.dump()));
+    st = cmd("state", now)["state"];
+    REQUIRE(st["v49"]["pet_mode"] == "ia");
+    REQUIRE(st["dragons"].size() == dragons); }
+  { auto sv = json::parse(save); sv["v49"] = "corrompu";
+    REQUIRE(import_save(sv.dump()));
+    REQUIRE(cmd("state", now)["state"]["v49"]["pet_mode"] == "ia"); }
+}

@@ -2234,6 +2234,17 @@ public final class Models47 {
     public static final float PET_WALK_SLEEP = -1000f;
     public static final float PET_WALK_JOY = -2000f;
 
+    /** 49 ombre de contact au sol pour un pet IA turnaround (sprite détouré
+     *  posé dans la scène 3D) : disque sombre plat, base y = terrain. */
+    public static float[] groundShadow49(float x, float y, float z, float r,
+                                         boolean flying) {
+        Pen p = new Pen(x, y, z, 0f, 1f, 1);
+        float rr = Math.max(0.2f, r) * (flying ? 0.62f : 1f);
+        p.disc(0.12f, 0.03f, 0.10f, rr, rr * 0.82f,
+                alpha(SHADOW, flying ? 0.20f : 0.34f), 0);
+        return p.b.build();
+    }
+
     public static float[] pet(int plan, int element, int stage, int seed, boolean shiny,
                               float x, float y, float z, float rot, float scale,
                               float walkPhase, boolean flying, int quality) {

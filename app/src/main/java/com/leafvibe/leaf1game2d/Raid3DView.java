@@ -48,6 +48,9 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
     }
 
     public void setBattle(Raid25.Battle battle) { this.battle = battle; }
+    private volatile boolean petModeIA49 = true;
+    /** 49 : mode IA = ombre au sol ici, pet turnaround par l'overlay Canvas. */
+    public void setPetMode49(boolean ia) { petModeIA49 = ia; }
     public void setActive(boolean active) {
         this.active = active;
         setVisibility(active ? VISIBLE : GONE);
@@ -301,6 +304,10 @@ public final class Raid3DView extends GLSurfaceView implements GLSurfaceView.Ren
         for (Raid25.Unit u : battle.units) {
             if (!u.alive) continue;
             float sc = u.hero ? 1.45f : u.siege ? 1.25f : 1.0f;
+            if (petModeIA49) { // 49 ombre au sol, pet IA dessiné par l'overlay
+                mesh.append47(Models47.groundShadow49(u.x, 0f, u.z, 0.85f * sc, u.flying));
+                continue;
+            }
             mesh.append47(Models47.pet(Math.floorMod(u.cardArt, 16), u.element,
                     Math.max(0, u.petStage), u.petId * 131 + u.cardArt, false,
                     u.x, 0f, u.z, u.friendly ? (float) Math.PI : 0f, sc,
